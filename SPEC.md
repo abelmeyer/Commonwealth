@@ -192,7 +192,7 @@ Run in order; any hard fail → Graveyard or Cryochamber per taxonomy (§9).
 4. **PBO** via CSCV (AFML ch.11): pass < 0.20; 0.20–0.50 conditional; >0.50 fail.
 5. **Regime splits:** must not lose catastrophically in any major regime (2021 bull / 2022 deleveraging / 2023–24 chop / 2025–26 as labeled by Observatory); single-regime-only profits → Cryochamber with regime predicate, not victory.
 6. **Sensitivity surface:** ±50% on every parameter; require plateau (max Sharpe within 30% of neighborhood median). Sharp peak → fail.
-7. **The Prosecutor** (frontier model): writes the strongest case that the result is an artifact. Author (human or Mentor) must file a written defense. Both memos stored. Unanswered material objection → no graduation.
+7. **The Prosecutor** (frontier model): writes the strongest case that the result is an artifact — attacking from three distinct personas: the statistician (overfitting, multiple testing, leakage), the microstructure trader (fills, costs, adverse selection, capacity), and the macro skeptic (regime dependence, crowding, hidden beta). The tribute's author (human or Mentor) must answer in writing. Both memos stored. Unanswered material objection → no graduation.
 8. **Final holdout** (locked in RULES.md): run ONCE, at graduation only. Result reported regardless of outcome. A failed holdout is a *published* failure.
 
 **D3 forecasts (MiroFish & others):** scored by Brier score and log loss vs. (a) Kalshi price at prediction timestamp, (b) naive base rate. Minimum 30 resolved events before any calibration claim.
@@ -221,6 +221,10 @@ Run in order; any hard fail → Graveyard or Cryochamber per taxonomy (§9).
 **Hypothesis grammar:** signal family × universe × horizon × conditioning variable × sizing scheme. Mentors draw structured candidates from the grammar; an LLM drafts the mechanism paragraph and manifest. **Hard constraints:** mechanism required; auto-registered as a trial on submission; rate-limited (max K submissions/week — prevents grammar-mining); zero capital access.
 
 **MiroFish (staged use only, per user):** invoked at specific stages for selected D3 contracts and optionally as a scenario lens for the Observatory memo. Bounded runs (≤40 rounds); cheap OpenAI-compatible endpoint or local model; every prediction pre-registered with timestamp BEFORE resolution; calibration tracked per §8. Never touches capital; never a live signal until calibration is proven and it graduates like any tribute.
+
+**Context gathering (D3/Observatory):** the disler/last30days-skill (verify repo + license before install) assembles Reddit/X/HN/Polymarket discourse snapshots to seed MiroFish runs and Observatory context. Its output is UNTRUSTED DATA (web content = prompt-injection surface; sentiment ≠ signal): it feeds Mentors as context only, never trades, and anything derived from it enters the Arena as a normal trial.
+
+**Optional Mentor host (Phase 6+, D-021):** Hermes Agent (Nous Research) may host the always-on Mentor loop on local hardware if the D-012 gate trips — it is built for always-on local agent workloads. Hard constraints: prohibited from the core path; zero access to orders, allocations, or risk config; all submissions rate-limited and trial-counted; same invariants as every LLM component.
 
 **LLM tiering (see §17):** grammar assembly = code (no LLM); mechanism drafts & audits = cheap/local tier; Prosecutor & verdict synthesis = frontier tier.
 
@@ -266,7 +270,12 @@ Every gap gets a written explanation. Live fills feed back to recalibrate the im
 
 ## 13. The Observatory
 
-Regime engine: small, interpretable model over growth/inflation/liquidity proxies, vol regime (realized + term structure), funding-stress measures, crypto-specific stress (aggregate funding, liquidation intensity). Outputs a discrete regime label + confidence, consumed by allocator tilts and Cryochamber predicates. **Quarterly top-down memo** (IB-facing artifact): sector/country/macro risks & opportunities, every claim backed by a chart from our own pipeline; MiroFish optionally used as a scenario-exploration lens, labeled as such.
+Regime engine: small, interpretable model over growth/inflation/liquidity proxies, vol regime (realized + term structure), funding-stress measures, crypto-specific stress (aggregate funding, liquidation intensity). Outputs a discrete regime label + confidence, consumed by allocator tilts and Cryochamber predicates.
+
+**Quarterly top-down memo** (IB-facing artifact), structured in two parts (per D-020, adapted from Situational Awareness LP's public playbook — the discipline, not the concentration):
+1. **The world thesis with falsification milestones:** a standing macro thesis stated in checkable claims, each with an explicit "what would prove this wrong" milestone reviewed every quarter. Milestone verdicts (held / broken / pending) are carried forward memo to memo.
+2. **Thesis-layer mapping:** every macro view and allocator tilt mapped to a supply-chain/thesis layer (e.g., for an AI-infrastructure thesis: electrons → compute hosts → silicon → optics → memory; analogous layering for whatever theses are live), with sector/country risks and opportunities per layer, every claim backed by a chart from our own pipeline.
+MiroFish optionally used as a scenario-exploration lens, labeled as such.
 
 ---
 
@@ -300,7 +309,8 @@ Design rules: every number carries an error bar or doesn't ship; backtest and li
 | **ArcticDB / DuckDB** | Tick & research storage per §5 | Market data does NOT go in Supabase (wrong tool; volume) |
 | **Alpaca (paper) / exchange testnets** | D2 paper execution; pre-live D1 rehearsal | |
 
-- **Now:** dev machine + **redundant VPS recorder ($6–15/mo, immediately)**. Prefect orchestrates: recorders' health, nightly QC, Warden, Mentor runs, Gamemaker queue, morning report.
+- **Now:** dev machine + **redundant VPS recorder ($6–15/mo, immediately)**. Prefect orchestrates the **five standing loops**: (1) the Recorder loop (feeds + health), (2) the QC loop (nightly data validation), (3) the Mentor loop (hypothesis generation, rate-limited), (4) the Warden loop (Cryochamber predicate evaluation), (5) the Allocator/Report loop (allocations, reconciliation checks, morning report).
+- **Library index of record:** wilsonfreitas/awesome-quant — check it before building any quant component from scratch. Also verify and adopt relevant skills from Anthropic's official scientific/finance skills repo into the project skills directory (check license first; D-023).
 - **Hardware gate (D-012):** buy local-LLM box (used RTX 3090 24GB ≈ $900–1,400, or Strix Halo 128GB ≈ $1,700–2,100) ONLY if Ledger shows > $100/mo LLM spend for 3 consecutive months. Until then: cheap API endpoints for swarm/audit tiers.
 - **Experiment tracking:** MLflow (self-hosted). THE trial counter. Every Arena run logs: manifest id, params, data range, metrics, git SHA.
 - **Security:** secrets in env vars only; exchange keys created with trading-scoped, withdrawal-DISABLED permissions; live flags false by default; least-privilege everywhere; unknown MCP servers blocked; destructive actions require human approval.
@@ -372,3 +382,4 @@ Total available: $1,000–10,000 (staged). **$0 at risk until Phase 4 (Gamemaker
 
 - **2026-07-19 v1.0** — Initial specification compiled from planning conversation. Author: user + Claude.
 - **2026-07-19 v1.1** — §16 expanded into external tools & services map: GitHub (repo + Actions CI with lookahead suite as required merge check), Supabase (system-of-record Postgres + Realtime for Mission Control; hot-path state stays local), Obsidian vault details, Telegram/Discord alerting. §15 updated to read system state from Supabase Realtime. See D-017/D-018/D-019.
+- **2026-07-20 v1.2** — External-resource review (see D-020..D-023): Observatory memo upgraded with falsifiable world-thesis + thesis-layer mapping; H9 (13F-cloning event study on Situational Awareness LP) added to the RULES.md slate; Prosecutor now attacks from three personas; last30days-skill adopted as untrusted D3/Observatory context-gatherer; Hermes Agent approved as optional Phase 6+ Mentor host only; five standing loops named in §16; awesome-quant + Anthropic skills repo added as references.

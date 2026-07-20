@@ -90,3 +90,36 @@ red. Phase acceptances tagged as Releases. Repo goes public at write-up time. FI
 **D-019 · 2026-07-19 · Alerting via Telegram or Discord webhook (Warden trips, risk events, reconciliation breaks, recorder gaps, daily summary).**
 One-way notifications only; no trading action may ever be triggered from a chat message.
 Channel choice OPEN (user preference) — due Phase 0.
+
+**D-020 · 2026-07-20 · Situational Awareness LP (Aschenbrenner) studied; discipline adopted, concentration rejected.**
+Fund facts at review: >$20B AUM, ~+270% after fees in 2026 through May, >1,000% since inception;
+Q1-2026 13F shows ~$8.5B chipmaker put exposure against long miners/power/compute-hosts;
+Jane Street an investor. Adopted: (a) Observatory memo gains a standing world thesis stated as
+falsifiable claims with quarterly milestone review; (b) memo structured by thesis-layer mapping
+(positions/tilts mapped to supply-chain layers); (c) new hypothesis H9 = 13F-cloning event study
+on SA LP disclosures, filing-date keyed (PIT-native), District 2 — added to the RULES.md slate
+BEFORE finalization and before any related data analysis. Explicitly NOT adopted: the
+concentration lesson (n=1 survivorship is not evidence that concentration beats breadth). FINAL.
+
+**D-021 · 2026-07-20 · Hermes Agent (Nous Research): optional Phase 6+ Mentor host ONLY.**
+Real and large (215k+ stars; most-used agent per OpenRouter at review), built for always-on local
+use — a strong candidate to host the Mentor loop on local hardware if the D-012 gate trips.
+PROHIBITED from the core path: a self-improving autonomous agent does not belong near a trading
+system. Zero access to orders, allocations, risk config; submissions rate-limited and
+trial-counted; all CLAUDE.md invariants apply. FINAL as a boundary; adoption itself OPEN.
+
+**D-022 · 2026-07-20 · disler/last30days-skill adopted as D3/Observatory context-gatherer.**
+Assembles Reddit/X/HN/Polymarket discourse snapshots to seed MiroFish runs and memo context.
+Outputs are UNTRUSTED DATA (prompt-injection surface; sentiment ≠ signal): context for Mentors
+only, never a trading input; derived ideas enter the Arena as normal trials. Verify repo +
+license before install. FINAL.
+
+**D-023 · 2026-07-20 · References + Prosecutor personas + named loops.**
+wilsonfreitas/awesome-quant added as library index of record (check before building from
+scratch). Verify and adopt relevant skills from Anthropic's official scientific/finance skills
+repo (license check first). Prosecutor attacks from three personas: statistician, microstructure
+trader, macro skeptic. Five standing loops named in SPEC §16 (Recorder, QC, Mentor, Warden,
+Allocator/Report). Reviewed and passed on: virattt/ai-hedge-fund and similar persona-debate
+repos (same family as TradingAgents, already triaged in D-009 — persona-diversity idea absorbed
+into the Prosecutor; architecture otherwise superseded by ours); e2b 500-agents list (idea
+directory only). FINAL.

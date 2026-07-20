@@ -40,7 +40,7 @@ intended size; holdout result consistent with in-sample direction. Anything less
 - Costs may be made MORE conservative at any time; making them LESS conservative requires an
   amendment with justification independent of any strategy's performance.
 
-## 4. Pre-registered hypothesis slate (initial eight)
+## 4. Pre-registered hypothesis slate (initial nine)
 
 Each: mechanism (who pays us and why they keep paying), predicted sign, kill criterion.
 Full manifests to be written at Phase 3; slate fixed here.
@@ -55,6 +55,7 @@ Full manifests to be written at Phase 3; slate fixed here.
 | H6 | Post-earnings-announcement drift, liquidity-conditioned | D2 | Slow diffusion of earnings information, stronger where arbitrage is costly | Drift in surprise direction, larger in illiquid names |
 | H7 | Short-term reversal, volume-conditioned | D2 | Liquidity provision to non-informational demand | Reversal stronger when move was NOT volume-confirmed |
 | H8 | Event-market calibration edges (longshot bias; nowcast underreaction; rates-implied vs. Kalshi-implied Fed probabilities) | D3 | Retail lottery preference; slow updating vs. public nowcasts; segmented markets pricing the same event | Fade extremes; follow nowcast gaps; trade cross-market disagreement toward the deeper market |
+| H9 | 13F-cloning event study on Situational Awareness LP disclosures | D2 | Widely-followed filer; question is whether disclosed positions still carry alpha AFTER the public filing date or are fully priced by announcement effects | Positive post-filing drift if attention-driven flows persist; null (fully priced) is the expected and publishable outcome. Filing-date keyed (PIT-native); no analysis before registration |
 
 MiroFish forecasts (D3, user-selected stages) are registered per-event under H8's scoring
 framework, tagged `mentor:mirofish`.
