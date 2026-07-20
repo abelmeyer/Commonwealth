@@ -1,0 +1,92 @@
+# DECISIONS — The Trading Games (append-only)
+
+Format: ID · date · decision · reasoning · status.
+
+---
+
+**D-001 · 2026-07-19 · The product is the platform; the alpha is a demo.**
+Strategies are cheap and mostly illusory; a process that reliably detects fake strategies is the
+scarce, hireable skill. Headline artifact = research log + kill list, not an equity curve. FINAL.
+
+**D-002 · 2026-07-19 · Three districts through one pipeline: crypto perps (live), US equities (paper, factor/cross-sectional), Kalshi event markets (small live, economic contracts only).**
+Crypto is the only class where a solo researcher gets free full-fidelity L2 + real fills at small
+size. Equities provide factor-language breadth + IB memo. Kalshi provides pure-probability
+trading + MiroFish calibration bench. No sports contracts (state-law contention; user in NY).
+"Asset class is a config file" proven three times. FINAL for v1.
+
+**D-003 · 2026-07-19 · The tournament must be statistically honest: every entrant is a logged trial; DSR bar rises with N.**
+A naive battle royale is a selection-bias engine (winner's curse). MLflow is the trial counter;
+Gamemakers read N from it — correction is infrastructure, not honor system. Mechanism paragraph
+required for entry. FINAL — this is the project's thesis.
+
+**D-004 · 2026-07-19 · Two-tier death: Graveyard (permanent: leakage, no mechanism, failed holdout, PBO>0.5) vs. Cryochamber (conditional, with machine-checkable revival predicates evaluated nightly by the Warden).**
+Revival = re-entry: increments trial counter, full re-gauntlet including death period, minimum
+allocation on return. Prevents the revival loop from becoming an overfitting backdoor. FINAL.
+
+**D-005 · 2026-07-19 · Hybrid engine: custom Arena for research backtests; NautilusTrader as live execution shell; one shared feature package.**
+Building our own backtester = learning + interview depth; Nautilus de-risks production
+connectivity/order state. Reconciling Arena predictions vs. Nautilus live fills IS the flagship
+attribution artifact. REVISABLE if Nautilus integration cost exceeds benefit in Phase 5.
+
+**D-006 · OPEN · D1 venue: Binance vs. Bybit.**
+Decide on: fee tiers at our size, API/testnet quality, data quality, jurisdiction/KYC from US.
+Owner: Claude analysis → user decision. Due: Phase 0.
+
+**D-007 · OPEN · D2 survivorship-free daily equity data source.**
+Constraint: must include delisted names; budget ≈ $0–30/mo. Owner: Claude analysis → user
+approval. Due: Phase 1.
+
+**D-008 · 2026-07-19 · MiroFish is a Mentor for D3 at user-selected stages only; never a live signal until calibration proven.**
+No published accuracy benchmarks; LLM herd-bias risk; costly. Every prediction pre-registered
+before resolution; scored (Brier, log loss) vs. Kalshi price and base rate; ≥30 resolved events
+before any calibration claim. Bounded runs (≤40 rounds) on cheap/local endpoints. FINAL for v1.
+
+**D-009 · 2026-07-19 · Adopted from the "AI Hedge Fund" doc: backtest-review checklist as automated LLM audit; bull/bear debate as Prosecutor/defense ritual; strategy template folded into manifest schema; their ops-security posture (paper-default, withdrawal-disabled keys, kill switches, human approval) wholesale.**
+Rejected from same doc: single-asset narrative-debate trading (no breadth, no multiple-testing
+control); TensorTrade/RL (sample-inefficient distraction); Jesse as foundation (kept only as
+optional cross-check). FINAL.
+
+**D-010 · 2026-07-19 · Implement DSR / PBO / purged CV ourselves from AFML rather than importing.**
+mlfinlab went commercial; the math is ~200 lines each; interviews test the math, not the import.
+Unit-test against synthetic cases with known answers. FINAL.
+
+**D-011 · 2026-07-19 · Storage: ArcticDB (ticks/L2, PIT reads) + DuckDB/Parquet (analytics) + Postgres-or-SQLite (system state). Recording starts day 0 on home node + redundant VPS.**
+Historical L2 is expensive to buy, free to record; every day unrecorded is unrecoverable. VPS
+covers home-network outages. FINAL.
+
+**D-012 · 2026-07-19 · Hardware gate: no local-LLM box until the Ledger shows >$100/mo LLM spend for 3 consecutive months.**
+Mac mini rejected by user; candidates if gate trips: used RTX 3090 24GB build (≈$900–1,400, best
+price/perf, ~350W) or Strix Halo 128GB mini-PC (≈$1,700–2,100, larger models, quiet/low-power).
+Until then: cheap OpenAI-compatible API endpoints for swarm/audit tiers. Measure before
+capitalizing. FINAL as a gate; hardware choice OPEN until gate trips.
+
+**D-013 · 2026-07-19 · Write-up audience: dual quant (trading firm + hedge fund) primary; IB-facing quarterly memo secondary. ASSUMED — user has not confirmed.**
+Sets depth priority: cost/execution stack (SPEC §6, §12) and Gamemakers (§8) deepest; allocator/
+risk model (§11) next; memo (§13) is one polished artifact, not a workstream. REVISABLE — user
+should confirm or amend.
+
+**D-014 · 2026-07-19 · LLM tiering: frontier (Fable 5) for architecture/math/Prosecutor/memo; Sonnet subagent for routine implementation; Haiku/local/cheap-API for grunt loops (tests, progress updates, audits, swarm agents).**
+Encoded in CLAUDE.md delegation rules; phases open in plan mode. Token spend logged to the
+Ledger (feeds D-012). FINAL.
+
+**D-015 · 2026-07-19 · Obsidian as a read/think lens over the repo (vault = repo); git is sole source of truth; no system logic depends on Obsidian plugins.**
+Manifests are YAML-frontmatter markdown so Dataview can query Graveyard/Cryochamber natively.
+FINAL.
+
+**D-016 · 2026-07-19 · Capital rules: $0 at risk until Phase 4 accepted; ~$1,500 D1 + ~$500 D3 graduation capital; ≥50% reserve; scaling on live performance only; options paper-only in v1.**
+FINAL for v1; amend via dated entry only.
+
+**D-017 · 2026-07-19 · Supabase = system-of-record Postgres (tributes, verdicts, trials metadata, lifecycle, allocations, fills, Ledger) + Realtime feed for Mission Control.**
+Replaces the earlier "Postgres-or-SQLite" placeholder in D-011's stack. Hard boundary: hot-path
+execution state stays local in the Nautilus process, written to Supabase asynchronously — a
+network blip must never block an order or risk check. Market data stays in ArcticDB/DuckDB
+(volume). No secrets ever stored in Supabase. Schema changes via versioned migrations only
+(Claude Code may use the Supabase MCP tools for migrations, with review). FINAL.
+
+**D-018 · 2026-07-19 · GitHub = repo of record; GitHub Actions = CI; branch protection on main with the lookahead audit suite as a REQUIRED merge check.**
+Makes the no-leakage guarantee structural: a data-layer change cannot merge with leakage tests
+red. Phase acceptances tagged as Releases. Repo goes public at write-up time. FINAL.
+
+**D-019 · 2026-07-19 · Alerting via Telegram or Discord webhook (Warden trips, risk events, reconciliation breaks, recorder gaps, daily summary).**
+One-way notifications only; no trading action may ever be triggered from a chat message.
+Channel choice OPEN (user preference) — due Phase 0.

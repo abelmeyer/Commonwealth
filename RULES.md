@@ -1,0 +1,98 @@
+# RULES.md — Pre-Registration (The Trading Games)
+
+**Status: DRAFT — becomes BINDING on commit.** After commit, the original text is never edited;
+changes go in the dated Amendments section at the bottom. The git timestamp of this file is the
+proof of pre-registration.
+
+---
+
+## 1. Locked final holdout (DO NOT TOUCH)
+
+The following periods are the final holdout. They must never be loaded, plotted, summarized, or
+referenced by any research, sweep, Mentor, or LLM before a tribute's single final judgment run.
+
+| District | Holdout period |
+|---|---|
+| D1 crypto perps | ⟦TO SET AT COMMIT — recommended: the most recent 20% of recorded history, rolling forward as recording grows, crystallized per-tribute at judgment⟧ |
+| D2 US equities | ⟦TO SET — recommended: 2024-07-01 → 2026-06-30⟧ |
+| D3 event markets | All contracts resolving after each forecast's registration timestamp (event markets are natively out-of-sample if forecasts are pre-registered) |
+
+Each tribute's manifest snapshots its exact holdout dates at entry. One judgment run. The result
+is reported regardless of outcome.
+
+## 2. What counts as a discovery
+
+A tribute is ALIVE only if ALL hold: DSR ≥ 0.80 with N = full MLflow trial count for its
+family+district scope (≥0.95 = strong); PBO < 0.20; parameter plateau (max Sharpe within 30% of
+neighborhood median under ±50% perturbation); no catastrophic single-regime failure; Prosecutor's
+material objections answered in writing; positive expected net edge under the Arena cost model at
+intended size; holdout result consistent with in-sample direction. Anything less: Cryochamber
+(if conditional) or Graveyard (if structural).
+
+## 3. Cost assumptions (fixed now so they cannot be tuned to rescue strategies)
+
+- D1: current public maker/taker fee tier at entry VIP level (documented per venue at D-006
+  close); funding accrued at venue cadence; slippage from recorded-L2 fill simulation — never a
+  flat assumption; impact via square-root law, Y initialized from literature, recalibrated ONLY
+  from our own live fills (recalibration is a dated amendment).
+- D2: modeled half-spread + impact for paper evaluation; documented per run.
+- D3: Kalshi's published fee schedule at time of trade; fill only at displayed size or better.
+- Costs may be made MORE conservative at any time; making them LESS conservative requires an
+  amendment with justification independent of any strategy's performance.
+
+## 4. Pre-registered hypothesis slate (initial eight)
+
+Each: mechanism (who pays us and why they keep paying), predicted sign, kill criterion.
+Full manifests to be written at Phase 3; slate fixed here.
+
+| # | Hypothesis | District | Mechanism sketch | Predicted sign |
+|---|---|---|---|---|
+| H1 | Cross-sectional funding carry | D1 | Leveraged retail longs pay financing; we are the counterparty | Short crowded-funding side earns carry |
+| H2 | Order-flow imbalance (Cont-Kukanov-Stoikov) | D1 | Mechanical price impact of net aggressive flow | OFI positively predicts short-horizon returns |
+| H3 | Liquidation-cascade reversal | D1 | Forced deleveraging is price-insensitive; liquidity providers demand compensation | Post-cascade short-horizon reversal |
+| H4 | Cross-venue lead-lag | D1 | Deepest venue impounds information first | Thin venues follow; likely NOT tradeable after fees (null expected — publish it) |
+| H5 | Residual momentum | D2 | Underreaction in idiosyncratic component; raw momentum factor is crowded, residual less so | Positive after factor neutralization |
+| H6 | Post-earnings-announcement drift, liquidity-conditioned | D2 | Slow diffusion of earnings information, stronger where arbitrage is costly | Drift in surprise direction, larger in illiquid names |
+| H7 | Short-term reversal, volume-conditioned | D2 | Liquidity provision to non-informational demand | Reversal stronger when move was NOT volume-confirmed |
+| H8 | Event-market calibration edges (longshot bias; nowcast underreaction; rates-implied vs. Kalshi-implied Fed probabilities) | D3 | Retail lottery preference; slow updating vs. public nowcasts; segmented markets pricing the same event | Fade extremes; follow nowcast gaps; trade cross-market disagreement toward the deeper market |
+
+MiroFish forecasts (D3, user-selected stages) are registered per-event under H8's scoring
+framework, tagged `mentor:mirofish`.
+
+Additional hypotheses may be added ONLY via dated amendment BEFORE any related data analysis
+begins. Mentor-generated hypotheses are automatically pre-registered at submission (manifest
+timestamp + trial-counter snapshot).
+
+## 5. Regime tilt table (allocator; applies with hysteresis)
+
+Regime label from the Observatory must persist ≥ 5 trading days before any tilt; structural
+rotations ≤ 1 per 2 weeks. ⟦Numbers finalized at Phase 7 start via amendment; placeholders:⟧
+
+| Regime | Gross | Family tilts |
+|---|---|---|
+| Risk-on / low vol | 100% | neutral |
+| Stress / deleveraging | 60% | carry −50%, reversal +25% |
+| Chop / low trend | 85% | momentum −30% |
+
+The dynamic-vs-static counterfactual (SPEC §11) is mandatory and permanently displayed; if
+dynamic allocation adds nothing over static equal-risk, that finding ships in the final paper.
+
+## 6. Capital & risk (binding)
+
+$0 live until Phase 4 acceptance. Graduation capital ≈ $1,500 D1 + $500 D3; reserve ≥ 50%;
+scaling on live performance only. Pod drawdown ladder: −5% → allocation halved; −8% → benched.
+Per-trade risk ≤ 1% of pod capital; portfolio staleness kill and flatten control always armed.
+Options: paper only in v1. Withdrawal-disabled API keys only. Human approval required to arm any
+live flag; approval logged in DECISIONS.md.
+
+## 7. Reporting integrity
+
+Every judged tribute is reported — alive, cryo, or dead — with its trial count. The Graveyard
+and Cryochamber are public pages of the final write-up. Failed holdouts are published. No result
+is deleted, re-run to a better seed, or quietly re-parameterized.
+
+---
+
+## Amendments
+
+*(none yet)*

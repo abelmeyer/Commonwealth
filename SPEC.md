@@ -1,0 +1,374 @@
+# THE TRADING GAMES — Master Specification
+
+**Version:** 1.0 · **Date:** 2026-07-19 · **Status:** Pre-registration draft (becomes binding when committed)
+**Change policy:** No silent edits. Every change requires a dated entry in the Changelog (§20) and, if it affects methodology, a note in DECISIONS.md. The git history of this file is part of the project's scientific integrity.
+
+---
+
+## 1. Thesis
+
+A cross-sectional systematic research platform that produces **trustworthy** conclusions about trading strategies — demonstrated by running it on three asset classes through one pipeline, trading the survivors live with real money, and honestly killing most of what it tests.
+
+**The product is the platform, not the alpha.** The headline artifact is the research log with a kill list: N strategies tested, most dead, each with a documented cause of death, a small number alive with live out-of-sample records that match their backtests' predictions.
+
+**The central mechanic:** a strategy tournament ("battle royale") that is *statistically honest*. Every strategy entered is a logged trial; the bar for victory (Deflated Sharpe Ratio) rises with the number of competitors. The Gamemaker — the validation layer — is the star of the project.
+
+**Core identity:** IR ≈ IC × √Breadth × TC. This project optimizes Breadth (three districts, many small bets) and Transfer Coefficient (cost models, optimizer, execution), not raw IC.
+
+---
+
+## 2. Glossary / Naming
+
+| Name | Component |
+|---|---|
+| **The Cornucopia** | Point-in-time data layer |
+| **Districts** | Asset-class plugins (D1 crypto perps, D2 US equities, D3 event markets) |
+| **Tributes** | Strategies (manifest + code) |
+| **The Arena** | Backtesting + cost/fill simulation |
+| **The Gamemakers** | Validation gauntlet (DSR, PBO, purged CV, Prosecutor) |
+| **The Mentors** | Hypothesis-generation agents (incl. MiroFish) |
+| **The Warden** | Nightly daemon evaluating Cryochamber revival predicates |
+| **The Cryochamber** | Conditionally-dead tributes with machine-checkable revival predicates |
+| **The Graveyard** | Permanently dead tributes with cause of death |
+| **Victors' Village** | Live multi-pod trading system + allocator |
+| **The Bench** | Demoted victors, shadow-trading on paper against live data |
+| **The Observatory** | Macro regime engine + quarterly top-down memo |
+| **The Options Lab** | Option pricing models + vol surface research (paper) |
+| **The Ledger** | Cost accounting: API tokens, fees, infra spend |
+| **Mission Control** | Visual layer (Streamlit Tier 1 → optional Next.js Tier 2) |
+
+---
+
+## 3. Architecture
+
+```
+                        ┌────────────── THE MENTORS ──────────────┐
+                        │  hypothesis grammar · LLM drafting ·     │
+                        │  MiroFish (D3 stages only) · no capital  │
+                        └────────────┬────────────────────────────┘
+                                     │ tribute manifests (pre-registered)
+┌──────────────┐   PIT reads   ┌─────▼─────┐  results (all logged to MLflow)
+│  CORNUCOPIA  ├──────────────►│   ARENA   ├───────────────┐
+│ ArcticDB /   │               │ backtest +│               │
+│ DuckDB / PIT │               │ cost sims │        ┌──────▼────────┐
+└──────┬───────┘               └───────────┘        │  GAMEMAKERS   │
+       │                                            │ DSR·PBO·CV·   │
+       │ regime inputs                              │ Prosecutor    │
+┌──────▼───────┐                                    └──┬────┬────┬──┘
+│ OBSERVATORY  │                                 kill  │    │    │ pass
+│ regime engine├────────────┐              Graveyard ◄─┘    │    └─► VICTORS'
+└──────────────┘            │              Cryochamber ◄────┘        VILLAGE
+                            │                   ▲                    │ live $
+                            │                   │ Warden revives     │
+                            └──── allocator ────┴────────────────────┘
+                                 tilts (hysteresis, pre-registered)
+```
+
+**Hard rules:**
+1. No component with LLM judgment ever touches capital. Only the allocator, governed by pre-registered rules and human approval, moves money.
+2. Every backtest run, sweep cell, and revived tribute increments the MLflow trial counter. The Gamemakers read the counter from MLflow — the multiple-testing correction is infrastructure, not an honor system.
+3. Backtest and live share one feature/strategy code path (see §12).
+4. Live trading and withdrawals are disabled by default at the API-key level; enabling live for a pod requires explicit human approval recorded in DECISIONS.md.
+
+---
+
+## 4. Districts (asset-class plugins)
+
+Each district implements one interface:
+
+```python
+class District(Protocol):
+    def universe(self, asof: datetime) -> list[Instrument]      # PIT universe incl. delisted
+    def bars(self, asof, lookback) -> Frame                      # PIT market data
+    def book(self, instrument, asof) -> OrderBookState | None    # L2 if available
+    def costs(self) -> CostModel                                 # fees, funding, impact params
+    def execute(self) -> ExecutionAdapter                        # live/paper adapter
+    def calendar(self) -> TradingCalendar
+```
+
+**District 1 — Crypto perpetuals (LIVE).** Venue: Binance and/or Bybit perps (final choice: DECISIONS.md D-006). Universe: top ~100 perps by rolling 30d volume, PIT (includes since-delisted contracts). Data: L2 depth (recorded via cryptofeed from day 0), trades, funding rates, open interest, liquidations. Live capital per §19.
+
+**District 2 — US equities L/S (PAPER, via Alpaca paper API).** Universe: liquid US equities incl. delisted (survivorship-free source required; see D-007). Data: daily OHLCV; **fundamentals from SEC EDGAR via edgartools, keyed to FILING dates** (point-in-time by construction); earnings dates. Purpose: cross-sectional/factor breadth + the IB-facing memo. Never live in v1.
+
+**District 3 — Event markets / Kalshi (LIVE, small).** Contracts: economic/financial only (CPI, Fed, GDP, rates, notable macro). **No sports contracts** (state-law contention; user is in NY). Data: Kalshi API order books + resolution history, polled and archived (our own archive = PIT store). MiroFish predictions enter here as pre-registered forecasts scored by Brier/log-loss vs. market price and base rate.
+
+---
+
+## 5. The Cornucopia (data layer)
+
+**Storage:** ArcticDB for tick/L2/time-series (versioned, PIT reads); DuckDB + Parquet for research analytics; Postgres (or SQLite v1) for system state (tributes, verdicts, allocations, fills).
+
+**The two-timestamp rule:** every record carries `event_ts` (exchange/source time) and `known_ts` (when we could have known it). **All features compute on `known_ts`.** EDGAR fundamentals: `known_ts` = filing timestamp, never fiscal period end.
+
+**Recorder (build FIRST, before anything else):**
+- cryptofeed → ArcticDB: L2 deltas (or 100ms snapshots), trades, funding, OI for D1 universe. Runs on home node AND redundant $6–15/mo VPS. Gap detection + alerting on either feed.
+- Kalshi poller: books + trades for tracked contracts, 1–5 min cadence.
+- Nightly QC job (Prefect): gap report, schema validation (pandera), row counts vs. expectations.
+
+**Lookahead audit suite (CI, blocking):**
+1. *Future-NaN test:* set all data with `known_ts > t` to NaN; assert features at t unchanged.
+2. *Shuffle test:* strategy on label-shuffled data must produce ~0 IC (catches leakage through the pipeline).
+3. *Universe test:* assert universe(asof) contains delisted names for historical asof.
+4. *Schema contracts:* pandera on every table.
+Any commit touching `cornucopia/` must pass this suite (enforced via CLAUDE.md + CI).
+
+---
+
+## 6. The Arena (backtesting + costs)
+
+**Engine:** custom event-driven backtester (our own — interview depth), plus vectorbt for fast parameter sweeps. **Every sweep cell logs to MLflow as a trial.**
+
+**Cost stack (the highest-signal component in the project):**
+- *Taker fills:* walk the recorded L2 book; realized slippage vs. mid.
+- *Maker fills:* queue-position model — join at back of level; estimated depth ahead; fill only when cumulative traded volume at the level exceeds queue ahead (FIFO assumption; venue nuances documented per district).
+- *Adverse selection metric:* post-fill mid drift at +1s/+10s/+60s, reported per strategy.
+- *Impact:* square-root law, cost ≈ σ·Y·√(Q/ADV); Y initialized from literature, **recalibrated from our own live fills** (§12).
+- *Fees/funding:* maker/taker tiers, 8h (or venue-specific) funding accrual; Kalshi per-contract fees.
+- Output: `cost(asset, size, urgency, tod) -> (bps_expected, bps_std)`.
+
+**Arena outputs per run:** equity curve, per-trade log, IC & IC-decay (alphalens-reloaded for D2), turnover, factor exposures, cost attribution, regime-sliced stats → all to MLflow + tribute record.
+
+---
+
+## 7. Tribute manifest schema
+
+Markdown file with YAML frontmatter (Obsidian/Dataview-queryable; machine-parsed). One file per tribute in `tributes/`.
+
+```yaml
+---
+id: T-0042
+name: funding_carry_xs_v2
+district: D1
+family: carry              # carry|momentum|reversal|microstructure|event|vol|calibration
+author: human | mentor:<model> | mentor:mirofish
+status: draft | in_arena | judged | victor | bench | cryo | graveyard
+created: 2026-08-14
+mechanism: >
+  One-paragraph economic mechanism: who pays us and why they keep doing it.
+  REQUIRED. No mechanism, no entry.
+predicted_sign: positive
+horizon: 8h
+universe: top100_perps
+entry_rules: ...            # explicit, testable
+exit_rules: ...
+sizing: vol_target_10pct    # + fractional-Kelly haircut rationale
+kill_criteria:              # pre-committed at entry
+  - dsr_below: 0.0
+  - pbo_above: 0.5
+  - live_dd_pct: 8
+holdout_period: LOCKED      # from RULES.md; never referenced before final judgment
+trials_at_entry: <mlflow counter snapshot>
+capacity_estimate_usd: null # filled by Arena
+cryo:                       # present only if status==cryo
+  frozen: 2026-11-02
+  reasons: [fees_exceed_edge]
+  revival_predicates:       # machine-checkable by the Warden
+    - metric: maker_fee_tier
+      op: "<="
+      value: 0.0
+    - metric: median_spread_bps_30d
+      op: "<"
+      value: 4.0
+death:                      # present only if status==graveyard
+  date: null
+  cause: lookahead|no_mechanism|failed_holdout|pbo|leakage|other
+  prosecutor_memo: link
+---
+(Free-form research notes, links to prosecution/defense memos, charts.)
+```
+
+---
+
+## 8. The Gamemakers (validation gauntlet)
+
+Run in order; any hard fail → Graveyard or Cryochamber per taxonomy (§9).
+
+1. **LLM audit checklist** (cheap model): lookahead, survivorship, leakage, cherry-picked dates, unrealistic fills, missing fees/slippage, too-few trades, parameter sensitivity, regime dependence, benchmark comparison → structured PASS/FAIL/FIX report filed to tribute record. (Adapted from the AI-Hedge-Fund doc's review prompt.)
+2. **Purged K-fold CV with embargo** (implemented from López de Prado, AFML ch.7): purge overlapping label windows; embargo period after each test fold ≥ label horizon.
+3. **Deflated Sharpe Ratio** (Bailey & López de Prado):
+   - SR* (threshold) = sqrt(V[SR_n]) · ((1−γ)·Φ⁻¹(1−1/N) + γ·Φ⁻¹(1−1/(N·e))), with N = **MLflow trial count for the tribute's family+district scope**.
+   - DSR = Φ( ((SR − SR*) · sqrt(T−1)) / sqrt(1 − γ₃·SR + ((γ₄−1)/4)·SR²) ), using observed skew γ₃ and kurtosis γ₄.
+   - Pass: DSR ≥ 0.95 → strong; 0.80–0.95 → conditional (more data → Cryochamber); <0.80 → fail.
+4. **PBO** via CSCV (AFML ch.11): pass < 0.20; 0.20–0.50 conditional; >0.50 fail.
+5. **Regime splits:** must not lose catastrophically in any major regime (2021 bull / 2022 deleveraging / 2023–24 chop / 2025–26 as labeled by Observatory); single-regime-only profits → Cryochamber with regime predicate, not victory.
+6. **Sensitivity surface:** ±50% on every parameter; require plateau (max Sharpe within 30% of neighborhood median). Sharp peak → fail.
+7. **The Prosecutor** (frontier model): writes the strongest case that the result is an artifact. Author (human or Mentor) must file a written defense. Both memos stored. Unanswered material objection → no graduation.
+8. **Final holdout** (locked in RULES.md): run ONCE, at graduation only. Result reported regardless of outcome. A failed holdout is a *published* failure.
+
+**D3 forecasts (MiroFish & others):** scored by Brier score and log loss vs. (a) Kalshi price at prediction timestamp, (b) naive base rate. Minimum 30 resolved events before any calibration claim.
+
+---
+
+## 9. Lifecycle: kill taxonomy, Cryochamber, revival
+
+**Permanent death → Graveyard (never revived):** lookahead/leakage confirmed; no coherent mechanism; failed locked holdout; PBO > 0.5; fabricated/irreproducible results.
+
+**Conditional death → Cryochamber (frozen with predicates):** costs exceed edge at current fee tier/spreads; wrong regime; capacity below minimum viable; insufficient data for significance; venue/structural condition (e.g., funding inverted).
+
+**The Warden (nightly, Prefect):** evaluates every cryo predicate against Cornucopia + Observatory. Predicate trips → alert + automatic re-entry to Arena.
+
+**Revival is re-entry, not resurrection:**
+- Increments the trial counter (raises everyone's DSR bar, including its own).
+- Full Gamemaker gauntlet **on data including its death period**.
+- If graduated: enters live at minimum allocation regardless of prior record.
+
+**Victor demotion → Bench:** victors breaching drawdown rules or demoted by regime tilt go to the Bench, where they **shadow-trade on paper against live data continuously** (free out-of-sample evidence). Re-promotion requires benched shadow performance, not stale backtests.
+
+---
+
+## 10. The Mentors
+
+**Hypothesis grammar:** signal family × universe × horizon × conditioning variable × sizing scheme. Mentors draw structured candidates from the grammar; an LLM drafts the mechanism paragraph and manifest. **Hard constraints:** mechanism required; auto-registered as a trial on submission; rate-limited (max K submissions/week — prevents grammar-mining); zero capital access.
+
+**MiroFish (staged use only, per user):** invoked at specific stages for selected D3 contracts and optionally as a scenario lens for the Observatory memo. Bounded runs (≤40 rounds); cheap OpenAI-compatible endpoint or local model; every prediction pre-registered with timestamp BEFORE resolution; calibration tracked per §8. Never touches capital; never a live signal until calibration is proven and it graduates like any tribute.
+
+**LLM tiering (see §17):** grammar assembly = code (no LLM); mechanism drafts & audits = cheap/local tier; Prosecutor & verdict synthesis = frontier tier.
+
+---
+
+## 11. Risk model, allocator, rotation
+
+**Factor models (Barra-lite, per district):**
+- D1: BTC beta, ETH beta, sector (L1/L2/DeFi/meme/exchange), realized vol, mcap, momentum. 
+- D2: market, size, value, momentum, vol, industry dummies.
+- Covariance: factor cov + idio var, **Ledoit-Wolf shrinkage** mandatory.
+- Every tribute gets factor attribution; "alpha" that is repackaged beta is reported as such.
+
+**Pod optimizer (cvxpy):** maximize αᵀw − λ·wᵀΣw − c(|w−w_prev|), s.t. factor-exposure bands, per-name limits, gross/net caps. c(·) = Arena cost model. Turnover penalty is where TC is won.
+
+**Allocator (one level up):** risk-parity baseline across victor pods; scales with **live** (never backtest) risk-adjusted performance; Millennium-style drawdown ladder: −5% pod DD → allocation halved; −8% → benched.
+
+**Regime rotation (pre-registered, with hysteresis):** Observatory regime must persist ≥ N days (default 5) before tilts apply; rotation frequency capped (≤ 1 structural rotation / 2 weeks); tilt table written in RULES.md before going live. **Counterfactual line (mandatory):** dynamic allocator vs. static equal-risk, plotted permanently in Mission Control. If dynamic adds nothing, that is the finding and it ships.
+
+---
+
+## 12. Victors' Village (live)
+
+**Execution shell:** NautilusTrader adapters for exchange connectivity, order state, and its backtest-live parity model (Decision D-005: custom Arena for research, Nautilus for production execution; reconciling the two IS the attribution artifact). Feature computation imports the SAME package as the Arena — one code path, no reimplementation.
+
+**Risk layer (hard, non-LLM, non-overridable by any agent):** max gross, per-name max, max daily loss, staleness kill (market data older than N sec → cancel quotes, optionally flatten), duplicate-order guard, restart recovery, flatten-everything control (human-gated). Config in `risk.yaml`; live flags default false; withdrawals disabled at key level.
+
+**Reconciliation:** hourly internal-position vs. exchange-position check; any mismatch alerts and halts new orders.
+
+**Attribution (the killer artifact), updated per fill:**
+
+| | Predicted | Realized | Gap | Explanation |
+|---|---|---|---|---|
+| Gross alpha | | | | |
+| Fees | | | | |
+| Slippage | | | | |
+| Funding | | | | |
+| Net | | | | |
+
+Every gap gets a written explanation. Live fills feed back to recalibrate the impact model (§6).
+
+---
+
+## 13. The Observatory
+
+Regime engine: small, interpretable model over growth/inflation/liquidity proxies, vol regime (realized + term structure), funding-stress measures, crypto-specific stress (aggregate funding, liquidation intensity). Outputs a discrete regime label + confidence, consumed by allocator tilts and Cryochamber predicates. **Quarterly top-down memo** (IB-facing artifact): sector/country/macro risks & opportunities, every claim backed by a chart from our own pipeline; MiroFish optionally used as a scenario-exploration lens, labeled as such.
+
+---
+
+## 14. The Options Lab (paper only in v1)
+
+Implement from scratch, then validate against QuantLib/py_vollib: Black-Scholes closed form; CRR binomial (American); Monte Carlo (path-dependent). Then the real work: fit SVI (or spline) surfaces to Deribit BTC/ETH options; research questions: variance risk premium after fees at our size; skew vs. perp funding relationship. Paper delta-hedged short-vol tribute on Deribit testnet; goes live ONLY if paper attribution is clean for 8+ weeks AND bankroll supports tail risk (likely v2). "Edge smaller than friction at my size; didn't trade it" is an acceptable published outcome.
+
+---
+
+## 15. Mission Control (visual layer)
+
+**Tier 1 (weeks 1–16): Streamlit multipage** over DuckDB/ArcticDB/MLflow + Supabase (system state; Realtime subscriptions push fills, verdicts, and predicate trips to the UI without polling). **Tier 2 (months 4–6, optional): FastAPI + Next.js**; landing page becomes a live system map (each zone pulsing with its live summary; click → drill down). Build with the frontend-design skill; ops monitoring (Grafana+Prometheus: websocket staleness, latencies, errors) stays separate from research UI.
+
+Pages: **Home/system map** (zone summaries: trial counter, tributes in flight, live P&L tick, regime state, predicates near tripping) · **Arena leaderboard** (raw Sharpe NEXT TO deflated Sharpe; global trial counter prominent; dead visible) · **Tribute detail** (manifest, IC decay, sensitivity heatmap, factor bars, regime table, prosecution/defense, verdict) · **Graveyard** (filterable by cause of death — the screenshot page) · **Cryochamber** (frozen tributes + live gauges of predicate proximity) · **Victors' Village** (positions vs. limits, live attribution table, DD vs. kill ladder, reconciliation status, gated flatten button) · **Bench** (shadow P&L) · **Observatory** (regime drill-down, allocator tilts, dynamic-vs-static counterfactual, quarterly memo) · **Options Lab** (3D vol surface, model comparisons, hedged P&L decomposition) · **The Ledger** (token/fee/infra spend; hardware decision gate metric).
+
+Design rules: every number carries an error bar or doesn't ship; backtest and live never shown apart; dead as visible as alive; every chart links one level deeper.
+
+---
+
+## 16. Infrastructure & external tools map
+
+| Tool | Role in this project | Rule |
+|---|---|---|
+| **GitHub** | Repo of record; **GitHub Actions = the CI** that runs the lookahead audit suite, pandera contracts, and Gamemaker unit tests; branch protection on `main` (lookahead suite is a required check — a data-layer change literally cannot merge with leakage tests red); Releases tag phase acceptances; repo goes public at write-up | PROGRESS.md remains ground truth for state; Issues optional |
+| **Supabase** | **System-of-record Postgres** for system state: tributes, verdicts, trials metadata, lifecycle transitions, allocations, fills, Ledger entries. Its **Realtime** channels push live updates to Mission Control (fills, verdicts, predicate trips render without polling). Schema changes via versioned migrations only | Hot-path execution state (order/position state during live trading) stays LOCAL in the Nautilus process — Supabase is written to asynchronously after the fact; a network blip must never block an order or a risk check. No secrets or API keys ever stored in Supabase |
+| **Obsidian** | Read/think lens: vault = the repo. Dataview queries over manifest frontmatter power human views of Graveyard/Cryochamber; graph view links tributes ↔ mechanisms ↔ memos; decision journal lives in `journal/` | Git is sole source of truth; no system logic depends on Obsidian plugins (D-015) |
+| **MLflow** (self-hosted) | THE trial counter + experiment tracking: every Arena run, sweep cell, revival | If MLflow is down, no experiments run |
+| **Prefect** | Orchestration: recorder health, nightly QC, Warden, Mentor runs, Gamemaker queue, morning report | |
+| **Grafana + Prometheus** | Ops monitoring only (websocket staleness, order latency, error rates) | Separate from research UI by design |
+| **Telegram or Discord webhook** | Alert channel: Warden predicate trips, risk-limit events, reconciliation breaks, recorder gaps, daily summary | Alerts are one-way notifications; no trading actions ever triggered from chat |
+| **ArcticDB / DuckDB** | Tick & research storage per §5 | Market data does NOT go in Supabase (wrong tool; volume) |
+| **Alpaca (paper) / exchange testnets** | D2 paper execution; pre-live D1 rehearsal | |
+
+- **Now:** dev machine + **redundant VPS recorder ($6–15/mo, immediately)**. Prefect orchestrates: recorders' health, nightly QC, Warden, Mentor runs, Gamemaker queue, morning report.
+- **Hardware gate (D-012):** buy local-LLM box (used RTX 3090 24GB ≈ $900–1,400, or Strix Halo 128GB ≈ $1,700–2,100) ONLY if Ledger shows > $100/mo LLM spend for 3 consecutive months. Until then: cheap API endpoints for swarm/audit tiers.
+- **Experiment tracking:** MLflow (self-hosted). THE trial counter. Every Arena run logs: manifest id, params, data range, metrics, git SHA.
+- **Security:** secrets in env vars only; exchange keys created with trading-scoped, withdrawal-DISABLED permissions; live flags false by default; least-privilege everywhere; unknown MCP servers blocked; destructive actions require human approval.
+- **Obsidian:** the repo is the vault; Dataview queries over manifest frontmatter power human views of Graveyard/Cryochamber; git remains source of truth; no system logic depends on Obsidian.
+
+---
+
+## 17. LLM usage policy
+
+| Tier | Model | Used for |
+|---|---|---|
+| Frontier | Fable 5 (Max plan / Claude Code main thread) | Architecture, Gamemaker math, Prosecutor, verdict synthesis, quarterly memo, anything touching data-layer or risk logic |
+| Mid | Sonnet-pinned subagent | Routine module implementation against written interfaces |
+| Cheap | Haiku-pinned subagents / cheap API / local models | Test-runner, PROGRESS updater, log summaries, LLM audit checklist, Mentor mechanism drafts, MiroFish swarm agents |
+
+Claude Code: open every phase in **plan mode**; use custom subagents with pinned `model:` fields; delegation rules encoded in CLAUDE.md. Every API token spend logged to the Ledger.
+
+---
+
+## 18. Build phases & acceptance criteria
+
+**Phase 0 — Pre-registration + recorder (Week 0–1).**
+Deliver: RULES.md committed (holdout locked, hypothesis slate, cost assumptions, rotation table); cryptofeed recorder live on home node + VPS; Kalshi poller live; repo scaffolded with CLAUDE.md/PROGRESS.md/DECISIONS.md.
+Accept: 72h of continuous L2 recording with zero unexplained gaps on both nodes; RULES.md merged.
+
+**Phase 1 — Cornucopia (Weeks 1–3).**
+Deliver: ArcticDB schemas + loaders; two-timestamp enforcement; D2 EDGAR pipeline (edgartools, filing-date keyed); PIT universes incl. delisted; lookahead suite in CI.
+Accept: all four lookahead tests green in CI; PIT universe query returns delisted names; QC job produces nightly report.
+
+**Phase 2 — Arena + cost stack (Weeks 3–6).**
+Deliver: event-driven backtester; L2 taker fill sim; maker queue model; impact + fees/funding; vectorbt sweep harness wired to MLflow.
+Accept: fill simulator reproduces a held-out set of recorded market trades within tolerance (document tolerance); a deliberately-leaky test strategy is caught by the shuffle test; every sweep cell visible in MLflow.
+
+**Phase 3 — First tributes (Weeks 5–7, overlaps).**
+Deliver: 3 hand-written tributes end-to-end (suggested: funding carry D1, OFI D1, residual momentum D2) with full manifests.
+Accept: each produces complete Arena output incl. IC decay, cost attribution, factor exposures; all logged.
+
+**Phase 4 — Gamemakers (Weeks 7–9).**
+Deliver: purged CV, DSR (reading N from MLflow), PBO, sensitivity sweeps, regime splits, LLM audit, Prosecutor workflow.
+Accept: DSR/PBO unit-tested against synthetic cases with known answers (e.g., pure-noise strategies deflate to ~0); one full prosecution/defense cycle completed on a real tribute; a planted overfit tribute is killed.
+
+**Phase 5 — Victors' Village v1 (Weeks 9–12).**
+Deliver: Nautilus execution shell for D1; risk.yaml enforcement; reconciliation; attribution table; first live pod at minimum capital (human-approved, logged in DECISIONS.md); Kalshi manual-then-automated small positions.
+Accept: 2 weeks live with zero reconciliation breaks and zero risk-limit violations; attribution table populating per fill; staleness kill tested by inducing a feed drop.
+
+**Phase 6 — Mentors + lifecycle (Weeks 12–16).**
+Deliver: hypothesis grammar + Mentor pipeline (rate-limited); Cryochamber + Warden; Bench shadow-trading; MiroFish D3 integration with pre-registered forecast logging.
+Accept: a Mentor-authored tribute completes the full funnel; a cryo'd tribute's predicate trips in a backdated test and auto-re-enters; Bench pod produces daily shadow P&L; ≥5 MiroFish forecasts registered before resolution.
+
+**Phase 7 — Risk model, allocator, Observatory (Weeks 14–18).**
+Deliver: factor models + shrinkage; pod optimizer; allocator with DD ladder; regime engine; rotation with hysteresis; dynamic-vs-static counterfactual; first quarterly memo.
+Accept: factor attribution on every judged tribute; counterfactual line rendering in Mission Control; a simulated regime flip executes the pre-registered tilt after (and only after) persistence threshold.
+
+**Phase 8 — Options Lab + Mission Control polish + write-up (Weeks 18–24).**
+Deliver: pricers validated vs. QuantLib; Deribit surface fitting; paper hedged-vol tribute; Tier-2 UI if time permits; final paper (motivation, data, methods, results, limitations, capacity, kill list) + public repo.
+Accept: own pricers within tolerance of QuantLib on a validation grid; surface refits daily; paper drafted; Graveyard page complete with causes of death.
+
+Overlap is expected; PROGRESS.md is ground truth for actual state.
+
+---
+
+## 19. Budget & capital rules
+
+Total available: $1,000–10,000 (staged). **$0 at risk until Phase 4 (Gamemakers) is accepted.** Initial graduation capital: ~$1,500 D1, ~$500 D3 (Kalshi). Reserve ≥ 50% of committed funds at all times in v1. A pod's capital scales ONLY on live performance. Realistic stated outcome: small monetary loss, large data/skill gain; the P&L is measurement, not income. Infra run-rate target ≤ $40/mo pre-hardware-gate.
+
+---
+
+## 20. Changelog
+
+- **2026-07-19 v1.0** — Initial specification compiled from planning conversation. Author: user + Claude.
+- **2026-07-19 v1.1** — §16 expanded into external tools & services map: GitHub (repo + Actions CI with lookahead suite as required merge check), Supabase (system-of-record Postgres + Realtime for Mission Control; hot-path state stays local), Obsidian vault details, Telegram/Discord alerting. §15 updated to read system state from Supabase Realtime. See D-017/D-018/D-019.

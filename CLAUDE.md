@@ -1,0 +1,71 @@
+# CLAUDE.md — The Trading Games
+
+You are building THE TRADING GAMES: a statistically honest strategy-tournament and multi-pod
+trading platform. SPEC.md is the master plan. RULES.md is the pre-registration document and is
+BINDING. Read both before doing anything.
+
+## Session protocol (every session, no exceptions)
+1. START: read SPEC.md (§ relevant to the current phase), PROGRESS.md, and the last 5 entries
+   of DECISIONS.md before writing any code.
+2. WORK: follow the current phase's deliverables and acceptance criteria (SPEC §18).
+3. END: update PROGRESS.md before the session ends — completed items (with commit SHAs),
+   in-progress items, BLOCKED items with the specific blocker and who/what unblocks it,
+   next actions, and current test-suite status. Never end a session without this update.
+4. Any architectural or methodological choice → one dated entry in DECISIONS.md (context,
+   options considered, choice, reasoning). Never decide silently.
+
+## Model & subagent delegation
+- Open every new phase in PLAN MODE; present the plan for approval before edits.
+- Main thread (frontier model): architecture, Gamemaker math, anything in cornucopia/,
+  risk logic, execution logic.
+- Sonnet-pinned implementer subagent: routine modules against interfaces already written.
+- Haiku-pinned subagents: test-runner, PROGRESS.md drafting, log summarization, LLM audit
+  checklist runs.
+- Log notable API/token costs to ledger/ (the Ledger feeds the hardware decision gate D-012).
+
+## Hard safety invariants (never override, never let any agent override)
+- NEVER set any live-trading flag to true, add real exchange credentials, or modify risk.yaml
+  limits without an explicit human instruction in the current session; record the approval in
+  DECISIONS.md.
+- Exchange API keys: trading-scoped only, withdrawals DISABLED. Never request or store keys
+  with withdrawal permission.
+- Secrets in .env only (gitignored). Never hardcode. Never print secrets to logs.
+- Any commit touching cornucopia/ MUST pass the full lookahead audit suite first
+  (tests/lookahead/). Run it; do not skip; do not weaken a failing test to pass it.
+- Every backtest, sweep cell, and revived tribute MUST log to MLflow. If MLflow is down,
+  do not run experiments — fix MLflow first. The trial counter is sacred.
+- The locked holdout period (RULES.md) must never be read, plotted, or summarized before a
+  tribute's final judgment. Treat it as if the data does not exist.
+- LLM-based components (Mentors, Prosecutor, audits, MiroFish) have ZERO write access to
+  orders, allocations, or risk config. Only the allocator + human approval move capital.
+- Tributes without a mechanism paragraph are rejected at intake. No exceptions.
+
+## External tools (SPEC §16, D-017/D-018/D-019)
+- Supabase is the system-of-record for tributes/verdicts/allocations/fills/Ledger. Use the
+  Supabase MCP tools for schema work, but ALL schema changes go through versioned migrations
+  presented for review — never ad-hoc DDL against production. Never store secrets, API keys, or
+  market data in Supabase. Hot-path execution state stays local; Supabase writes are async and
+  must never sit on the order path or block a risk check.
+- GitHub Actions is the CI. Never merge to main with the lookahead suite red; never edit branch
+  protection or workflow files to route around a failing check — fix the code or escalate to the
+  user. Tag phase acceptances as Releases.
+- Alerts go through the configured Telegram/Discord webhook; alerts are one-way — never build
+  anything that takes trading action from a chat message.
+- Keep manifest frontmatter Dataview-valid (Obsidian reads the repo as a vault); markdown files
+  are for both humans and machines.
+
+## Code standards
+- One shared feature/strategy package imported by BOTH Arena and live (no reimplementation).
+- Two-timestamp rule everywhere: features compute on known_ts, never event_ts alone.
+- pandera schemas on every table; type hints; tests for every Gamemaker statistic against
+  synthetic cases with known answers.
+- Tribute manifests: markdown + YAML frontmatter per SPEC §7; keep frontmatter machine-valid
+  (there is a manifest linter in tools/).
+
+## Documents
+- SPEC.md: change only with a Changelog entry (SPEC §20). Methodology changes also go to
+  DECISIONS.md.
+- PROGRESS.md: yours to maintain; the user reads it to see exact project state at a glance.
+- DECISIONS.md: append-only.
+- RULES.md: pre-registration. After it is committed, edits require an explicit dated amendment
+  section — never edit the original text.
