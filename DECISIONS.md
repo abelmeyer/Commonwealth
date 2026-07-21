@@ -123,3 +123,25 @@ Allocator/Report). Reviewed and passed on: virattt/ai-hedge-fund and similar per
 repos (same family as TradingAgents, already triaged in D-009 — persona-diversity idea absorbed
 into the Prosecutor; architecture otherwise superseded by ours); e2b 500-agents list (idea
 directory only). FINAL.
+
+**D-024 · 2026-07-21 · Alert channel = Discord (resolves the open choice in D-019).**
+User already operates in Discord; the largest determinant of an alert system's value is whether
+alerts are actually seen, which favors the tool already in use. Discord adds color-coded severity
+embeds and per-loop channels (`#recorder-gaps`, `#qc`, `#risk`, `#daily-summary`) and lower-friction
+webhook wire-up. Telegram's one real edge (instant mobile push) is neutralized by configuring the
+`#risk` channel for full mobile push. One-way only; webhook URL in `.env`, never in Supabase or
+logs; no trading action from chat (D-019 invariant upheld). FINAL — closes D-019.
+
+**D-025 · 2026-07-21 · D1 recording captures BOTH Binance and Bybit perps from day 0; final single-venue selection (D-006) deferred.**
+L2 order-book data not recorded is unrecoverable, and the Binance-vs-Bybit trading choice does not
+need to be made to start recording. Subscribe to both venues immediately; make the final D-006
+selection later from our own recorded data quality + realized fee tiers rather than from
+literature. Modest extra bandwidth/storage is the cost of losing no data and de-risking D-006.
+D-006 remains OPEN for the final trading-venue decision; recording scope is now settled.
+
+**D-026 · 2026-07-21 · Phase 0 work plan approved (plan-only session); holdout lock (RULES §1) deferred by user choice.**
+Session produced and got approval for the Phase 0 plan without executing build work, per the user's
+plan-only scope. Holdout periods in RULES §1 remain placeholders by explicit user choice; the lock
+will be written as a dated RULES Amendment when the user signs off. HARD CONSTRAINT carried forward:
+no research, sweep, Mentor run, or any read of the holdout may begin until it is locked. Build
+workstreams (recorder-first) begin in a subsequent, separately-approved session. REVISABLE.

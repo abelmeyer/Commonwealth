@@ -3,11 +3,17 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-07-19 (initialization — no build sessions yet)
+**Last updated:** 2026-07-21 (Phase 0 plan approved; plan-only session, no build yet)
 **Current phase:** Phase 0 — Pre-registration + recorder
-**Overall status:** 🟡 Planning complete, build not started
+**Overall status:** 🟡 Phase 0 plan approved; build gated on user account provisioning
 **Test suite:** n/a (no code yet)
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
+
+**Decisions locked 2026-07-21 (see DECISIONS D-024..D-026):**
+- Alert channel = **Discord** (D-024, closes D-019).
+- D1 recording = **both Binance + Bybit from day 0**; final venue (D-006) deferred (D-025).
+- **Holdout lock deferred** by user choice (D-026) — ⚠️ no research may begin until RULES §1 is locked.
+- Phase 0 build is **plan-only** so far; recorder-first build begins in a separate approved session.
 
 ---
 
@@ -105,13 +111,14 @@
 ## Blocked / needs human input
 | Item | Blocker | Unblocked by |
 |---|---|---|
-| RULES.md hypothesis slate | Needs user sign-off on final 8 hypotheses + holdout dates | User review |
-| D-006 venue choice | Binance vs. Bybit for D1 (fees, API, jurisdiction) | User decision w/ Claude analysis |
-| D-007 equity data source | Survivorship-free daily data source selection | Claude analysis → user approval |
+| RULES.md holdout lock | Holdout dates deferred by user (D-026); slate now has 9 hypotheses (H9 added) | User sign-off → dated RULES Amendment |
+| D-006 final venue choice | Binance vs. Bybit for D1 trading; recording both meanwhile (D-025) | User decision from recorded data + fee tiers |
+| D-007 equity data source | Survivorship-free daily data source selection | Claude analysis → user approval (Phase 1) |
 | VPS provider + region | Account creation requires user | User (Claude cannot create accounts) |
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
-| GitHub repo + Supabase project | Account-level creation requires user (Claude Code can then manage via CLI/MCP) | User |
-| D-019 alert channel | Telegram vs. Discord preference | User decision |
+| Supabase project | Account-level creation requires user (Claude Code then manages via migrations/MCP) | User (GitHub repo already exists) |
+| Discord server + webhook URL | Channel chosen (D-024); server + incoming webhook must be created by user | User → paste URL into `.env` |
 
 ## Session log
 - **2026-07-19** — Project initialized. Planning docs (SPEC, CLAUDE, PROGRESS, DECISIONS, RULES) created from planning conversation. No code yet. Next: scaffold repo, provision VPS, start recorders (SPEC Phase 0). NOTE: every day without the recorder running is unrecoverable L2 data lost — Phase 0 recorder tasks are top priority.
+- **2026-07-21** — Repo connected to `github.com/abelmeyer/Commonwealth`; docs v1.2 committed + pushed (`ad3130e`); `.gitignore` extended (.DS_Store, .claude/settings.local.json). Phase 0 plan drafted and **approved** (plan-only scope — no build executed). Decisions D-024 (Discord), D-025 (record both venues), D-026 (holdout deferred; plan approved) logged. Build (recorder-first) awaits user account provisioning (VPS, exchanges, Kalshi, Supabase, Discord webhook) and is gated by holdout lock before any research. Plan file: `~/.claude/plans/composed-soaring-kitten.md`.
