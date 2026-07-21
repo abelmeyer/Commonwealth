@@ -145,3 +145,12 @@ plan-only scope. Holdout periods in RULES §1 remain placeholders by explicit us
 will be written as a dated RULES Amendment when the user signs off. HARD CONSTRAINT carried forward:
 no research, sweep, Mentor run, or any read of the holdout may begin until it is locked. Build
 workstreams (recorder-first) begin in a subsequent, separately-approved session. REVISABLE.
+
+**D-027 · 2026-07-21 · Final holdout LOCKED in RULES §1 (supersedes the D-026 deferral).**
+D1: forward holdout = all market data recorded after a tribute's registration timestamp; plus, for
+any pre-recording historical window used, the most recent 20% of that window, crystallized at
+registration. D2: fixed 2024-07-01 → 2026-06-30. D3: natively out-of-sample (contracts resolving
+after forecast registration). RULES.md committed as BINDING; its git timestamp is the pre-
+registration proof. The ⟦TO SET AT COMMIT⟧ placeholders were filled (their designed purpose), not
+an amendment; all FUTURE changes to RULES require a dated Amendment per the document's own rule.
+The holdout must never be read/plotted/summarized before a tribute's single judgment run. FINAL.

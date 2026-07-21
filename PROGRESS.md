@@ -12,8 +12,8 @@
 **Decisions locked 2026-07-21 (see DECISIONS D-024..D-026):**
 - Alert channel = **Discord** (D-024, closes D-019).
 - D1 recording = **both Binance + Bybit from day 0**; final venue (D-006) deferred (D-025).
-- **Holdout lock deferred** by user choice (D-026) — ⚠️ no research may begin until RULES §1 is locked.
-- Phase 0 build is **plan-only** so far; recorder-first build begins in a separate approved session.
+- **Holdout LOCKED** in RULES §1 (D-027): D1 forward-from-registration + trailing-20% of any pre-recording window; D2 = 2024-07-01→2026-06-30; D3 natively OOS. RULES.md now BINDING.
+- Recorder-first build **started** (home-node Binance + Bybit L2); VPS + other accounts to be provisioned by user later today.
 
 ---
 
@@ -111,7 +111,7 @@
 ## Blocked / needs human input
 | Item | Blocker | Unblocked by |
 |---|---|---|
-| RULES.md holdout lock | Holdout dates deferred by user (D-026); slate now has 9 hypotheses (H9 added) | User sign-off → dated RULES Amendment |
+| ~~RULES.md holdout lock~~ | ✅ RESOLVED 2026-07-21 — holdout locked, RULES.md BINDING (D-027). Future RULES changes require a dated Amendment | — |
 | D-006 final venue choice | Binance vs. Bybit for D1 trading; recording both meanwhile (D-025) | User decision from recorded data + fee tiers |
 | D-007 equity data source | Survivorship-free daily data source selection | Claude analysis → user approval (Phase 1) |
 | VPS provider + region | Account creation requires user | User (Claude cannot create accounts) |

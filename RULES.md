@@ -1,6 +1,6 @@
 # RULES.md — Pre-Registration (The Trading Games)
 
-**Status: DRAFT — becomes BINDING on commit.** After commit, the original text is never edited;
+**Status: BINDING — holdout locked 2026-07-21.** After commit, the original text is never edited;
 changes go in the dated Amendments section at the bottom. The git timestamp of this file is the
 proof of pre-registration.
 
@@ -13,9 +13,9 @@ referenced by any research, sweep, Mentor, or LLM before a tribute's single fina
 
 | District | Holdout period |
 |---|---|
-| D1 crypto perps | ⟦TO SET AT COMMIT — recommended: the most recent 20% of recorded history, rolling forward as recording grows, crystallized per-tribute at judgment⟧ |
-| D2 US equities | ⟦TO SET — recommended: 2024-07-01 → 2026-06-30⟧ |
-| D3 event markets | All contracts resolving after each forecast's registration timestamp (event markets are natively out-of-sample if forecasts are pre-registered) |
+| D1 crypto perps | **Forward holdout:** all market data recorded after a tribute's registration timestamp is that tribute's holdout. **Historical holdout:** for any pre-recording historical window used, the most recent 20% of that window is additionally locked as holdout, crystallized at the tribute's registration timestamp. FIXED. |
+| D2 US equities | **2024-07-01 → 2026-06-30.** FIXED. |
+| D3 event markets | Natively out-of-sample: all contracts resolving after each forecast's registration timestamp (event markets are OOS by construction when forecasts are pre-registered). FIXED. |
 
 Each tribute's manifest snapshots its exact holdout dates at entry. One judgment run. The result
 is reported regardless of outcome.
