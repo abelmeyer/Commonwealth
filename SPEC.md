@@ -226,6 +226,8 @@ Run in order; any hard fail → Graveyard or Cryochamber per taxonomy (§9).
 
 **Optional Mentor host (Phase 6+, D-021):** Hermes Agent (Nous Research) may host the always-on Mentor loop on local hardware if the D-012 gate trips — it is built for always-on local agent workloads. Hard constraints: prohibited from the core path; zero access to orders, allocations, or risk config; all submissions rate-limited and trial-counted; same invariants as every LLM component.
 
+**Kronos (external forecast model, D-028):** shiyu-coder/Kronos (MIT, AAAI 2026) — an open-source foundation model for candlestick/K-line sequences (pretrained on 12B+ records from 45 exchanges; weights on Hugging Face). Three uses: (a) its forecast as a candidate signal, tested as hypothesis **H10** through the full gauntlet; (b) volatility forecasts as a candidate Observatory regime input (§13); (c) synthetic K-line generation to stress-test the optimizer and risk layer against paths that never happened (§11) — never as training data. **Binding leakage constraint:** because Kronos was pretrained on history through its cutoff, any H10 evaluation window must be strictly post-release (ideally our own recorded data); the constraint is written into the manifest and pre-registered in RULES (Amendment 1). Zero capital access; trial-counted; same invariants as every external component. Later option: fine-tune on our own recorded perp data once we have enough.
+
 **LLM tiering (see §17):** grammar assembly = code (no LLM); mechanism drafts & audits = cheap/local tier; Prosecutor & verdict synthesis = frontier tier.
 
 ---
@@ -244,6 +246,8 @@ Run in order; any hard fail → Graveyard or Cryochamber per taxonomy (§9).
 
 **Regime rotation (pre-registered, with hysteresis):** Observatory regime must persist ≥ N days (default 5) before tilts apply; rotation frequency capped (≤ 1 structural rotation / 2 weeks); tilt table written in RULES.md before going live. **Counterfactual line (mandatory):** dynamic allocator vs. static equal-risk, plotted permanently in Mission Control. If dynamic adds nothing, that is the finding and it ships.
 
+**Mean-CVaR variant (Phase 7, D-029):** a scenario-based **Mean-CVaR** allocator (cvxpy, CPU) offered alongside the mean-variance optimizer — CVaR is scenario-based and distribution-free, better suited to crypto fat tails. A permanent **mean-variance vs. mean-CVaR** counterfactual is displayed in Mission Control next to the dynamic-vs-static line. GPU acceleration (NVIDIA cuFOLIO) rejected: at ~100-asset scale cvxpy solves in milliseconds on CPU, so the ~160× speedup buys nothing and adds a hard dependency. The optimizer and risk layer may be stress-tested against Kronos synthetic K-line paths (§10c).
+
 ---
 
 ## 12. Victors' Village (live)
@@ -251,6 +255,8 @@ Run in order; any hard fail → Graveyard or Cryochamber per taxonomy (§9).
 **Execution shell:** NautilusTrader adapters for exchange connectivity, order state, and its backtest-live parity model (Decision D-005: custom Arena for research, Nautilus for production execution; reconciling the two IS the attribution artifact). Feature computation imports the SAME package as the Arena — one code path, no reimplementation.
 
 **Risk layer (hard, non-LLM, non-overridable by any agent):** max gross, per-name max, max daily loss, staleness kill (market data older than N sec → cancel quotes, optionally flatten), duplicate-order guard, restart recovery, flatten-everything control (human-gated). Config in `risk.yaml`; live flags default false; withdrawals disabled at key level.
+
+**Operating safety model (D-030, from the Vibe-Trading review; specified against the CLAUDE.md invariants):** four primitives layered on top of the risk layer, all hard, non-LLM, and non-overridable by any agent. (1) A user-committed **mandate** the system cannot exceed — symbol universe, max order size, max exposure, max leverage, daily cap — loaded at start and checked on every order. (2) A **filesystem kill switch**: the presence of a designated file halts all trading, deliberately simple so it works when everything else is broken. (3) A **fail-closed pre-trade gate**: any check that errors blocks the order, never passes it. (4) A full **audit ledger** (append-only) of every order, fill, and gate decision.
 
 **Reconciliation:** hourly internal-position vs. exchange-position check; any mismatch alerts and halts new orders.
 
@@ -270,7 +276,7 @@ Every gap gets a written explanation. Live fills feed back to recalibrate the im
 
 ## 13. The Observatory
 
-Regime engine: small, interpretable model over growth/inflation/liquidity proxies, vol regime (realized + term structure), funding-stress measures, crypto-specific stress (aggregate funding, liquidation intensity). Outputs a discrete regime label + confidence, consumed by allocator tilts and Cryochamber predicates.
+Regime engine: small, interpretable model over growth/inflation/liquidity proxies, vol regime (realized + term structure), funding-stress measures, crypto-specific stress (aggregate funding, liquidation intensity). Outputs a discrete regime label + confidence, consumed by allocator tilts and Cryochamber predicates. **Kronos volatility forecasts (§10, D-028) are a candidate input to this engine**, evaluated like any other feature (and, like the linear vol proxies, kept interpretable in what it contributes to the label).
 
 **Quarterly top-down memo** (IB-facing artifact), structured in two parts (per D-020, adapted from Situational Awareness LP's public playbook — the discipline, not the concentration):
 1. **The world thesis with falsification milestones:** a standing macro thesis stated in checkable claims, each with an explicit "what would prove this wrong" milestone reviewed every quarter. Milestone verdicts (held / broken / pending) are carried forward memo to memo.
@@ -383,3 +389,4 @@ Total available: $1,000–10,000 (staged). **$0 at risk until Phase 4 (Gamemaker
 - **2026-07-19 v1.0** — Initial specification compiled from planning conversation. Author: user + Claude.
 - **2026-07-19 v1.1** — §16 expanded into external tools & services map: GitHub (repo + Actions CI with lookahead suite as required merge check), Supabase (system-of-record Postgres + Realtime for Mission Control; hot-path state stays local), Obsidian vault details, Telegram/Discord alerting. §15 updated to read system state from Supabase Realtime. See D-017/D-018/D-019.
 - **2026-07-20 v1.2** — External-resource review (see D-020..D-023): Observatory memo upgraded with falsifiable world-thesis + thesis-layer mapping; H9 (13F-cloning event study on Situational Awareness LP) added to the RULES.md slate; Prosecutor now attacks from three personas; last30days-skill adopted as untrusted D3/Observatory context-gatherer; Hermes Agent approved as optional Phase 6+ Mentor host only; five standing loops named in §16; awesome-quant + Anthropic skills repo added as references.
+- **2026-07-26 v1.3** — Second external-resource review (see D-028..D-030): Kronos K-line foundation model adopted three ways (§10 signal→H10 with a binding post-release/anti-leakage constraint, §13 Observatory vol input, §11 synthetic stress paths); H10 added to the RULES slate via dated Amendment 1. Mean-CVaR allocator variant + MV-vs-CVaR counterfactual added to §11 (cuFOLIO reviewed; GPU rejected). Victors' Village §12 gains four hard safety primitives (mandate, filesystem kill switch, fail-closed pre-trade gate, audit ledger) from the Vibe-Trading review (platform rejected; AutoHedge also rejected). RESEARCH_QUEUE.md added as the phase-boundary triage log.

@@ -3,9 +3,9 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-07-21 (Phase 0 plan approved; plan-only session, no build yet)
+**Last updated:** 2026-07-26 (idea-integrity audit; docs v1.3 — D-028..D-030, H10, RESEARCH_QUEUE)
 **Current phase:** Phase 0 — Pre-registration + recorder
-**Overall status:** 🟡 Phase 0 plan approved; build gated on user account provisioning
+**Overall status:** 🟡 Recorder code-complete; build gated on user account provisioning
 **Test suite:** 31 passed, 3 skipped (lookahead #1–3 pending their Phase 1/2 subjects); run `./.venv/bin/python -m pytest`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
@@ -14,6 +14,13 @@
 - D1 recording = **both Binance + Bybit from day 0**; final venue (D-006) deferred (D-025).
 - **Holdout LOCKED** in RULES §1 (D-027): D1 forward-from-registration + trailing-20% of any pre-recording window; D2 = 2024-07-01→2026-06-30; D3 natively OOS. RULES.md now BINDING.
 - Recorder **code-complete** (home-node Binance + Bybit L2 via cryptofeed → ArcticDB; two-timestamp rule; batching; gap detection; one-way Discord alerts). **31 unit tests + lookahead schema-contract audit green.** Needs live run on home node, then VPS.
+
+**Docs v1.3 locked 2026-07-26 (second external-resource review; see DECISIONS D-028..D-030):**
+- **Kronos** (K-line foundation model) adopted 3 ways → new hypothesis **H10** (RULES Amendment 1, binding post-release/anti-leakage constraint), Observatory vol input, synthetic stress paths (D-028; SPEC §10/§11/§13).
+- **Mean-CVaR** allocator variant + MV-vs-CVaR counterfactual for Phase 7 (D-029; SPEC §11); cuFOLIO GPU path rejected.
+- **Victors' Village** four safety primitives — mandate, filesystem kill switch, fail-closed pre-trade gate, audit ledger (D-030; SPEC §12); Vibe-Trading + AutoHedge platforms rejected.
+- **RESEARCH_QUEUE.md** created — phase-boundary triage log (adopt/reference/reject) for mid-build discoveries.
+- Idea-integrity audit run first: confirmed D-001..D-027 intact (no gaps/dupes) and the above were genuinely absent before being added (not fabricated).
 
 ---
 

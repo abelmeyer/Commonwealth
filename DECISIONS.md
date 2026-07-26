@@ -154,3 +154,34 @@ after forecast registration). RULES.md committed as BINDING; its git timestamp i
 registration proof. The ⟦TO SET AT COMMIT⟧ placeholders were filled (their designed purpose), not
 an amendment; all FUTURE changes to RULES require a dated Amendment per the document's own rule.
 The holdout must never be read/plotted/summarized before a tribute's single judgment run. FINAL.
+
+**D-028 · 2026-07-26 · Kronos (shiyu-coder/Kronos, MIT, AAAI 2026) adopted three ways.**
+Open-source foundation model for candlestick/K-line sequences; pretrained on 12B+ records from 45
+exchanges; weights on Hugging Face. (a) New pre-registered hypothesis **H10** — "Kronos forecast
+signal adds marginal IC over the linear feature set, after costs" — run as a normal tribute through
+the full Gamemaker gauntlet. HARD CONSTRAINT (binding; must appear in the manifest): evaluation
+windows strictly POST model-release, ideally our own recorded data — the model has seen historical
+data through its training cutoff, so any in-window backtest is contaminated by pretraining leakage.
+(b) Kronos volatility forecasts as a candidate input to the Observatory regime engine. (c) Kronos
+synthetic K-line generation to stress-test the optimizer and risk layer against paths that never
+happened — NEVER as training data. Later option: fine-tune on our own recorded perp data once we
+have enough. H10 registered in RULES via dated amendment (Amendment 1) BEFORE any related analysis.
+FINAL.
+
+**D-029 · 2026-07-26 · NVIDIA cuFOLIO blueprint reviewed; adopt Mean-CVaR as a Phase 7 allocator variant.**
+Scenario-based Mean-CVaR (CVXPY, CPU-side) added as a Phase 7 allocator variant, with a permanent
+mean-variance vs. mean-CVaR counterfactual in Mission Control alongside the existing
+dynamic-vs-static line. Rationale: CVaR is scenario-based and distribution-free, better suited to
+crypto fat tails than mean-variance. GPU acceleration REJECTED: at ~100-asset scale cvxpy solves in
+milliseconds on CPU, so the ~160× speedup buys nothing and adds a hard dependency. FINAL.
+
+**D-030 · 2026-07-26 · Vibe-Trading (HKUDS) reviewed — platform rejected, safety model adopted into Victors' Village.**
+Platform REJECTED: LLM-in-the-loop trade decisions is exactly the architecture our Gamemakers exist
+to discredit. Adopted its safety model into the Victors' Village spec, specified against existing
+CLAUDE.md invariants: (1) a user-committed **mandate** the system cannot exceed — symbol universe,
+max order size, max exposure, max leverage, daily cap; (2) a **filesystem kill switch** — presence
+of a designated file halts all trading, deliberately simple so it works when everything else is
+broken; (3) a **fail-closed pre-trade gate** — any check that errors blocks the order, never passes
+it; (4) a full **audit ledger** of every order, fill, and gate decision. AutoHedge
+(The-Swarm-Corporation) reviewed and REJECTED: same persona-narrative family as TradingAgents and
+virattt/ai-hedge-fund, already covered by D-009 and D-023. FINAL.

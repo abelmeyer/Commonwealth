@@ -96,4 +96,16 @@ is deleted, re-run to a better seed, or quietly re-parameterized.
 
 ## Amendments
 
-*(none yet)*
+**Amendment 1 · 2026-07-26 · Add H10 (Kronos forecast signal) to the pre-registered slate (per D-028).**
+Registered BEFORE any related data analysis begins. §4's original "initial nine" text is left
+unedited (RULES is binding); this amendment extends the slate to ten.
+
+| id | hypothesis | district | mechanism (who pays us and why they keep paying) | predicted sign / kill criterion |
+|---|---|---|---|---|
+| H10 | Kronos foundation-model forecast signal (shiyu-coder/Kronos) | D1 (perps; extensible to D2) | A K-line foundation model pretrained on 12B+ records may encode cross-sectional/temporal structure our linear feature set misses; edge, if any, is informational and must survive costs | Positive, **marginal** net IC over the linear baseline after Arena costs; null (no marginal IC) is the expected and publishable outcome |
+
+**Binding evaluation constraint (must appear verbatim in the H10 manifest):** evaluation windows
+strictly POST Kronos's model-release / training cutoff — ideally our own recorded data. Any
+in-window backtest is contaminated by pretraining leakage and is **inadmissible**. Kronos synthetic
+K-lines are NEVER used as training data. H10 runs as a normal tribute through the full Gamemaker
+gauntlet and is trial-counted like any other.
