@@ -1,0 +1,4 @@
+# Development / CI dependencies. Enough to run the pure-core unit tests and the
+# lookahead schema-contract audit without the heavy native feed/storage deps.
+-r requirements.txt
+pytest>=8

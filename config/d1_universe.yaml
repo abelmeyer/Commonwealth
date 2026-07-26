@@ -1,0 +1,25 @@
+# D1 crypto-perp recording universe (SPEC §5, D-025: record BOTH venues from day 0).
+#
+# Symbols use cryptofeed normalized notation (BASE-QUOTE-PERP). Keep the Phase 0
+# set small and liquid; expand via a reviewed change to this file (it is the
+# versioned source of truth the recorder reads).
+#
+# channels: l2_book | trades | funding | open_interest
+#
+# NOTE: the final single trading venue (D-006) is still OPEN; we record both
+# Binance and Bybit so that decision can be made later from our own data.
+
+venues:
+  binance_futures:
+    channels: [l2_book, trades, funding, open_interest]
+    symbols:
+      - BTC-USDT-PERP
+      - ETH-USDT-PERP
+      - SOL-USDT-PERP
+
+  bybit:
+    channels: [l2_book, trades, funding, open_interest]
+    symbols:
+      - BTC-USDT-PERP
+      - ETH-USDT-PERP
+      - SOL-USDT-PERP

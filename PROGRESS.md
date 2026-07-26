@@ -6,14 +6,14 @@
 **Last updated:** 2026-07-21 (Phase 0 plan approved; plan-only session, no build yet)
 **Current phase:** Phase 0 — Pre-registration + recorder
 **Overall status:** 🟡 Phase 0 plan approved; build gated on user account provisioning
-**Test suite:** n/a (no code yet)
+**Test suite:** 31 passed, 3 skipped (lookahead #1–3 pending their Phase 1/2 subjects); run `./.venv/bin/python -m pytest`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
 **Decisions locked 2026-07-21 (see DECISIONS D-024..D-026):**
 - Alert channel = **Discord** (D-024, closes D-019).
 - D1 recording = **both Binance + Bybit from day 0**; final venue (D-006) deferred (D-025).
 - **Holdout LOCKED** in RULES §1 (D-027): D1 forward-from-registration + trailing-20% of any pre-recording window; D2 = 2024-07-01→2026-06-30; D3 natively OOS. RULES.md now BINDING.
-- Recorder-first build **started** (home-node Binance + Bybit L2); VPS + other accounts to be provisioned by user later today.
+- Recorder **code-complete** (home-node Binance + Bybit L2 via cryptofeed → ArcticDB; two-timestamp rule; batching; gap detection; one-way Discord alerts). **31 unit tests + lookahead schema-contract audit green.** Needs live run on home node, then VPS.
 
 ---
 
@@ -121,4 +121,4 @@
 
 ## Session log
 - **2026-07-19** — Project initialized. Planning docs (SPEC, CLAUDE, PROGRESS, DECISIONS, RULES) created from planning conversation. No code yet. Next: scaffold repo, provision VPS, start recorders (SPEC Phase 0). NOTE: every day without the recorder running is unrecoverable L2 data lost — Phase 0 recorder tasks are top priority.
-- **2026-07-21** — Repo connected to `github.com/abelmeyer/Commonwealth`; docs v1.2 committed + pushed (`ad3130e`); `.gitignore` extended (.DS_Store, .claude/settings.local.json). Phase 0 plan drafted and **approved** (plan-only scope — no build executed). Decisions D-024 (Discord), D-025 (record both venues), D-026 (holdout deferred; plan approved) logged. Build (recorder-first) awaits user account provisioning (VPS, exchanges, Kalshi, Supabase, Discord webhook) and is gated by holdout lock before any research. Plan file: `~/.claude/plans/composed-soaring-kitten.md`.
+- **2026-07-21** — Repo connected to `github.com/abelmeyer/Commonwealth`; docs v1.2 committed + pushed (`ad3130e`); `.gitignore` extended (.DS_Store, .claude/settings.local.json). Phase 0 plan drafted and **approved**. Decisions D-024 (Discord), D-025 (record both venues), D-026 (plan approved) logged (`56b58fb`). Holdout **locked** in RULES §1 as BINDING pre-registration (D-027, `33b5ea0`). Then built the **home-node recorder** (`cornucopia/recorder/`): cryptofeed→ArcticDB for Binance + Bybit perp L2/trades/funding/OI, two-timestamp rule enforced at the storage boundary via pandera, batching buffer, real-time gap detection, one-way Discord alerts. 31 unit tests + the lookahead schema-contract audit (SPEC §5 #4) pass on a `.venv` (py3.9); `data/` gitignored. **Next:** user provisions VPS + accounts; then `pip install -r requirements.txt` and run `python run_recorder.py` on the home node to start the 72h zero-gap L2 clock. Plan file: `~/.claude/plans/composed-soaring-kitten.md`.
