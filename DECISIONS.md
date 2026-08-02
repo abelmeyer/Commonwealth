@@ -185,3 +185,20 @@ broken; (3) a **fail-closed pre-trade gate** — any check that errors blocks th
 it; (4) a full **audit ledger** of every order, fill, and gate decision. AutoHedge
 (The-Swarm-Corporation) reviewed and REJECTED: same persona-narrative family as TradingAgents and
 virattt/ai-hedge-fund, already covered by D-009 and D-023. FINAL.
+
+**D-031 · 2026-08-02 · CI shape: the lookahead audit suite is its own single-version job, and CI installs a core dependency set that excludes cryptofeed/arcticdb.**
+D-018 requires the lookahead suite to be a REQUIRED merge check on main. A required check is
+selected by job name, so the suite must not be hidden inside a matrix (which would yield unstable
+names like `tests (3.9)` and let a green matrix leg mask a red one). Split into `lookahead`
+(single-version, blocking gate) and `tests` (full suite, py3.9 + py3.11 — 3.9 is the home-node
+recorder interpreter, 3.11 the dev default). Options considered: one job running everything
+(rejected — cannot be required independently of unrelated failures); requiring every matrix leg
+(rejected — check names churn whenever the matrix changes, silently un-protecting main).
+Second half: `requirements-dev.txt` previously did `-r requirements.txt`, contradicting its own
+comment and pulling cryptofeed + arcticdb into every CI run. The recorder imports both lazily and
+the message path is unit-tested against fakes (`tests/fakes.py`), so the gate needs neither. Added
+`requirements-core.txt` (pandas/pandera/pydantic/pyyaml/dotenv) as the single shared source;
+`requirements.txt` = core + native deps for a RECORDING node, `requirements-dev.txt` = core +
+pytest. Keeps the blocking gate fast and makes it unbreakable by a wheel-availability problem in a
+dep the tests never touch. Verified: clean venv install of `requirements-dev.txt` pulls no native
+deps and both jobs pass (31 passed, 3 skipped). FINAL.
