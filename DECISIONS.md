@@ -202,3 +202,30 @@ the message path is unit-tested against fakes (`tests/fakes.py`), so the gate ne
 pytest. Keeps the blocking gate fast and makes it unbreakable by a wheel-availability problem in a
 dep the tests never touch. Verified: clean venv install of `requirements-dev.txt` pulls no native
 deps and both jobs pass (31 passed, 3 skipped). FINAL.
+
+**D-032 · 2026-08-02 · Binance geo-blocks the user's US IP (HTTP 451). Recorder venue setup is now fault-isolated per venue; venue reachability is a location decision, and D-006 is materially narrowed.**
+First real run of the recorder on the home node (macOS, NY residential IP) died on
+`https://fapi.binance.com/fapi/v1/exchangeInfo` → **HTTP 451 Unavailable For Legal Reasons**.
+This is not a bug in our code and not a transient outage: Binance's global venue refuses
+US-resident IPs. Three consequences, only the first of which is fully settled here.
+(1) **Fault isolation (settled, implemented).** The venue loop constructed every feed inside one
+unguarded `for`, so one venue raising killed the whole process — the reachable Bybit feed recorded
+nothing either. That is a latent hazard entirely independent of geo: any venue-side outage during
+the 72h zero-gap run (SPEC §18) would have taken down all venues at once. `build_feeds()` now
+isolates each venue, returns `(feeds, failures)`, starts DEGRADED on partial availability with a
+warn-level Discord alert, and only hard-fails when NO venue is reachable. An unsupported venue name
+remains a hard error (config bug, not a runtime condition). Regression-tested with fake exchange
+classes; `venue_failure_hint()` translates 451/403/429/DNS into an actionable line instead of a raw
+traceback. `tools/check_venue_access.py` added as a preflight so a machine can be tested for
+reachability before it is committed to a 72h run.
+(2) **Where the recorder lives (OPEN, user decision).** The VPS was specced as redundancy (D-011);
+if Binance data is wanted it becomes the PRIMARY recorder, since the home node cannot reach that
+venue at all. Recording public market data from a permitted jurisdiction is a different act from
+trading from one — the latter is a ToS violation and is NOT proposed here. Deferred to the user.
+(3) **D-006 narrowed.** "Binance vs. Bybit for D1 *trading*" was already open; it is now
+substantially constrained, because a US-resident retail trader cannot lawfully use either venue's
+global perp market. D-006 must be re-scoped to venues actually available to a US person before it
+can be closed. D-025 (record both venues) still stands for DATA — it is exactly the decision that
+kept this from being discovered later, and Bybit reachability from the home node is still untested.
+Separately: `book_max_depth` added to `RecorderConfig` (default None = full depth) so stored volume
+can be traded against fidelity explicitly rather than by editing code. Suite 39 passed, 3 skipped.

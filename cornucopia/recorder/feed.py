@@ -35,6 +35,30 @@ _CHANNEL_MAP = {
 }
 
 
+def venue_failure_hint(exc: Exception) -> str:
+    """Turn a venue setup exception into an actionable one-line diagnosis.
+
+    cryptofeed surfaces venue problems as raw HTTPError tracebacks, which read as
+    a recorder bug when they are usually an access problem. The 451 case matters
+    most here: several major venues refuse US-resident IPs outright, and the
+    stack trace alone does not say so.
+    """
+    text = str(exc)
+    if "451" in text:
+        return (
+            "HTTP 451 (Unavailable For Legal Reasons): this venue geo-blocks your IP. "
+            "Record it from a VPS in a permitted jurisdiction, or remove the venue from "
+            "config/d1_universe.yaml. See DECISIONS D-032."
+        )
+    if "403" in text:
+        return "HTTP 403: venue refused the request (IP, headers, or account restriction)."
+    if "429" in text:
+        return "HTTP 429: rate-limited by the venue; retry later."
+    if "Name or service not known" in text or "Temporary failure in name resolution" in text:
+        return "DNS resolution failed: check this machine's network/DNS."
+    return "venue setup failed; see the traceback above."
+
+
 class RecorderEngine:
     """Owns the buffers, gap detector, alerter and (at run time) the Arctic writer."""
 
@@ -119,6 +143,49 @@ class RecorderEngine:
                     severity="warn",
                 )
 
+    # -- venue setup ----------------------------------------------------------
+    def build_feeds(self, exchange_classes: dict, define_by_key: dict) -> tuple[list, list]:
+        """Construct one cryptofeed feed per configured venue.
+
+        Returns ``(feeds, failures)`` where each is a list of ``(venue, obj)``.
+
+        A venue that cannot be constructed — geo-block, venue outage, bad symbol
+        — is recorded as a failure and SKIPPED, never raised. One unreachable
+        venue must not take down the venues that are working: the 72h zero-gap
+        acceptance (SPEC §18) is evaluated per venue, so losing Binance is not a
+        reason to also lose Bybit and record nothing at all.
+
+        An unsupported venue name is still a hard error — that is a config
+        mistake we want surfaced immediately, not a runtime condition.
+        """
+        feeds: list = []
+        failures: list = []
+        for venue_name, venue_cfg in self.universe["venues"].items():
+            if venue_name not in exchange_classes:
+                raise ValueError(f"unsupported venue {venue_name!r} in universe file")
+            try:
+                channel_keys = venue_cfg.get("channels", list(_CHANNEL_MAP))
+                channels = [define_by_key[k] for k in channel_keys]
+                callbacks = {define_by_key[k]: self._make_callback(k) for k in channel_keys}
+                kwargs: dict[str, Any] = {
+                    "symbols": venue_cfg["symbols"],
+                    "channels": channels,
+                    "callbacks": callbacks,
+                }
+                # Cap book depth when configured — the dominant driver of both
+                # message rate and stored volume (see config.book_max_depth).
+                if self.config.book_max_depth is not None:
+                    kwargs["max_depth"] = self.config.book_max_depth
+                feeds.append((venue_name, exchange_classes[venue_name](**kwargs)))
+                log.info(
+                    "added %s: %s symbols, channels=%s, max_depth=%s",
+                    venue_name, len(venue_cfg["symbols"]), channel_keys, self.config.book_max_depth,
+                )
+            except Exception as exc:  # noqa: BLE001 - deliberate: isolate venues
+                failures.append((venue_name, exc))
+                log.error("venue %s unavailable: %s — %s", venue_name, exc, venue_failure_hint(exc))
+        return feeds, failures
+
     # -- entrypoint -----------------------------------------------------------
     def run(self) -> None:  # pragma: no cover - requires live network + native deps
         from cryptofeed import FeedHandler
@@ -133,20 +200,27 @@ class RecorderEngine:
         self._writer = ArcticWriter(self.config.arctic_uri)
         fh = FeedHandler()
 
-        for venue_name, venue_cfg in self.universe["venues"].items():
-            if venue_name not in exchange_classes:
-                raise ValueError(f"unsupported venue {venue_name!r} in universe file")
-            channel_keys = venue_cfg.get("channels", list(_CHANNEL_MAP))
-            channels = [define_by_key[k] for k in channel_keys]
-            callbacks = {define_by_key[k]: self._make_callback(k) for k in channel_keys}
-            fh.add_feed(
-                exchange_classes[venue_name](
-                    symbols=venue_cfg["symbols"], channels=channels, callbacks=callbacks
-                )
-            )
-            log.info("added %s: %s symbols, channels=%s", venue_name, len(venue_cfg["symbols"]), channel_keys)
+        feeds, failures = self.build_feeds(exchange_classes, define_by_key)
+        for _venue_name, feed in feeds:
+            fh.add_feed(feed)
 
-        self.alerter.send("Recorder started", f"node={self.config.node_id}", severity="info")
+        if not feeds:
+            detail = "; ".join(f"{v}: {venue_failure_hint(e)}" for v, e in failures)
+            raise RuntimeError(
+                "no venue could be reached, so nothing would be recorded. " + detail
+            )
+
+        if failures:
+            names = ", ".join(v for v, _ in failures)
+            log.warning("STARTING DEGRADED — recording %d/%d venues; unavailable: %s",
+                        len(feeds), len(feeds) + len(failures), names)
+            self.alerter.send(
+                title="Recorder started DEGRADED",
+                message=f"node={self.config.node_id} recording {[v for v, _ in feeds]}; unavailable: {names}",
+                severity="warn",
+            )
+        else:
+            self.alerter.send("Recorder started", f"node={self.config.node_id}", severity="info")
 
         fh.run(start_loop=False)
         self._loop = asyncio.get_event_loop()

@@ -6,14 +6,23 @@
 **Last updated:** 2026-08-02 (CI live — D-031; Phase 0 checklist reconciled against reality)
 **Current phase:** Phase 0 — Pre-registration + recorder
 **Overall status:** 🟡 Recorder code-complete and CI green. **The 72h recording clock has not started** — that is the critical path and it needs no accounts or keys.
-**Test suite:** 31 passed, 3 skipped (lookahead #1–3 pending their Phase 1/2 subjects); run `python -m pytest` after `pip install -r requirements-dev.txt`
+**Test suite:** 39 passed, 3 skipped (lookahead #1–3 pending their Phase 1/2 subjects); run `python -m pytest` after `pip install -r requirements-dev.txt`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
-> ⏱️ **Critical path:** the recorder needs **zero credentials** — Binance/Bybit L2, trades,
-> funding and OI are public websocket feeds, and the Discord webhook is optional (log-only if
-> unset). Nothing in the blocked table below gates it. Every day it is not running is L2 data
-> that cannot be bought back (D-011). On the home node:
-> `pip install -r requirements.txt && python run_recorder.py`
+> ⚠️ **BLOCKING FINDING 2026-08-02 (D-032): Binance geo-blocks the US home node (HTTP 451).**
+> First live run failed on `fapi.binance.com` — Binance's global venue refuses US-resident IPs.
+> The recorder no longer dies from this (venue setup is fault-isolated; it starts DEGRADED on the
+> venues it *can* reach), but **where the recorder runs is now a real decision, not just
+> redundancy**: the home node cannot reach Binance at all. Bybit reachability from the home node
+> is still UNTESTED — run `python tools/check_venue_access.py` to find out.
+> Knock-on: **D-006 (D1 trading venue) must be re-scoped** to venues lawfully available to a US
+> person before it can be closed.
+
+> ⏱️ **Critical path:** the recorder needs **zero credentials** — L2, trades, funding and OI are
+> public websocket feeds, and the Discord webhook is optional (log-only if unset). No account in
+> the blocked table gates it. Every day it is not running is L2 data that cannot be bought back
+> (D-011). On the home node:
+> `pip install -r requirements.txt && python tools/check_venue_access.py && python run_recorder.py`
 
 **Decisions locked 2026-07-21 (see DECISIONS D-024..D-026):**
 - Alert channel = **Discord** (D-024, closes D-019).
@@ -128,7 +137,9 @@
 | Item | Blocker | Unblocked by |
 |---|---|---|
 | ~~RULES.md holdout lock~~ | ✅ RESOLVED 2026-07-21 — holdout locked, RULES.md BINDING (D-027). Future RULES changes require a dated Amendment | — |
-| D-006 final venue choice | Binance vs. Bybit for D1 trading; recording both meanwhile (D-025) | User decision from recorded data + fee tiers |
+| D-006 final venue choice | **Re-scoped by D-032** — a US person cannot lawfully trade either global perp venue; the candidate list must be rebuilt before this can close | Claude analysis of US-available venues → user decision |
+| Recorder location (new, D-032) | Home node cannot reach Binance (451). VPS moves from "redundancy" to "primary" if Binance data is wanted | User decision + VPS provisioning |
+| Bybit reachability from home node | Untested — the run died on Binance before reaching it | User → `python tools/check_venue_access.py` |
 | D-007 equity data source | Survivorship-free daily data source selection | Claude analysis → user approval (Phase 1) |
 | VPS provider + region | Account creation requires user | User (Claude cannot create accounts) |
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
@@ -140,3 +151,4 @@
 - **2026-07-19** — Project initialized. Planning docs (SPEC, CLAUDE, PROGRESS, DECISIONS, RULES) created from planning conversation. No code yet. Next: scaffold repo, provision VPS, start recorders (SPEC Phase 0). NOTE: every day without the recorder running is unrecoverable L2 data lost — Phase 0 recorder tasks are top priority.
 - **2026-07-21** — Repo connected to `github.com/abelmeyer/Commonwealth`; docs v1.2 committed + pushed (`ad3130e`); `.gitignore` extended (.DS_Store, .claude/settings.local.json). Phase 0 plan drafted and **approved**. Decisions D-024 (Discord), D-025 (record both venues), D-026 (plan approved) logged (`56b58fb`). Holdout **locked** in RULES §1 as BINDING pre-registration (D-027, `33b5ea0`). Then built the **home-node recorder** (`cornucopia/recorder/`): cryptofeed→ArcticDB for Binance + Bybit perp L2/trades/funding/OI, two-timestamp rule enforced at the storage boundary via pandera, batching buffer, real-time gap detection, one-way Discord alerts. 31 unit tests + the lookahead schema-contract audit (SPEC §5 #4) pass on a `.venv` (py3.9); `data/` gitignored. **Next:** user provisions VPS + accounts; then `pip install -r requirements.txt` and run `python run_recorder.py` on the home node to start the 72h zero-gap L2 clock. Plan file: `~/.claude/plans/composed-soaring-kitten.md`.
 - **2026-08-02** — Re-orientation session after a ~1 week pause. Re-verified the repo from scratch: docs v1.3 intact (D-001..D-030), RULES.md binding, recorder suite reproduces at **31 passed / 3 skipped**. Found the one Phase 0 gap that was blocking nothing but mandated by D-018: **no `.github/` at all** — the CLAUDE.md invariant "any commit touching `cornucopia/` must pass the lookahead suite" was unenforced. Built the CI (`256eef8`): `lookahead` as a single-version blocking gate with a stable check name plus `tests` on py3.9/3.11, and split the requirements so CI installs no native deps (`requirements-core.txt`; **D-031**) — `requirements-dev.txt` had been pulling cryptofeed + arcticdb into every run, contradicting its own comment. Verified both jobs green from a clean venv before pushing. Also reconciled the Phase 0 checklist, which had every box unticked including work finished in July. **Confirmed the recorder needs no credentials** (public feeds; Discord optional) — so the 72h zero-gap clock is gated only on the user running it on the home node, not on any account in the blocked table. **Next:** user starts the home-node recorder + sets branch protection; then unblocked build work is MLflow (trial counter, needed from day 0), Prefect QC loop, Supabase migration files, and Phase 1 Cornucopia loaders.
+- **2026-08-02 (cont.)** — User ran the recorder on the home node (macOS, NY). It **failed: HTTP 451 from Binance** — the global venue geo-blocks US-resident IPs (**D-032**). Root-caused two separate problems from one traceback. (a) The access problem itself, which is a location decision, not a code fix. (b) A latent hazard it exposed: the venue loop built every feed inside one unguarded `for`, so a single venue raising killed the entire process — Bybit recorded nothing either, and any venue outage mid-run would have blown the 72h zero-gap acceptance the same way. Fixed: `RecorderEngine.build_feeds()` isolates venues, returns `(feeds, failures)`, starts DEGRADED with a warn alert on partial availability, hard-fails only when nothing is reachable; unsupported venue names stay a hard error. Added `venue_failure_hint()` (451/403/429/DNS → actionable line, not a traceback) and `tools/check_venue_access.py` preflight. Added `book_max_depth` config (default None = full depth) so recorded volume can be dialled against fidelity — the user flagged disk usage as a constraint. **8 new regression tests; suite now 39 passed, 3 skipped.** Also confirmed the GitHub App is not installed on the user's account at all (their Installed-Apps page lists only Netlify/Supabase/Vercel), which is why pushes 403 — read access comes from a different path. **Next:** user runs the preflight to learn whether Bybit is reachable from home; that answer determines whether Phase 0 recording can start on the home node at all or needs the VPS first.
