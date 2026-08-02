@@ -13,6 +13,11 @@ BINDING. Read both before doing anything.
    next actions, and current test-suite status. Never end a session without this update.
 4. Any architectural or methodological choice → one dated entry in DECISIONS.md (context,
    options considered, choice, reasoning). Never decide silently.
+5. **END EVERY REPLY** — not just the last one in a session — with a section titled
+   `## What I need from you`. List every item currently waiting on the user, most important
+   first, each with the concrete action and why it is blocking. State explicitly when the list
+   is empty ("Nothing — you're clear"). This mirrors the PROGRESS.md blocked table but is
+   scoped to what is actionable *right now*, so the user never has to hunt for their queue.
 
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.
