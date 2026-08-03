@@ -42,7 +42,7 @@ class KalshiPollerConfig(BaseSettings):
 
     universe_path: Path = Field(default=DEFAULT_UNIVERSE_PATH)
 
-    discord_webhook_url: Optional[str] = Field(default=None)
+    slack_webhook_url: Optional[str] = Field(default=None)
 
     def load_universe(self) -> dict[str, Any]:
         """Read the versioned D3 universe YAML (series tickers to track)."""

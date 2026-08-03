@@ -4,7 +4,7 @@ Message path (per callback): normalize -> buffer -> observe for gap tracking ->
 flush to ArcticDB when a batch threshold trips. ArcticDB writes are blocking, so
 they run in a thread executor and never stall the asyncio event loop. Two
 background tasks run alongside the feeds: a periodic flush (bounds write latency)
-and a gap monitor (real-time staleness alerts to Discord).
+and a gap monitor (real-time staleness alerts to Slack).
 
 ``cryptofeed`` / ``arcticdb`` are imported lazily inside :meth:`RecorderEngine.run`
 so this module — and the unit-tested message path in ``_handle`` — imports on a
@@ -19,7 +19,7 @@ from typing import Any
 
 from . import normalize as N
 from . import schemas as S
-from .alerts import DiscordAlerter
+from .alerts import SlackAlerter
 from .buffer import ChannelBuffer
 from .config import RecorderConfig
 from .gap import GapDetector
@@ -124,7 +124,7 @@ class RecorderEngine:
             book_trade_tolerance=config.gap_book_trade_seconds,
             slow_tolerance=config.gap_slow_seconds,
         )
-        self.alerter = DiscordAlerter(config.discord_webhook_url)
+        self.alerter = SlackAlerter(config.slack_webhook_url)
         self._buffers: dict[tuple[str, str], ChannelBuffer] = {}
         self._writer: Any = None  # set in run(); ArcticWriter
         self._loop: asyncio.AbstractEventLoop | None = None
