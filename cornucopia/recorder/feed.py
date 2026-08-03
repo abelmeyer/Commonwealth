@@ -56,6 +56,12 @@ def venue_failure_hint(exc: Exception) -> str:
         return "HTTP 429: rate-limited by the venue; retry later."
     if "Name or service not known" in text or "Temporary failure in name resolution" in text:
         return "DNS resolution failed: check this machine's network/DNS."
+    if "UnsupportedDataFeed" in type(exc).__name__ or "not supported" in text:
+        return (
+            "this venue does not publish one of the configured channels. Spot venues emit "
+            "l2_book/trades but never funding or open_interest — those exist only on perp "
+            "venues. Drop the unsupported channel for this venue in config/d1_universe.yaml."
+        )
     return "venue setup failed; see the traceback above."
 
 
@@ -190,11 +196,24 @@ class RecorderEngine:
     def run(self) -> None:  # pragma: no cover - requires live network + native deps
         from cryptofeed import FeedHandler
         from cryptofeed.defines import FUNDING, L2_BOOK, OPEN_INTEREST, TRADES
-        from cryptofeed.exchanges import BinanceFutures, Bybit
+        from cryptofeed.exchanges import BinanceFutures, Bybit, Kraken, KrakenFutures
 
         from .storage import ArcticWriter
 
-        exchange_classes = {"binance_futures": BinanceFutures, "bybit": Bybit}
+        # Venue names the universe file may reference. Registering a venue here does
+        # NOT record it — config/d1_universe.yaml decides that. Kraken is registered
+        # because it is the one venue lawfully open to the operator (D-034: WA since
+        # Jul 2025, NC unrestricted) AND reachable from a US home node, so it can be
+        # both recorded and traded — no gap between the backtest venue and the live
+        # venue. `kraken` is spot: l2_book/trades only, no funding/open_interest.
+        # `kraken_futures` is the international perp venue and geo-blocks US IPs;
+        # it is registered for a permitted-jurisdiction VPS, not the home node.
+        exchange_classes = {
+            "binance_futures": BinanceFutures,
+            "bybit": Bybit,
+            "kraken": Kraken,
+            "kraken_futures": KrakenFutures,
+        }
         define_by_key = {"l2_book": L2_BOOK, "trades": TRADES, "funding": FUNDING, "open_interest": OPEN_INTEREST}
 
         self._writer = ArcticWriter(self.config.arctic_uri)

@@ -270,3 +270,23 @@ and every unrecorded day is unrecoverable (D-011), whereas the trading-venue cho
 capital decision that gets strictly better with two more months of venue track record.
 **Status: OPEN — awaiting user ratification of path A vs B. D-006 remains OPEN, re-scoped: the
 account venue (Kraken recommended) and the recording venue are now explicitly separate decisions.**
+
+**D-035 · 2026-08-03 · Record-what-you-can-trade beats record-the-deepest-market: primary recording target flips from overseas-VPS Binance/Bybit (D-034 path A) to Kraken spot from the home node. User question exposed the flaw.**
+User asked whether the VPS venue could ever be traded. It cannot: a VPS moves the connection, not
+the person — Binance/Bybit KYC excludes US persons regardless of IP, so path A data could never be
+validated against fills on the same venue. Building the research foundation on a venue whose fees,
+queue dynamics and fills we can never experience is exactly the class of self-deception the
+platform exists to catch (D-001); the backtest/live venue gap would undermine the thesis itself.
+New primary: **Kraken spot (l2_book + trades) recorded from the home node** — tradeable in WA and
+NC, decade-deep book, reachable from a US IP, zero infra cost, supported by cryptofeed today.
+Accepted cost, explicit: spot has no funding/open_interest, so funding-carry strategy families are
+deferred until a Kraken-Derivatives-US (Bitnomial) connector exists — target Phase 4, revisit
+earlier if the perp product's depth matures faster. Binance-via-VPS demoted to optional
+*signal-source* recording (cross-venue lead/lag is a legitimate family where Binance is the input,
+never the fill venue); it earns its $5/mo only when a strategy family needs it. Code landed:
+`kraken`/`kraken_futures` registered in the recorder venue map, spot-venue channel misconfig gets
+an actionable hint, venue-isolation tests extended (41 passed, 3 skipped). `d1_universe.yaml`
+deliberately NOT yet switched — what gets recorded is the user's call.
+**Status: OPEN — awaiting user ratification; on yes, universe file flips to Kraken and the 72h
+zero-gap clock starts on the home node. D-006 (account venue) recommendation is now Kraken,
+aligned with the recording venue. SPEC's D1 definition needs a matching amendment on ratification.**

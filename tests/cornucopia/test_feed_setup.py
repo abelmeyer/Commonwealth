@@ -112,3 +112,39 @@ def test_geo_block_hint_names_the_cause_rather_than_echoing_the_traceback():
 
 def test_unrecognised_failure_still_produces_a_hint():
     assert venue_failure_hint(RuntimeError("something odd")) != ""
+
+
+class UnsupportedChannelExchange:
+    """Stands in for a spot venue asked for a perp-only channel (funding / OI)."""
+
+    def __init__(self, **kwargs):
+        raise RuntimeError("funding is not supported by KRAKEN")
+
+
+def test_spot_venue_asked_for_a_perp_channel_gets_an_actionable_hint():
+    """Kraken spot has no funding/OI. That misconfiguration must read as a config
+    mistake, not as a recorder bug — D-034 makes a spot venue a live option, so
+    this is now a reachable path rather than a hypothetical one."""
+    hint = venue_failure_hint(RuntimeError("funding is not supported by KRAKEN"))
+    assert "funding or open_interest" in hint
+    assert "d1_universe.yaml" in hint
+
+
+def test_unsupported_channel_is_isolated_like_any_other_venue_failure(tmp_path):
+    """A spot venue misconfigured for funding must not take down a healthy venue."""
+    universe = tmp_path / "universe.yaml"
+    universe.write_text(
+        "venues:\n"
+        "  kraken:\n"
+        "    channels: [l2_book, funding]\n"
+        "    symbols: [BTC-USD]\n"
+        "  bybit:\n"
+        "    channels: [l2_book, trades]\n"
+        "    symbols: [BTC-USDT-PERP]\n"
+    )
+    engine = RecorderEngine(RecorderConfig(universe_path=universe, arctic_uri="lmdb:///tmp/unused"))
+    feeds, failures = engine.build_feeds(
+        {"kraken": UnsupportedChannelExchange, "bybit": FakeExchange}, DEFINE_BY_KEY
+    )
+    assert [name for name, _ in feeds] == ["bybit"]
+    assert [name for name, _ in failures] == ["kraken"]
