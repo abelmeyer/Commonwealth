@@ -12,6 +12,23 @@ from typing import List, Optional, Tuple
 import pandas as pd
 
 
+def _restore_utc(df: pd.DataFrame) -> pd.DataFrame:
+    """Re-attach UTC to datetime columns ArcticDB hands back tz-naive.
+
+    The storage contract (schemas.py) writes every timestamp tz-aware UTC;
+    ArcticDB normalizes to UTC nanoseconds internally but returns naive
+    datetimes, so localizing back to UTC is lossless — and required, or every
+    comparison against an aware window bound raises.
+    """
+    for col in df.columns:
+        series = df[col]
+        if pd.api.types.is_datetime64_any_dtype(series) and getattr(series.dt, "tz", None) is None:
+            df[col] = series.dt.tz_localize("UTC")
+    if isinstance(df.index, pd.DatetimeIndex) and df.index.tz is None:
+        df.index = df.index.tz_localize("UTC")
+    return df
+
+
 class ArcticReader:
     def __init__(self, arctic_uri: str) -> None:
         import arcticdb  # lazy: heavy native dep, only needed against real data
@@ -48,7 +65,7 @@ class ArcticReader:
         arctic_symbol = f"{venue}.{symbol}"
         if not lib.has_symbol(arctic_symbol):
             return None
-        return lib.read(arctic_symbol, date_range=(start, end)).data
+        return _restore_utc(lib.read(arctic_symbol, date_range=(start, end)).data)
 
     def last_known_ts(self, channel: str, venue: str, symbol: str) -> Optional[pd.Timestamp]:
         lib = self._lib(channel)
@@ -60,4 +77,4 @@ class ArcticReader:
         tail = lib.tail(arctic_symbol, 1).data
         if tail is None or tail.empty:
             return None
-        return tail.index[-1]
+        return _restore_utc(tail).index[-1]
