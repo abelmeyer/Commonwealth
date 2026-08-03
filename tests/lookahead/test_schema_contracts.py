@@ -12,6 +12,7 @@ import pandas as pd
 import pandera.errors
 import pytest
 
+from cornucopia.kalshi import normalize as KN
 from cornucopia.recorder import normalize as N
 from cornucopia.recorder import schemas as S
 from tests.fakes import (
@@ -30,6 +31,15 @@ _SAMPLES = {
     S.CHANNEL_TRADES: lambda: N.normalize_trade(make_trade(), RECEIPT_EPOCH),
     S.CHANNEL_FUNDING: lambda: N.normalize_funding(make_funding(), RECEIPT_EPOCH),
     S.CHANNEL_OPEN_INTEREST: lambda: N.normalize_open_interest(make_open_interest(), RECEIPT_EPOCH),
+    S.CHANNEL_KALSHI_BOOK: lambda: KN.normalize_book(
+        "KXTEST-26AUG-T3.0", {"yes": [[43, 120]], "no": [[56, 80]]}, RECEIPT_EPOCH
+    ),
+    S.CHANNEL_KALSHI_TRADES: lambda: KN.normalize_trades(
+        "KXTEST-26AUG-T3.0",
+        [{"trade_id": "t1", "taker_side": "yes", "yes_price": 43, "count": 7,
+          "created_time": "2026-08-02T23:59:00Z"}],
+        RECEIPT_EPOCH,
+    ),
 }
 
 

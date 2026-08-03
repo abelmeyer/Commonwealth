@@ -14,12 +14,7 @@ import pandas as pd
 
 from . import schemas as S
 
-_LIBRARIES = (
-    S.CHANNEL_BOOK,
-    S.CHANNEL_TRADES,
-    S.CHANNEL_FUNDING,
-    S.CHANNEL_OPEN_INTEREST,
-)
+_LIBRARIES = tuple(S.SCHEMAS)  # one ArcticDB library per recorded channel
 
 
 class ArcticWriter:

@@ -48,6 +48,14 @@ CHANNEL_TRADES = "trades"
 CHANNEL_FUNDING = "funding"
 CHANNEL_OPEN_INTEREST = "open_interest"
 
+# D3 (Kalshi) channels. Snapshot-based REST polling, not deltas — see
+# cornucopia/kalshi/. Prices are integer cents on the YES contract's [1, 99]
+# range; sides are the venue's own yes/no, recorded raw (any bid/ask or
+# implied-probability transform is a feature, not a recording concern).
+CHANNEL_KALSHI_BOOK = "kalshi_book"
+CHANNEL_KALSHI_TRADES = "kalshi_trades"
+KALSHI_SIDE_VALUES = ["yes", "no"]
+
 _UTC_TS = "datetime64[ns, UTC]"
 
 # Common columns shared by every recorded table. known_ts is the honest clock.
@@ -101,11 +109,31 @@ OPEN_INTEREST_SCHEMA = _schema(
     }
 )
 
+KALSHI_BOOK_SCHEMA = _schema(
+    {
+        SIDE: pa.Column(str, pa.Check.isin(KALSHI_SIDE_VALUES), nullable=False),
+        PRICE: pa.Column(int, [pa.Check.ge(1), pa.Check.le(99)], nullable=False),
+        SIZE: pa.Column(int, pa.Check.ge(0), nullable=False),
+        IS_SNAPSHOT: pa.Column(bool, nullable=False),
+    }
+)
+
+KALSHI_TRADES_SCHEMA = _schema(
+    {
+        TRADE_ID: pa.Column(str, pa.Check.str_length(min_value=1), nullable=False),
+        SIDE: pa.Column(str, pa.Check.isin(KALSHI_SIDE_VALUES), nullable=False),  # taker side
+        PRICE: pa.Column(int, [pa.Check.ge(1), pa.Check.le(99)], nullable=False),  # yes_price
+        SIZE: pa.Column(int, pa.Check.ge(1), nullable=False),  # contracts
+    }
+)
+
 SCHEMAS = {
     CHANNEL_BOOK: BOOK_SCHEMA,
     CHANNEL_TRADES: TRADES_SCHEMA,
     CHANNEL_FUNDING: FUNDING_SCHEMA,
     CHANNEL_OPEN_INTEREST: OPEN_INTEREST_SCHEMA,
+    CHANNEL_KALSHI_BOOK: KALSHI_BOOK_SCHEMA,
+    CHANNEL_KALSHI_TRADES: KALSHI_TRADES_SCHEMA,
 }
 
 
