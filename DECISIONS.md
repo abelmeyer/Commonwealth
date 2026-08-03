@@ -244,3 +244,29 @@ cause of death; withheld code publishes when the tribute stops trading, and the 
 itself disclosed. §7 reporting integrity governs unchanged: the carve-out cannot hide a tribute.
 Verified before ratifying: `.env`/`data/` gitignored, no secret-bearing file tracked, no
 secret-shaped string in history. FINAL.
+
+**D-034 · 2026-08-03 · Jurisdiction premise of D-006 is void: user left NY (WA now, NC from ~late Aug). Kraken is re-opened; D-006's Coinbase recommendation is withdrawn pending re-decision. Recorder-location problem is UNCHANGED and is the real blocker.**
+D-006's venue analysis screened on New York first, which eliminated Binance, Bybit and
+Kraken/Bitnomial and left Coinbase Financial Markets as the only NY-lawful perp venue. That screen
+no longer applies. Verified 2026-08-03: Kraken exited WA in 2017 under SB 5031's money-transmitter
+bonding rules and **re-entered WA in July 2025** — WA residents now get the full service suite; NC
+was never restricted. Kraken's remaining US exclusions are NY and ME. Kraken also launched
+CFTC-regulated US perpetual futures on 2026-06-15 (listed on Bitnomial Exchange, cleared via
+NinjaTrader Clearing dba Kraken Derivatives US), so a single Kraken login now spans spot, margin
+and US-legal perps in both states the user will live in.
+**However** — and this is why the Coinbase choice never actually unblocked Phase 0 either — the
+binding constraint is DATA, not account eligibility. D1 trades perps; the recorder is built around
+perp-specific channels (funding, open_interest) that spot markets do not emit. The venues with deep,
+mature perp data (Binance, Bybit, Kraken's international futures arm) all geo-block US-resident IPs
+(D-032, HTTP 451). The two US-legal perp venues (Coinbase Derivatives; Kraken/Bitnomial) are 6–8
+weeks old and neither is supported by cryptofeed, so either requires a bespoke connector before one
+byte is recorded. Recording Kraken *spot* from home is possible with a ~2-line change to
+`feed.py`'s `exchange_classes` map but silently drops funding/OI and changes the instrument — not a
+substitute. Options for closing this: (A) overseas VPS (~$5/mo) → Binance+Bybit perps recorded as
+designed, zero new code, public market data only (no account, no order, no capital — ToS gray area
+flagged to the user, not resolved by Claude); (B) build a US-venue connector and record a 6-week-old
+market of unknown depth. **Recommendation: A now, B deferred to Phase 4** — recording is reversible
+and every unrecorded day is unrecoverable (D-011), whereas the trading-venue choice is a Phase 4
+capital decision that gets strictly better with two more months of venue track record.
+**Status: OPEN — awaiting user ratification of path A vs B. D-006 remains OPEN, re-scoped: the
+account venue (Kraken recommended) and the recording venue are now explicitly separate decisions.**
