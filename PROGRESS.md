@@ -46,8 +46,8 @@
 - [x] RULES.md finalized: holdout locked (§1), hypothesis slate signed (§4, +H10 via Amendment 1), cost assumptions (§3), rotation table (§5) — `33b5ea0`, D-027
 - [x] Recorder **built** (home-node cryptofeed → ArcticDB, both venues, two-timestamp rule) — `5ed8991`
 - [x] GitHub repo created — `github.com/abelmeyer/Commonwealth`
-- [x] Actions CI running the test suite + lookahead gate — `256eef8`, D-031
-- [ ] **Branch protection on main** (required checks: `lookahead`, `tests (py3.9)`, `tests (py3.11)`) ← **user action**, CI must run green once first
+- [x] Actions CI running the test suite + lookahead gate — `256eef8`, D-031. **First run GREEN 2026-08-03** (run #1, all three jobs, ~30s): `lookahead` ✅ · `tests (py3.9)` ✅ · `tests (py3.11)` ✅
+- [ ] **Branch protection on main** (required checks: `lookahead`, `tests (py3.9)`, `tests (py3.11)`) ← **user action**; check names now exist and are selectable
 - [ ] **cryptofeed recorder running (home node)** ← **user action**, no credentials needed, top priority
 - [ ] VPS provisioned for redundant recording
 - [ ] cryptofeed recorder running (VPS)
@@ -145,7 +145,8 @@
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
 | Supabase project | Account-level creation requires user (Claude Code then manages via migrations/MCP) | User (GitHub repo already exists) |
 | Discord server + webhook URL | Channel chosen (D-024); server + incoming webhook must be created by user | User → paste URL into `.env` (recorder runs fine without it — log-only) |
-| Branch protection on main | Repo-admin setting; CI now exists (D-031) so the checks are selectable | User → Settings → Branches → require `lookahead` + both `tests` legs |
+| Branch protection on main | Repo-admin setting. **CI ran green 2026-08-03**, so all three check names now exist and are selectable | User → Settings → Branches → require `lookahead` + both `tests` legs |
+| ~~GitHub push access~~ | ✅ RESOLVED 2026-08-03 — Claude GitHub App had been installed on a different account; once installed on `abelmeyer`, pushes work. Branch `claude/commonwealth-project-setup-4jamy2` pushed (6 commits) | — |
 
 ## Session log
 - **2026-07-19** — Project initialized. Planning docs (SPEC, CLAUDE, PROGRESS, DECISIONS, RULES) created from planning conversation. No code yet. Next: scaffold repo, provision VPS, start recorders (SPEC Phase 0). NOTE: every day without the recorder running is unrecoverable L2 data lost — Phase 0 recorder tasks are top priority.
