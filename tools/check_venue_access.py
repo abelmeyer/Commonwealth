@@ -23,13 +23,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cornucopia.recorder.config import RecorderConfig  # noqa: E402
-from cornucopia.recorder.feed import venue_failure_hint  # noqa: E402
+from cornucopia.recorder.feed import exchange_class_map, venue_failure_hint  # noqa: E402
 
 
 def main() -> int:
-    from cryptofeed.exchanges import BinanceFutures, Bybit
-
-    exchange_classes = {"binance_futures": BinanceFutures, "bybit": Bybit}
+    exchange_classes = exchange_class_map()
 
     config = RecorderConfig()
     universe = config.load_universe()

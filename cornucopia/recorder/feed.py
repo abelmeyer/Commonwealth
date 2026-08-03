@@ -65,6 +65,36 @@ def venue_failure_hint(exc: Exception) -> str:
     return "venue setup failed; see the traceback above."
 
 
+def exchange_class_map() -> dict:
+    """cryptofeed exchange class per supported universe venue name.
+
+    The single source of truth for which venue names ``config/d1_universe.yaml``
+    may reference — the recorder and ``tools/check_venue_access.py`` both read
+    this map, so a venue added here is immediately checkable and recordable.
+    Registering a venue does NOT record it; the universe file decides that.
+
+    Kraken is registered because it is the one venue lawfully open to the
+    operator (D-034/D-036: WA since Jul 2025, NC unrestricted) AND reachable
+    from a US home node, so it can be both recorded and traded — no gap between
+    the backtest venue and the live venue. ``kraken`` is spot: l2_book/trades
+    only, no funding/open_interest. ``kraken_futures`` is the international
+    perp venue and geo-blocks US IPs — usable from a permitted-jurisdiction
+    VPS only, as are ``binance_futures`` and ``bybit`` (signal taps, never
+    fill venues for a US person).
+
+    Imports lazily: cryptofeed is a heavy native dep the unit-test environment
+    does not install.
+    """
+    from cryptofeed.exchanges import BinanceFutures, Bybit, Kraken, KrakenFutures
+
+    return {
+        "binance_futures": BinanceFutures,
+        "bybit": Bybit,
+        "kraken": Kraken,
+        "kraken_futures": KrakenFutures,
+    }
+
+
 class RecorderEngine:
     """Owns the buffers, gap detector, alerter and (at run time) the Arctic writer."""
 
@@ -196,24 +226,10 @@ class RecorderEngine:
     def run(self) -> None:  # pragma: no cover - requires live network + native deps
         from cryptofeed import FeedHandler
         from cryptofeed.defines import FUNDING, L2_BOOK, OPEN_INTEREST, TRADES
-        from cryptofeed.exchanges import BinanceFutures, Bybit, Kraken, KrakenFutures
 
         from .storage import ArcticWriter
 
-        # Venue names the universe file may reference. Registering a venue here does
-        # NOT record it — config/d1_universe.yaml decides that. Kraken is registered
-        # because it is the one venue lawfully open to the operator (D-034: WA since
-        # Jul 2025, NC unrestricted) AND reachable from a US home node, so it can be
-        # both recorded and traded — no gap between the backtest venue and the live
-        # venue. `kraken` is spot: l2_book/trades only, no funding/open_interest.
-        # `kraken_futures` is the international perp venue and geo-blocks US IPs;
-        # it is registered for a permitted-jurisdiction VPS, not the home node.
-        exchange_classes = {
-            "binance_futures": BinanceFutures,
-            "bybit": Bybit,
-            "kraken": Kraken,
-            "kraken_futures": KrakenFutures,
-        }
+        exchange_classes = exchange_class_map()
         define_by_key = {"l2_book": L2_BOOK, "trades": TRADES, "funding": FUNDING, "open_interest": OPEN_INTEREST}
 
         self._writer = ArcticWriter(self.config.arctic_uri)
