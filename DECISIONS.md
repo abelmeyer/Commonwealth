@@ -185,3 +185,117 @@ broken; (3) a **fail-closed pre-trade gate** — any check that errors blocks th
 it; (4) a full **audit ledger** of every order, fill, and gate decision. AutoHedge
 (The-Swarm-Corporation) reviewed and REJECTED: same persona-narrative family as TradingAgents and
 virattt/ai-hedge-fund, already covered by D-009 and D-023. FINAL.
+
+**D-031 · 2026-08-02 · CI shape: the lookahead audit suite is its own single-version job, and CI installs a core dependency set that excludes cryptofeed/arcticdb.**
+D-018 requires the lookahead suite to be a REQUIRED merge check on main. A required check is
+selected by job name, so the suite must not be hidden inside a matrix (which would yield unstable
+names like `tests (3.9)` and let a green matrix leg mask a red one). Split into `lookahead`
+(single-version, blocking gate) and `tests` (full suite, py3.9 + py3.11 — 3.9 is the home-node
+recorder interpreter, 3.11 the dev default). Options considered: one job running everything
+(rejected — cannot be required independently of unrelated failures); requiring every matrix leg
+(rejected — check names churn whenever the matrix changes, silently un-protecting main).
+Second half: `requirements-dev.txt` previously did `-r requirements.txt`, contradicting its own
+comment and pulling cryptofeed + arcticdb into every CI run. The recorder imports both lazily and
+the message path is unit-tested against fakes (`tests/fakes.py`), so the gate needs neither. Added
+`requirements-core.txt` (pandas/pandera/pydantic/pyyaml/dotenv) as the single shared source;
+`requirements.txt` = core + native deps for a RECORDING node, `requirements-dev.txt` = core +
+pytest. Keeps the blocking gate fast and makes it unbreakable by a wheel-availability problem in a
+dep the tests never touch. Verified: clean venv install of `requirements-dev.txt` pulls no native
+deps and both jobs pass (31 passed, 3 skipped). FINAL.
+
+**D-032 · 2026-08-02 · Binance geo-blocks the user's US IP (HTTP 451). Recorder venue setup is now fault-isolated per venue; venue reachability is a location decision, and D-006 is materially narrowed.**
+First real run of the recorder on the home node (macOS, NY residential IP) died on
+`https://fapi.binance.com/fapi/v1/exchangeInfo` → **HTTP 451 Unavailable For Legal Reasons**.
+This is not a bug in our code and not a transient outage: Binance's global venue refuses
+US-resident IPs. Three consequences, only the first of which is fully settled here.
+(1) **Fault isolation (settled, implemented).** The venue loop constructed every feed inside one
+unguarded `for`, so one venue raising killed the whole process — the reachable Bybit feed recorded
+nothing either. That is a latent hazard entirely independent of geo: any venue-side outage during
+the 72h zero-gap run (SPEC §18) would have taken down all venues at once. `build_feeds()` now
+isolates each venue, returns `(feeds, failures)`, starts DEGRADED on partial availability with a
+warn-level Discord alert, and only hard-fails when NO venue is reachable. An unsupported venue name
+remains a hard error (config bug, not a runtime condition). Regression-tested with fake exchange
+classes; `venue_failure_hint()` translates 451/403/429/DNS into an actionable line instead of a raw
+traceback. `tools/check_venue_access.py` added as a preflight so a machine can be tested for
+reachability before it is committed to a 72h run.
+(2) **Where the recorder lives (OPEN, user decision).** The VPS was specced as redundancy (D-011);
+if Binance data is wanted it becomes the PRIMARY recorder, since the home node cannot reach that
+venue at all. Recording public market data from a permitted jurisdiction is a different act from
+trading from one — the latter is a ToS violation and is NOT proposed here. Deferred to the user.
+(3) **D-006 narrowed.** "Binance vs. Bybit for D1 *trading*" was already open; it is now
+substantially constrained, because a US-resident retail trader cannot lawfully use either venue's
+global perp market. D-006 must be re-scoped to venues actually available to a US person before it
+can be closed. D-025 (record both venues) still stands for DATA — it is exactly the decision that
+kept this from being discovered later, and Bybit reachability from the home node is still untested.
+Separately: `book_max_depth` added to `RecorderConfig` (default None = full depth) so stored volume
+can be traded against fidelity explicitly rather than by editing code. Suite 39 passed, 3 skipped.
+
+**D-033 · 2026-08-02 · Repository stays PUBLIC from now (not Phase 8), with a narrow live-edge carve-out for strategy code. RULES Amendment 2.**
+Found during GitHub access debugging that the repo has been public since creation, while BRIEFING
+checklist B scheduled going public as a Phase 8 action. Options: revert to private and restore the
+original schedule; or ratify. **Ratified.** Reasoning: §1's holdout lock and §4's slate get their
+force from a commit timestamp, and a private repo's history is only as trustworthy as its owner —
+public makes the pre-registration independently checkable, which is the strongest available form of
+the guarantee D-003 calls the project's thesis. Going public later would have proven strictly less.
+Cost accepted: research is visible from day 0 rather than at write-up. Mitigated by a carve-out —
+strategy *implementation* for a live tribute whose edge is materially degradable by disclosure may
+be withheld while it trades, but never its manifest, trial count, verdicts, live performance, or
+cause of death; withheld code publishes when the tribute stops trading, and the withholding is
+itself disclosed. §7 reporting integrity governs unchanged: the carve-out cannot hide a tribute.
+Verified before ratifying: `.env`/`data/` gitignored, no secret-bearing file tracked, no
+secret-shaped string in history. FINAL.
+
+**D-034 · 2026-08-03 · Jurisdiction premise of D-006 is void: user left NY (WA now, NC from ~late Aug). Kraken is re-opened; D-006's Coinbase recommendation is withdrawn pending re-decision. Recorder-location problem is UNCHANGED and is the real blocker.**
+D-006's venue analysis screened on New York first, which eliminated Binance, Bybit and
+Kraken/Bitnomial and left Coinbase Financial Markets as the only NY-lawful perp venue. That screen
+no longer applies. Verified 2026-08-03: Kraken exited WA in 2017 under SB 5031's money-transmitter
+bonding rules and **re-entered WA in July 2025** — WA residents now get the full service suite; NC
+was never restricted. Kraken's remaining US exclusions are NY and ME. Kraken also launched
+CFTC-regulated US perpetual futures on 2026-06-15 (listed on Bitnomial Exchange, cleared via
+NinjaTrader Clearing dba Kraken Derivatives US), so a single Kraken login now spans spot, margin
+and US-legal perps in both states the user will live in.
+**However** — and this is why the Coinbase choice never actually unblocked Phase 0 either — the
+binding constraint is DATA, not account eligibility. D1 trades perps; the recorder is built around
+perp-specific channels (funding, open_interest) that spot markets do not emit. The venues with deep,
+mature perp data (Binance, Bybit, Kraken's international futures arm) all geo-block US-resident IPs
+(D-032, HTTP 451). The two US-legal perp venues (Coinbase Derivatives; Kraken/Bitnomial) are 6–8
+weeks old and neither is supported by cryptofeed, so either requires a bespoke connector before one
+byte is recorded. Recording Kraken *spot* from home is possible with a ~2-line change to
+`feed.py`'s `exchange_classes` map but silently drops funding/OI and changes the instrument — not a
+substitute. Options for closing this: (A) overseas VPS (~$5/mo) → Binance+Bybit perps recorded as
+designed, zero new code, public market data only (no account, no order, no capital — ToS gray area
+flagged to the user, not resolved by Claude); (B) build a US-venue connector and record a 6-week-old
+market of unknown depth. **Recommendation: A now, B deferred to Phase 4** — recording is reversible
+and every unrecorded day is unrecoverable (D-011), whereas the trading-venue choice is a Phase 4
+capital decision that gets strictly better with two more months of venue track record.
+**Status: OPEN — awaiting user ratification of path A vs B. D-006 remains OPEN, re-scoped: the
+account venue (Kraken recommended) and the recording venue are now explicitly separate decisions.**
+
+**D-035 · 2026-08-03 · Record-what-you-can-trade beats record-the-deepest-market: primary recording target flips from overseas-VPS Binance/Bybit (D-034 path A) to Kraken spot from the home node. User question exposed the flaw.**
+User asked whether the VPS venue could ever be traded. It cannot: a VPS moves the connection, not
+the person — Binance/Bybit KYC excludes US persons regardless of IP, so path A data could never be
+validated against fills on the same venue. Building the research foundation on a venue whose fees,
+queue dynamics and fills we can never experience is exactly the class of self-deception the
+platform exists to catch (D-001); the backtest/live venue gap would undermine the thesis itself.
+New primary: **Kraken spot (l2_book + trades) recorded from the home node** — tradeable in WA and
+NC, decade-deep book, reachable from a US IP, zero infra cost, supported by cryptofeed today.
+Accepted cost, explicit: spot has no funding/open_interest, so funding-carry strategy families are
+deferred until a Kraken-Derivatives-US (Bitnomial) connector exists — target Phase 4, revisit
+earlier if the perp product's depth matures faster. Binance-via-VPS demoted to optional
+*signal-source* recording (cross-venue lead/lag is a legitimate family where Binance is the input,
+never the fill venue); it earns its $5/mo only when a strategy family needs it. Code landed:
+`kraken`/`kraken_futures` registered in the recorder venue map, spot-venue channel misconfig gets
+an actionable hint, venue-isolation tests extended (41 passed, 3 skipped). `d1_universe.yaml`
+deliberately NOT yet switched — what gets recorded is the user's call.
+**Status: OPEN — awaiting user ratification; on yes, universe file flips to Kraken and the 72h
+zero-gap clock starts on the home node. D-006 (account venue) recommendation is now Kraken,
+aligned with the recording venue. SPEC's D1 definition needs a matching amendment on ratification.**
+
+**D-036 · 2026-08-03 · User ratified D-035 ("yes go with kraken"). D-006 and D-035 CLOSED: account venue = Kraken; recording = Kraken spot (BTC/ETH/SOL-USD, l2_book+trades) from the home node.**
+`config/d1_universe.yaml` flipped; SPEC v1.4 Changelog entry records the §5 amendment. RULES §4
+slate untouched — H1 (funding carry) and H10's perp framing stay registered with execution
+deferred until the Kraken Derivatives US connector lands (~Phase 4); H4 (cross-venue lead-lag)
+is the family that would justify the optional Binance VPS tap later. D-025 ("record both
+venues") is superseded for CONFIG by this entry; its principle — record from day 0, decide from
+our own data — carries forward unchanged on Kraken. The 72h zero-gap clock is now gated only on
+the user running the recorder on the home node. FINAL.

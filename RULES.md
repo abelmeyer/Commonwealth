@@ -109,3 +109,36 @@ strictly POST Kronos's model-release / training cutoff — ideally our own recor
 in-window backtest is contaminated by pretraining leakage and is **inadmissible**. Kronos synthetic
 K-lines are NEVER used as training data. H10 runs as a normal tribute through the full Gamemaker
 gauntlet and is trial-counted like any other.
+
+**Amendment 2 · 2026-08-02 · The repository is PUBLIC from now, not from Phase 8 — with a
+carve-out for live-edge strategy code.**
+
+Discovered 2026-08-02 that `github.com/abelmeyer/Commonwealth` has been public since creation,
+whereas BRIEFING checklist B scheduled "make the repo public" as a Phase 8 action. Ratified rather
+than reverted, because it strengthens the claim this document exists to support.
+
+1. **Public is now the pre-registration mechanism.** §1's holdout lock and §4's hypothesis slate
+   derive their force from the commit timestamp. A private repository's history is only as
+   trustworthy as the person holding it; a public one is independently checkable by any reader.
+   This is the strongest available form of the guarantee D-003 calls the project's thesis, so
+   the repository **stays public** and its history is never rewritten to obscure a result.
+
+2. **Nothing changes about secrets.** `.env` and `data/` remain gitignored. No API key, webhook
+   URL, or credential is ever committed, in any branch, at any time. Verified clean at the time of
+   this amendment: no secret-bearing file is tracked and no secret-shaped string appears in history.
+
+3. **Live-edge carve-out.** If a tribute is trading live capital and its edge is judged to be
+   materially degradable by disclosure, the **strategy implementation** for that tribute may be
+   withheld from the public repository while it remains live. This is a narrow exception and it
+   does NOT extend to:
+   - its **manifest** (mechanism paragraph, predicted sign, kill criteria, registration timestamp),
+   - its **trial count**, verdicts, or Gamemaker statistics,
+   - its **live performance**, attribution, or eventual cause of death.
+
+   In other words: the *result* is always public, on the same schedule as every other tribute; only
+   the code may lag. Withheld code is published when the tribute stops trading — no exceptions, and
+   the withholding itself is disclosed in the write-up so the record is never silently incomplete.
+
+4. **This is not licence to publish selectively.** §7 (Reporting integrity) governs unchanged: every
+   judged tribute is reported alive, cryo, or dead, with its trial count. A tribute may not be
+   hidden by invoking this carve-out.

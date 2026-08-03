@@ -35,6 +35,84 @@ _CHANNEL_MAP = {
 }
 
 
+def venue_failure_hint(exc: Exception) -> str:
+    """Turn a venue setup exception into an actionable one-line diagnosis.
+
+    cryptofeed surfaces venue problems as raw HTTPError tracebacks, which read as
+    a recorder bug when they are usually an access problem. The 451 case matters
+    most here: several major venues refuse US-resident IPs outright, and the
+    stack trace alone does not say so.
+    """
+    text = str(exc)
+    if "451" in text:
+        return (
+            "HTTP 451 (Unavailable For Legal Reasons): this venue geo-blocks your IP. "
+            "Record it from a VPS in a permitted jurisdiction, or remove the venue from "
+            "config/d1_universe.yaml. See DECISIONS D-032."
+        )
+    if "403" in text:
+        return "HTTP 403: venue refused the request (IP, headers, or account restriction)."
+    if "429" in text:
+        return "HTTP 429: rate-limited by the venue; retry later."
+    if "Name or service not known" in text or "Temporary failure in name resolution" in text:
+        return "DNS resolution failed: check this machine's network/DNS."
+    if "UnsupportedDataFeed" in type(exc).__name__ or "not supported" in text:
+        return (
+            "this venue does not publish one of the configured channels. Spot venues emit "
+            "l2_book/trades but never funding or open_interest — those exist only on perp "
+            "venues. Drop the unsupported channel for this venue in config/d1_universe.yaml."
+        )
+    return "venue setup failed; see the traceback above."
+
+
+def ensure_event_loop() -> "asyncio.AbstractEventLoop":
+    """Return the current event loop, creating and installing one if absent.
+
+    cryptofeed installs uvloop's event-loop policy, and uvloop (unlike stock
+    asyncio on 3.9) refuses to implicitly create a loop in a fresh MainThread —
+    ``get_event_loop()`` raises ``RuntimeError: There is no current event loop``
+    the moment ``FeedHandler.run(start_loop=False)`` asks for it. Seen live on
+    the first Kraken run (2026-08-03). Creating the loop explicitly before
+    handing control to cryptofeed works under both policies.
+    """
+    try:
+        return asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        return loop
+
+
+def exchange_class_map() -> dict:
+    """cryptofeed exchange class per supported universe venue name.
+
+    The single source of truth for which venue names ``config/d1_universe.yaml``
+    may reference — the recorder and ``tools/check_venue_access.py`` both read
+    this map, so a venue added here is immediately checkable and recordable.
+    Registering a venue does NOT record it; the universe file decides that.
+
+    Kraken is registered because it is the one venue lawfully open to the
+    operator (D-034/D-036: WA since Jul 2025, NC unrestricted) AND reachable
+    from a US home node, so it can be both recorded and traded — no gap between
+    the backtest venue and the live venue. ``kraken`` is spot: l2_book/trades
+    only, no funding/open_interest. ``kraken_futures`` is the international
+    perp venue and geo-blocks US IPs — usable from a permitted-jurisdiction
+    VPS only, as are ``binance_futures`` and ``bybit`` (signal taps, never
+    fill venues for a US person).
+
+    Imports lazily: cryptofeed is a heavy native dep the unit-test environment
+    does not install.
+    """
+    from cryptofeed.exchanges import BinanceFutures, Bybit, Kraken, KrakenFutures
+
+    return {
+        "binance_futures": BinanceFutures,
+        "bybit": Bybit,
+        "kraken": Kraken,
+        "kraken_futures": KrakenFutures,
+    }
+
+
 class RecorderEngine:
     """Owns the buffers, gap detector, alerter and (at run time) the Arctic writer."""
 
@@ -119,37 +197,86 @@ class RecorderEngine:
                     severity="warn",
                 )
 
+    # -- venue setup ----------------------------------------------------------
+    def build_feeds(self, exchange_classes: dict, define_by_key: dict) -> tuple[list, list]:
+        """Construct one cryptofeed feed per configured venue.
+
+        Returns ``(feeds, failures)`` where each is a list of ``(venue, obj)``.
+
+        A venue that cannot be constructed — geo-block, venue outage, bad symbol
+        — is recorded as a failure and SKIPPED, never raised. One unreachable
+        venue must not take down the venues that are working: the 72h zero-gap
+        acceptance (SPEC §18) is evaluated per venue, so losing Binance is not a
+        reason to also lose Bybit and record nothing at all.
+
+        An unsupported venue name is still a hard error — that is a config
+        mistake we want surfaced immediately, not a runtime condition.
+        """
+        feeds: list = []
+        failures: list = []
+        for venue_name, venue_cfg in self.universe["venues"].items():
+            if venue_name not in exchange_classes:
+                raise ValueError(f"unsupported venue {venue_name!r} in universe file")
+            try:
+                channel_keys = venue_cfg.get("channels", list(_CHANNEL_MAP))
+                channels = [define_by_key[k] for k in channel_keys]
+                callbacks = {define_by_key[k]: self._make_callback(k) for k in channel_keys}
+                kwargs: dict[str, Any] = {
+                    "symbols": venue_cfg["symbols"],
+                    "channels": channels,
+                    "callbacks": callbacks,
+                }
+                # Cap book depth when configured — the dominant driver of both
+                # message rate and stored volume (see config.book_max_depth).
+                if self.config.book_max_depth is not None:
+                    kwargs["max_depth"] = self.config.book_max_depth
+                feeds.append((venue_name, exchange_classes[venue_name](**kwargs)))
+                log.info(
+                    "added %s: %s symbols, channels=%s, max_depth=%s",
+                    venue_name, len(venue_cfg["symbols"]), channel_keys, self.config.book_max_depth,
+                )
+            except Exception as exc:  # noqa: BLE001 - deliberate: isolate venues
+                failures.append((venue_name, exc))
+                log.error("venue %s unavailable: %s — %s", venue_name, exc, venue_failure_hint(exc))
+        return feeds, failures
+
     # -- entrypoint -----------------------------------------------------------
     def run(self) -> None:  # pragma: no cover - requires live network + native deps
         from cryptofeed import FeedHandler
         from cryptofeed.defines import FUNDING, L2_BOOK, OPEN_INTEREST, TRADES
-        from cryptofeed.exchanges import BinanceFutures, Bybit
 
         from .storage import ArcticWriter
 
-        exchange_classes = {"binance_futures": BinanceFutures, "bybit": Bybit}
+        exchange_classes = exchange_class_map()
         define_by_key = {"l2_book": L2_BOOK, "trades": TRADES, "funding": FUNDING, "open_interest": OPEN_INTEREST}
 
         self._writer = ArcticWriter(self.config.arctic_uri)
         fh = FeedHandler()
 
-        for venue_name, venue_cfg in self.universe["venues"].items():
-            if venue_name not in exchange_classes:
-                raise ValueError(f"unsupported venue {venue_name!r} in universe file")
-            channel_keys = venue_cfg.get("channels", list(_CHANNEL_MAP))
-            channels = [define_by_key[k] for k in channel_keys]
-            callbacks = {define_by_key[k]: self._make_callback(k) for k in channel_keys}
-            fh.add_feed(
-                exchange_classes[venue_name](
-                    symbols=venue_cfg["symbols"], channels=channels, callbacks=callbacks
-                )
+        feeds, failures = self.build_feeds(exchange_classes, define_by_key)
+        for _venue_name, feed in feeds:
+            fh.add_feed(feed)
+
+        if not feeds:
+            detail = "; ".join(f"{v}: {venue_failure_hint(e)}" for v, e in failures)
+            raise RuntimeError(
+                "no venue could be reached, so nothing would be recorded. " + detail
             )
-            log.info("added %s: %s symbols, channels=%s", venue_name, len(venue_cfg["symbols"]), channel_keys)
 
-        self.alerter.send("Recorder started", f"node={self.config.node_id}", severity="info")
+        if failures:
+            names = ", ".join(v for v, _ in failures)
+            log.warning("STARTING DEGRADED — recording %d/%d venues; unavailable: %s",
+                        len(feeds), len(feeds) + len(failures), names)
+            self.alerter.send(
+                title="Recorder started DEGRADED",
+                message=f"node={self.config.node_id} recording {[v for v, _ in feeds]}; unavailable: {names}",
+                severity="warn",
+            )
+        else:
+            self.alerter.send("Recorder started", f"node={self.config.node_id}", severity="info")
 
+        self._loop = ensure_event_loop()
         fh.run(start_loop=False)
-        self._loop = asyncio.get_event_loop()
         self._loop.create_task(self._flush_loop())
         self._loop.create_task(self._gap_loop())
         try:

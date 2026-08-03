@@ -1,4 +1,10 @@
-# Development / CI dependencies. Enough to run the pure-core unit tests and the
-# lookahead schema-contract audit without the heavy native feed/storage deps.
--r requirements.txt
+# Development / CI dependencies.
+#
+# Deliberately does NOT pull requirements.txt: the unit tests and the lookahead
+# audit suite exercise the pure-Python message path against fakes
+# (tests/fakes.py), and cryptofeed/arcticdb are imported lazily at run time only
+# (cornucopia/recorder/feed.py, storage.py). So CI never needs the native deps
+# — see D-031. A node that actually records installs requirements.txt.
+
+-r requirements-core.txt
 pytest>=8

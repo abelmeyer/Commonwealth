@@ -3,11 +3,25 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-07-26 (idea-integrity audit; docs v1.3 — D-028..D-030, H10, RESEARCH_QUEUE)
+**Last updated:** 2026-08-03 (D-036 — Kraken RATIFIED; universe flipped; SPEC v1.4; nothing blocks the 72h clock but the user pressing go)
 **Current phase:** Phase 0 — Pre-registration + recorder
-**Overall status:** 🟡 Recorder code-complete; build gated on user account provisioning
-**Test suite:** 31 passed, 3 skipped (lookahead #1–3 pending their Phase 1/2 subjects); run `./.venv/bin/python -m pytest`
+**Overall status:** 🟡 Venue decided (Kraken, D-036), universe flipped, CI green. **The 72h recording clock has not started** — run `git pull && python run_recorder.py` on the home node; no accounts or keys needed.
+**Test suite:** 41 passed, 3 skipped (lookahead #1–3 pending their Phase 1/2 subjects); run `python -m pytest` after `pip install -r requirements-dev.txt`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
+
+> ✅ **VENUE DECIDED 2026-08-03 (D-036, closing D-006/D-034/D-035).** Account venue and recording
+> venue are both **Kraken** — the one venue the operator can lawfully record AND trade (WA now,
+> NC from late Aug; Kraken re-entered WA Jul 2025; NY-first screen void). `d1_universe.yaml` now
+> records **Kraken spot BTC/ETH/SOL-USD, l2_book+trades, from the home node**. Funding/OI (and
+> H1's execution) wait for a Kraken Derivatives US connector (~Phase 4). Binance/Bybit: US IPs
+> geo-blocked + no US accounts → signal-tap-at-most via optional VPS (H4), never a fill venue.
+> SPEC v1.4 records the amendment; RULES slate untouched.
+
+> ⏱️ **Critical path:** the recorder needs **zero credentials** — L2, trades, funding and OI are
+> public websocket feeds, and the Discord webhook is optional (log-only if unset). No account in
+> the blocked table gates it. Every day it is not running is L2 data that cannot be bought back
+> (D-011). On the home node:
+> `pip install -r requirements.txt && python tools/check_venue_access.py && python run_recorder.py`
 
 **Decisions locked 2026-07-21 (see DECISIONS D-024..D-026):**
 - Alert channel = **Discord** (D-024, closes D-019).
@@ -27,18 +41,22 @@
 ## Phase checklist (mirrors SPEC.md §18)
 
 ### Phase 0 — Pre-registration + recorder
-- [ ] Repo scaffolded (structure per SPEC; CLAUDE.md, SPEC.md, DECISIONS.md, RULES.md committed)
-- [ ] RULES.md finalized: holdout locked, hypothesis slate signed, cost assumptions, rotation table
+- [x] Repo scaffolded (structure per SPEC; CLAUDE.md, SPEC.md, DECISIONS.md, RULES.md committed) — `ad3130e`
+- [x] RULES.md finalized: holdout locked (§1), hypothesis slate signed (§4, +H10 via Amendment 1), cost assumptions (§3), rotation table (§5) — `33b5ea0`, D-027
+- [x] Recorder **built** (home-node cryptofeed → ArcticDB, both venues, two-timestamp rule) — `5ed8991`
+- [x] GitHub repo created — `github.com/abelmeyer/Commonwealth`
+- [x] Actions CI running the test suite + lookahead gate — `256eef8`, D-031. **First run GREEN 2026-08-03** (run #1, all three jobs, ~30s): `lookahead` ✅ · `tests (py3.9)` ✅ · `tests (py3.11)` ✅
+- [x] **Branch protection on main** — DONE 2026-08-03 by user: 3 required checks + require-up-to-date + no-admin-bypass (the self-binding form)
+- [x] **Kraken account created** (2026-08-03; Intermediate verification + app-2FA per setup steps; NO deposit, NO API keys — those wait for Phase 4 with withdrawal-disabled key ceremony)
+- [ ] **cryptofeed recorder running (home node)** ← **user action**, no credentials needed, top priority — user must be on branch `claude/commonwealth-project-setup-4jamy2` (or main after it merges), NOT stale main
 - [ ] VPS provisioned for redundant recording
-- [ ] cryptofeed recorder running (home node)
 - [ ] cryptofeed recorder running (VPS)
 - [ ] Kalshi poller running
 - [ ] 72h continuous recording, zero unexplained gaps, both nodes  ← acceptance
 - [ ] MLflow server up (trial counter live from day 0)
 - [ ] Prefect scheduler up (recorder health + nightly QC jobs)
-- [ ] GitHub repo created; Actions CI running test suite; branch protection on main (lookahead suite = required check)
 - [ ] Supabase project created; initial migrations (tributes, trials, verdicts, lifecycle, allocations, fills, ledger)
-- [ ] Alert webhook wired (Telegram or Discord — user choice, D-019) + test alert delivered
+- [ ] Alert webhook wired (Discord per D-024) + test alert delivered
 - [ ] Obsidian vault opened over repo; Dataview queries for Graveyard/Cryochamber stubbed
 
 ### Phase 1 — Cornucopia
@@ -119,13 +137,22 @@
 | Item | Blocker | Unblocked by |
 |---|---|---|
 | ~~RULES.md holdout lock~~ | ✅ RESOLVED 2026-07-21 — holdout locked, RULES.md BINDING (D-027). Future RULES changes require a dated Amendment | — |
-| D-006 final venue choice | Binance vs. Bybit for D1 trading; recording both meanwhile (D-025) | User decision from recorded data + fee tiers |
+| ~~D-006 / D-035 venue decision~~ | ✅ RESOLVED 2026-08-03 — **Kraken ratified (D-036)**; universe flipped to Kraken spot; SPEC v1.4. Old `docs/D-006-venue-analysis.md` superseded by D-034/D-035/D-036 | — |
+| **Start the 72h recording run** | Nothing blocks it — venue decided, code ready, zero credentials | **User** → on the home node: `git pull && python tools/check_venue_access.py && python run_recorder.py` |
 | D-007 equity data source | Survivorship-free daily data source selection | Claude analysis → user approval (Phase 1) |
 | VPS provider + region | Account creation requires user | User (Claude cannot create accounts) |
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
 | Supabase project | Account-level creation requires user (Claude Code then manages via migrations/MCP) | User (GitHub repo already exists) |
-| Discord server + webhook URL | Channel chosen (D-024); server + incoming webhook must be created by user | User → paste URL into `.env` |
+| Discord server + webhook URL | Channel chosen (D-024); server + incoming webhook must be created by user | User → paste URL into `.env` (recorder runs fine without it — log-only) |
+| Branch protection on main | Repo-admin setting. **CI ran green 2026-08-03**, so all three check names now exist and are selectable | User → Settings → Branches → require `lookahead` + both `tests` legs |
+| ~~GitHub push access~~ | ✅ RESOLVED 2026-08-03 — Claude GitHub App had been installed on a different account; once installed on `abelmeyer`, pushes work. Branch `claude/commonwealth-project-setup-4jamy2` pushed (6 commits) | — |
 
 ## Session log
 - **2026-07-19** — Project initialized. Planning docs (SPEC, CLAUDE, PROGRESS, DECISIONS, RULES) created from planning conversation. No code yet. Next: scaffold repo, provision VPS, start recorders (SPEC Phase 0). NOTE: every day without the recorder running is unrecoverable L2 data lost — Phase 0 recorder tasks are top priority.
 - **2026-07-21** — Repo connected to `github.com/abelmeyer/Commonwealth`; docs v1.2 committed + pushed (`ad3130e`); `.gitignore` extended (.DS_Store, .claude/settings.local.json). Phase 0 plan drafted and **approved**. Decisions D-024 (Discord), D-025 (record both venues), D-026 (plan approved) logged (`56b58fb`). Holdout **locked** in RULES §1 as BINDING pre-registration (D-027, `33b5ea0`). Then built the **home-node recorder** (`cornucopia/recorder/`): cryptofeed→ArcticDB for Binance + Bybit perp L2/trades/funding/OI, two-timestamp rule enforced at the storage boundary via pandera, batching buffer, real-time gap detection, one-way Discord alerts. 31 unit tests + the lookahead schema-contract audit (SPEC §5 #4) pass on a `.venv` (py3.9); `data/` gitignored. **Next:** user provisions VPS + accounts; then `pip install -r requirements.txt` and run `python run_recorder.py` on the home node to start the 72h zero-gap L2 clock. Plan file: `~/.claude/plans/composed-soaring-kitten.md`.
+- **2026-08-02** — Re-orientation session after a ~1 week pause. Re-verified the repo from scratch: docs v1.3 intact (D-001..D-030), RULES.md binding, recorder suite reproduces at **31 passed / 3 skipped**. Found the one Phase 0 gap that was blocking nothing but mandated by D-018: **no `.github/` at all** — the CLAUDE.md invariant "any commit touching `cornucopia/` must pass the lookahead suite" was unenforced. Built the CI (`256eef8`): `lookahead` as a single-version blocking gate with a stable check name plus `tests` on py3.9/3.11, and split the requirements so CI installs no native deps (`requirements-core.txt`; **D-031**) — `requirements-dev.txt` had been pulling cryptofeed + arcticdb into every run, contradicting its own comment. Verified both jobs green from a clean venv before pushing. Also reconciled the Phase 0 checklist, which had every box unticked including work finished in July. **Confirmed the recorder needs no credentials** (public feeds; Discord optional) — so the 72h zero-gap clock is gated only on the user running it on the home node, not on any account in the blocked table. **Next:** user starts the home-node recorder + sets branch protection; then unblocked build work is MLflow (trial counter, needed from day 0), Prefect QC loop, Supabase migration files, and Phase 1 Cornucopia loaders.
+- **2026-08-02 (cont.)** — User ran the recorder on the home node (macOS, NY). It **failed: HTTP 451 from Binance** — the global venue geo-blocks US-resident IPs (**D-032**). Root-caused two separate problems from one traceback. (a) The access problem itself, which is a location decision, not a code fix. (b) A latent hazard it exposed: the venue loop built every feed inside one unguarded `for`, so a single venue raising killed the entire process — Bybit recorded nothing either, and any venue outage mid-run would have blown the 72h zero-gap acceptance the same way. Fixed: `RecorderEngine.build_feeds()` isolates venues, returns `(feeds, failures)`, starts DEGRADED with a warn alert on partial availability, hard-fails only when nothing is reachable; unsupported venue names stay a hard error. Added `venue_failure_hint()` (451/403/429/DNS → actionable line, not a traceback) and `tools/check_venue_access.py` preflight. Added `book_max_depth` config (default None = full depth) so recorded volume can be dialled against fidelity — the user flagged disk usage as a constraint. **8 new regression tests; suite now 39 passed, 3 skipped.** Also confirmed the GitHub App is not installed on the user's account at all (their Installed-Apps page lists only Netlify/Supabase/Vercel), which is why pushes 403 — read access comes from a different path. **Next:** user runs the preflight to learn whether Bybit is reachable from home; that answer determines whether Phase 0 recording can start on the home node at all or needs the VPS first.
+- **2026-08-03** — Venue re-decision session. User reported leaving NY (WA now, Duke/NC from ~late Aug), voiding the NY-first screen that had produced the Coinbase recommendation; verified Kraken re-entered WA Jul 2025 (out since 2017, SB 5031) and NC is unrestricted → **D-034** withdraws the Coinbase rec and re-opens Kraken. Initially recommended overseas-VPS recording of Binance/Bybit (path A). **User's question — "can I even trade there later?" — exposed the flaw:** a VPS moves the IP, not the person; Binance/Bybit KYC excludes US persons, so path-A data could never be validated against our own fills — a backtest/live venue gap that contradicts D-001's honesty thesis. **D-035** flips the plan: record **Kraken spot from the home node** (tradeable in both of the user's states, decade-deep book, cryptofeed-supported, $0 infra), explicitly deferring funding/OI strategy families until a Kraken-Derivatives-US (Bitnomial) connector exists (~Phase 4); Binance-via-VPS demoted to optional signal-source tap for cross-venue lead/lag. Code: `kraken`/`kraken_futures` registered in the recorder venue map; spot-venue-asked-for-perp-channel misconfig now yields an actionable hint; 2 new isolation tests — **suite 41 passed, 3 skipped**. `d1_universe.yaml` deliberately unchanged pending ratification. **Next:** user ratifies D-035 → universe file flips to Kraken spot (BTC/ETH/SOL-USD, l2_book+trades) + SPEC D1 amendment → user starts the 72h zero-gap run on the home node. Branch protection still outstanding.
+- **2026-08-03 (cont.)** — **User ratified Kraken ("yes go with kraken") → D-036, closing D-006/D-035.** `config/d1_universe.yaml` flipped to Kraken spot (BTC/ETH/SOL-USD, l2_book+trades, home node); SPEC v1.4 Changelog entry records the §5 recorder amendment (RULES §4 slate untouched — H1/H10-perp registered but execution deferred to the Kraken Derivatives US connector, ~Phase 4; H4 is the future justification for an optional Binance VPS signal tap). Suite re-run post-flip: **41 passed, 3 skipped.** Branch protection explained to the user (click-path in the 2026-08-03 reply). **Next:** user starts the 72h zero-gap run on the home node (`git pull && python run_recorder.py`) and sets branch protection; then unblocked build work is MLflow, Prefect QC, Supabase migrations, Phase 1 loaders — and the Kraken-spot fee/cost documentation for RULES §3 at first-manifest time.
+- **2026-08-03 (cont. 2)** — User completed **branch protection** (3 required checks + up-to-date + no-admin-bypass) and **Kraken account setup**. First recorder-start attempt surfaced two issues: (a) user's Mac is on stale `main` — ALL work since `9115211` (incl. the D-032 crash fix and the Kraken flip) lives only on `claude/commonwealth-project-setup-4jamy2`, so `git pull` on main was a no-op and running there would have replayed the Binance 451 crash; instructed checkout of the branch, and **main now needs the branch merged via PR** (protection requires it; user to say the word). (b) `tools/check_venue_access.py` still hardcoded Binance/Bybit — refactored: `exchange_class_map()` in `feed.py` is now the single source of truth for supported venues; recorder `run()` and the preflight tool both read it. Suite 41 passed, 3 skipped.
+- **2026-08-03 (cont. 3)** — First Kraken run: preflight **OK (kraken reachable, 1428 symbols advertised)**, feed built (3 symbols, l2_book+trades), then crash before recording: uvloop's policy (installed by cryptofeed) raises on `get_event_loop()` in a fresh MainThread where stock asyncio would create one. Fixed with `ensure_event_loop()` in `feed.py` (loop created/installed before `FeedHandler.run`); failure mode reproduced and fix verified under uvloop 0.22 in isolation; regression test added. Suite **42 passed, 3 skipped**. PR to merge the branch into protected main opened at user request. **Next:** user re-pulls and reruns the recorder — expected to reach steady-state recording this time.

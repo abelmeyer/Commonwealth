@@ -1,0 +1,79 @@
+# GitHub Actions CI (D-018, SPEC §16, Phase 0 deliverable).
+#
+# Two jobs on purpose (D-031):
+#   * `lookahead` — the BLOCKING merge gate. Single-version so its check name is
+#     stable and can be set as a REQUIRED status check in branch protection on
+#     main. A data-layer change literally cannot merge with leakage tests red.
+#   * `tests`     — the full suite across the supported interpreter range.
+#
+# CI installs requirements-dev.txt only: no cryptofeed, no arcticdb. The message
+# path is unit-tested against fakes and the native deps are imported lazily, so
+# the gate stays fast and cannot be broken by a wheel-availability problem.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lookahead:
+    name: lookahead
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      # SPEC §5: future-NaN, shuffle, PIT universe (incl. delisted), pandera
+      # schema contracts. Tests still pending their Phase 1/2 subjects skip with
+      # a stated reason; -rs prints those reasons so a silent all-skip is visible
+      # in the log rather than reading as a clean pass.
+      - name: Lookahead audit suite (blocking)
+        run: python -m pytest tests/lookahead -q -rs
+
+  tests:
+    name: tests (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9 is the home-node recorder interpreter; 3.11 is the dev/CI default.
+        python-version: ['3.9', '3.11']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Full test suite
+        run: python -m pytest -q -rs

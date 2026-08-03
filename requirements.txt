@@ -1,18 +1,11 @@
-# Cornucopia recorder — runtime dependencies (home node + VPS).
+# Cornucopia recorder — runtime dependencies for a RECORDING node (home + VPS).
+# Shared core plus the heavy native deps only a node that actually records needs.
 # Pin ranges; regenerate a lockfile (uv/pip-tools) when the toolchain is chosen.
+
+-r requirements-core.txt
 
 # Market-data feeds
 cryptofeed>=2.4,<3
 
 # Point-in-time tick/L2 storage (SPEC §5)
 arcticdb>=4.5
-
-# Canonical dataframes + schema contracts
-pandas>=2.0,<2.3
-pandera>=0.20
-
-# Config / settings
-pydantic>=2.6
-pydantic-settings>=2.2
-pyyaml>=6
-python-dotenv>=1

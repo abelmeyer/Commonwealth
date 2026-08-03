@@ -40,6 +40,15 @@ class RecorderConfig(BaseSettings):
     gap_book_trade_seconds: float = Field(default=30.0, gt=0)
     gap_slow_seconds: float = Field(default=3_600.0, gt=0)
 
+    # Book depth cap. None = full depth (every level the venue publishes), which
+    # is the highest-fidelity option and by far the largest on disk — the level
+    # deltas of a full book dominate all other channels combined. Setting e.g.
+    # 10 keeps the top 10 levels per side and cuts stored volume by roughly an
+    # order of magnitude. Microstructure work (queue position, OFI) only needs
+    # the top of book, so this is a real fidelity/cost dial, not a downgrade.
+    # Changing it changes what is recorded — treat it as a versioned decision.
+    book_max_depth: Optional[int] = Field(default=None, gt=0)
+
     universe_path: Path = Field(default=DEFAULT_UNIVERSE_PATH)
 
     # One-way alerting (D-024: Discord). Optional; recording never depends on it.

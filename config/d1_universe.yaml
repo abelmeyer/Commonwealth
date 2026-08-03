@@ -1,25 +1,25 @@
-# D1 crypto-perp recording universe (SPEC §5, D-025: record BOTH venues from day 0).
+# D1 crypto recording universe (SPEC §5; D-035 ratified 2026-08-03).
 #
-# Symbols use cryptofeed normalized notation (BASE-QUOTE-PERP). Keep the Phase 0
-# set small and liquid; expand via a reviewed change to this file (it is the
-# versioned source of truth the recorder reads).
+# Primary venue: Kraken SPOT, recorded from the home node. Chosen because it is
+# the one venue the operator can lawfully both RECORD and TRADE (WA now, NC from
+# late Aug) — record-what-you-can-trade (D-035). Spot emits l2_book/trades only;
+# funding/open_interest exist only on perp venues and return when the
+# Kraken-Derivatives-US (Bitnomial) connector lands (~Phase 4).
+#
+# binance_futures/bybit remain SUPPORTED but UNCONFIGURED: they geo-block US IPs
+# and cannot be traded by a US person — re-add only on a permitted-jurisdiction
+# VPS as a signal-source tap (H4 cross-venue lead-lag), never as a fill venue.
+#
+# Symbols use cryptofeed normalized notation. Keep the Phase 0 set small and
+# liquid; expand via a reviewed change to this file (it is the versioned source
+# of truth the recorder reads).
 #
 # channels: l2_book | trades | funding | open_interest
-#
-# NOTE: the final single trading venue (D-006) is still OPEN; we record both
-# Binance and Bybit so that decision can be made later from our own data.
 
 venues:
-  binance_futures:
-    channels: [l2_book, trades, funding, open_interest]
+  kraken:
+    channels: [l2_book, trades]
     symbols:
-      - BTC-USDT-PERP
-      - ETH-USDT-PERP
-      - SOL-USDT-PERP
-
-  bybit:
-    channels: [l2_book, trades, funding, open_interest]
-    symbols:
-      - BTC-USDT-PERP
-      - ETH-USDT-PERP
-      - SOL-USDT-PERP
+      - BTC-USD
+      - ETH-USD
+      - SOL-USD
