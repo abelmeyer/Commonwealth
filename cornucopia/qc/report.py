@@ -1,0 +1,252 @@
+"""Pure QC logic: offline gap scan, schema audit, row counts (SPEC §5).
+
+Everything here takes an injected *reader* and explicit clock/window arguments
+so it is deterministic under test. The reader contract (duck-typed, implemented
+for real by ``arctic_reader.ArcticReader``):
+
+* ``list_feeds(channel) -> list[(venue, symbol)]`` — feeds with any stored data.
+* ``read_window(channel, venue, symbol, start, end) -> DataFrame | None`` —
+  rows whose ``known_ts`` falls in [start, end]; None if the feed is absent.
+* ``last_known_ts(channel, venue, symbol) -> Timestamp | None`` — newest row.
+
+D1 expectations come from the versioned universe file: every configured
+(venue, channel, symbol) must have data — an expected feed with no rows in the
+window is MISSING, the loudest failure. D3 (Kalshi) market tickers are
+discovered dynamically by the poller, so kalshi channels are audited
+observed-only: whatever was recorded must be schema-clean and gap-free at poll
+cadence, but the absence of a specific market is not a finding.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, List, Mapping, Optional, Tuple
+
+import pandas as pd
+
+from ..recorder import schemas as S
+from ..recorder.feed import _CHANNEL_MAP
+
+# universe channel key (cryptofeed naming) -> stored channel name. Reuses the
+# recorder's own map so a channel added there is immediately QC-covered.
+_UNIVERSE_CHANNELS = {key: value[0] for key, value in _CHANNEL_MAP.items()}
+
+# Channels whose feed population is dynamic (no per-symbol expectations).
+_OBSERVED_ONLY_CHANNELS = (S.CHANNEL_KALSHI_BOOK, S.CHANNEL_KALSHI_TRADES)
+
+FeedId = Tuple[str, str, str]  # (venue, channel, symbol)
+
+
+@dataclass(frozen=True)
+class Gap:
+    start: pd.Timestamp
+    end: pd.Timestamp
+
+    @property
+    def seconds(self) -> float:
+        return (self.end - self.start).total_seconds()
+
+
+@dataclass
+class FeedQC:
+    venue: str
+    channel: str
+    symbol: str
+    rows: int
+    gaps: List[Gap] = field(default_factory=list)
+    schema_ok: bool = True
+    schema_error: Optional[str] = None
+
+    @property
+    def ok(self) -> bool:
+        return self.schema_ok and not self.gaps
+
+
+@dataclass
+class QCReport:
+    window_start: pd.Timestamp
+    window_end: pd.Timestamp
+    feeds: List[FeedQC] = field(default_factory=list)
+    missing: List[FeedId] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.missing and all(f.ok for f in self.feeds)
+
+    def summary(self) -> str:
+        bad = [f for f in self.feeds if not f.ok]
+        status = "OK" if self.ok else "FAIL"
+        return (
+            f"QC {status}: {len(self.feeds)} feeds audited, "
+            f"{len(self.missing)} missing, {len(bad)} with findings "
+            f"({self.window_start:%Y-%m-%d %H:%M} → {self.window_end:%Y-%m-%d %H:%M} UTC)"
+        )
+
+    def to_markdown(self) -> str:
+        lines = [
+            f"# QC report — {self.window_end:%Y-%m-%d}",
+            "",
+            f"Window: {self.window_start} → {self.window_end}",
+            f"Result: **{'OK' if self.ok else 'FAIL'}**",
+            "",
+        ]
+        if self.missing:
+            lines.append("## MISSING expected feeds (no rows in window)")
+            for venue, channel, symbol in self.missing:
+                lines.append(f"- {venue} {channel} {symbol}")
+            lines.append("")
+        lines.append("## Feeds")
+        lines.append("")
+        lines.append("| venue | channel | symbol | rows | gaps | schema |")
+        lines.append("|---|---|---|---:|---:|---|")
+        for f in self.feeds:
+            schema = "ok" if f.schema_ok else "BREACH"
+            lines.append(
+                f"| {f.venue} | {f.channel} | {f.symbol} | {f.rows} | {len(f.gaps)} | {schema} |"
+            )
+        gapped = [f for f in self.feeds if f.gaps]
+        if gapped:
+            lines.append("")
+            lines.append("## Gap detail")
+            for f in gapped:
+                for g in f.gaps:
+                    lines.append(f"- {f.venue} {f.channel} {f.symbol}: {g.start} → {g.end} ({g.seconds:.0f}s)")
+        breached = [f for f in self.feeds if not f.schema_ok]
+        if breached:
+            lines.append("")
+            lines.append("## Schema breaches")
+            for f in breached:
+                lines.append(f"- {f.venue} {f.channel} {f.symbol}: {f.schema_error}")
+        lines.append("")
+        return "\n".join(lines)
+
+
+def expected_d1_feeds(universe: Mapping[str, Any]) -> List[FeedId]:
+    """Expand the versioned D1 universe into expected (venue, channel, symbol)."""
+    expected: List[FeedId] = []
+    for venue, cfg in universe["venues"].items():
+        channel_keys = cfg.get("channels", list(_UNIVERSE_CHANNELS))
+        for key in channel_keys:
+            channel = _UNIVERSE_CHANNELS.get(key)
+            if channel is None:
+                raise ValueError(f"unknown channel key {key!r} for venue {venue!r} in universe file")
+            for symbol in cfg["symbols"]:
+                expected.append((venue, channel, symbol))
+    return expected
+
+
+def find_gaps(
+    known_ts: pd.Series,
+    tolerance_seconds: float,
+    window_start: pd.Timestamp,
+    window_end: pd.Timestamp,
+) -> List[Gap]:
+    """Silences longer than tolerance, including the window's leading and
+    trailing edges — a feed that stopped an hour before window_end is a gap
+    even though its consecutive rows are dense."""
+    tolerance = pd.Timedelta(seconds=tolerance_seconds)
+    if known_ts.empty:
+        return [Gap(window_start, window_end)]
+    ts = known_ts.sort_values().reset_index(drop=True)
+    gaps: List[Gap] = []
+    if ts.iloc[0] - window_start > tolerance:
+        gaps.append(Gap(window_start, ts.iloc[0]))
+    deltas = ts.diff()
+    for i in range(1, len(ts)):
+        if deltas.iloc[i] > tolerance:
+            gaps.append(Gap(ts.iloc[i - 1], ts.iloc[i]))
+    if window_end - ts.iloc[len(ts) - 1] > tolerance:
+        gaps.append(Gap(ts.iloc[len(ts) - 1], window_end))
+    return gaps
+
+
+def _audit_feed(
+    reader: Any,
+    venue: str,
+    channel: str,
+    symbol: str,
+    tolerance_seconds: float,
+    window_start: pd.Timestamp,
+    window_end: pd.Timestamp,
+) -> Optional[FeedQC]:
+    df = reader.read_window(channel, venue, symbol, window_start, window_end)
+    if df is None or df.empty:
+        return None
+    feed = FeedQC(venue=venue, channel=channel, symbol=symbol, rows=len(df))
+    try:
+        S.validate(channel, df.reset_index(drop=True))
+    except Exception as exc:  # noqa: BLE001 - pandera SchemaErrors carry the detail
+        feed.schema_ok = False
+        failure_cases = getattr(exc, "failure_cases", None)
+        if failure_cases is not None and len(failure_cases):
+            checks = ", ".join(sorted(set(failure_cases["check"].astype(str))))
+            feed.schema_error = f"{len(failure_cases)} failing rows/checks: {checks}"
+        else:
+            feed.schema_error = str(exc).splitlines()[0] or type(exc).__name__
+    feed.gaps = find_gaps(df[S.KNOWN_TS], tolerance_seconds, window_start, window_end)
+    return feed
+
+
+def qc_report(
+    reader: Any,
+    expected: List[FeedId],
+    tolerances: Mapping[str, float],
+    window_start: pd.Timestamp,
+    window_end: pd.Timestamp,
+) -> QCReport:
+    """Audit every expected feed plus everything else found on disk."""
+    report = QCReport(window_start=window_start, window_end=window_end)
+
+    audited = set()
+    for venue, channel, symbol in expected:
+        feed = _audit_feed(reader, venue, channel, symbol, tolerances[channel], window_start, window_end)
+        audited.add((venue, channel, symbol))
+        if feed is None:
+            report.missing.append((venue, channel, symbol))
+        else:
+            report.feeds.append(feed)
+
+    # Observed-only channels (D3) and any unexpected-but-present feeds: audit
+    # what exists, expect nothing.
+    for channel in S.SCHEMAS:
+        for venue, symbol in reader.list_feeds(channel):
+            if (venue, channel, symbol) in audited:
+                continue
+            feed = _audit_feed(
+                reader, venue, channel, symbol, tolerances[channel], window_start, window_end
+            )
+            if feed is not None:
+                report.feeds.append(feed)
+    return report
+
+
+@dataclass
+class StaleFeed:
+    venue: str
+    channel: str
+    symbol: str
+    age_seconds: Optional[float]  # None = no data has EVER been recorded
+    tolerance_seconds: float
+
+
+def recorder_health(
+    reader: Any,
+    expected: List[FeedId],
+    tolerances: Mapping[str, float],
+    now: pd.Timestamp,
+) -> List[StaleFeed]:
+    """Out-of-process liveness check: is the recorder still writing?
+
+    The recorder's own GapDetector cannot report the recorder being dead —
+    this can, because it reads the store, not the process.
+    """
+    stale: List[StaleFeed] = []
+    for venue, channel, symbol in expected:
+        tolerance = tolerances[channel]
+        last = reader.last_known_ts(channel, venue, symbol)
+        if last is None:
+            stale.append(StaleFeed(venue, channel, symbol, None, tolerance))
+            continue
+        age = (now - last).total_seconds()
+        if age > tolerance:
+            stale.append(StaleFeed(venue, channel, symbol, age, tolerance))
+    return stale

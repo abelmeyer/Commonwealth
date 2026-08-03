@@ -1,0 +1,244 @@
+"""The offline QC audit's contract (SPEC §5 nightly QC; D-042).
+
+Protects: gap detection including window edges, D1 expectations from the
+versioned universe (a configured feed with no data is MISSING), observed-only
+auditing of dynamic D3 feeds, pandera schema enforcement on what actually
+landed, and the out-of-process recorder-health staleness check.
+
+All tests inject a fake reader and explicit clocks — no arcticdb, no prefect.
+"""
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from cornucopia.qc.report import (
+    expected_d1_feeds,
+    find_gaps,
+    qc_report,
+    recorder_health,
+)
+from cornucopia.recorder import schemas as S
+
+WINDOW_START = pd.Timestamp("2026-08-02 00:00:00", tz="UTC")
+WINDOW_END = pd.Timestamp("2026-08-03 00:00:00", tz="UTC")
+
+TOLERANCES = {channel: 60.0 for channel in S.SCHEMAS}
+
+UNIVERSE = {
+    "venues": {
+        "kraken": {"channels": ["l2_book", "trades"], "symbols": ["BTC-USD", "ETH-USD"]}
+    }
+}
+
+
+def book_df(timestamps, venue="kraken", symbol="BTC-USD", bad_price=False):
+    ts = pd.DatetimeIndex(timestamps)
+    if ts.tz is None:
+        ts = ts.tz_localize("UTC")
+    n = len(ts)
+    return pd.DataFrame(
+        {
+            S.VENUE: [venue] * n,
+            S.SYMBOL: [symbol] * n,
+            S.EVENT_TS: ts,
+            S.KNOWN_TS: ts,
+            S.EVENT_TS_IMPUTED: [False] * n,
+            S.SIDE: ["bid"] * n,
+            S.PRICE: [-1.0 if bad_price else 50_000.0] * n,
+            S.SIZE: [1.0] * n,
+            S.IS_SNAPSHOT: [False] * n,
+        }
+    )
+
+
+def trades_df(timestamps, venue="kraken", symbol="BTC-USD"):
+    ts = pd.DatetimeIndex(timestamps)
+    if ts.tz is None:
+        ts = ts.tz_localize("UTC")
+    n = len(ts)
+    return pd.DataFrame(
+        {
+            S.VENUE: [venue] * n,
+            S.SYMBOL: [symbol] * n,
+            S.EVENT_TS: ts,
+            S.KNOWN_TS: ts,
+            S.EVENT_TS_IMPUTED: [False] * n,
+            S.TRADE_ID: [f"t{i}" for i in range(n)],
+            S.SIDE: ["buy"] * n,
+            S.PRICE: [50_000.0] * n,
+            S.SIZE: [0.5] * n,
+        }
+    )
+
+
+def dense(start=WINDOW_START, end=WINDOW_END, freq="30s"):
+    return pd.date_range(start, end, freq=freq)
+
+
+class FakeReader:
+    def __init__(self):
+        self.store = {}
+
+    def add(self, channel, venue, symbol, df):
+        self.store[(channel, venue, symbol)] = df
+
+    def list_feeds(self, channel):
+        return [(v, s) for (c, v, s) in self.store if c == channel]
+
+    def read_window(self, channel, venue, symbol, start, end):
+        df = self.store.get((channel, venue, symbol))
+        if df is None:
+            return None
+        mask = (df[S.KNOWN_TS] >= start) & (df[S.KNOWN_TS] <= end)
+        return df[mask]
+
+    def last_known_ts(self, channel, venue, symbol):
+        df = self.store.get((channel, venue, symbol))
+        if df is None or df.empty:
+            return None
+        return df[S.KNOWN_TS].max()
+
+
+def full_reader(overrides=None):
+    """A reader where every expected UNIVERSE feed is dense and clean."""
+    reader = FakeReader()
+    for symbol in ("BTC-USD", "ETH-USD"):
+        reader.add(S.CHANNEL_BOOK, "kraken", symbol, book_df(dense(), symbol=symbol))
+        reader.add(S.CHANNEL_TRADES, "kraken", symbol, trades_df(dense(), symbol=symbol))
+    for (channel, venue, symbol), df in (overrides or {}).items():
+        if df is None:
+            del reader.store[(channel, venue, symbol)]
+        else:
+            reader.add(channel, venue, symbol, df)
+    return reader
+
+
+# -- find_gaps ----------------------------------------------------------------
+
+def test_interior_gap_detected():
+    ts = dense().delete(slice(100, 340))  # cut a 2h hole
+    gaps = find_gaps(pd.Series(ts), 60.0, WINDOW_START, WINDOW_END)
+    assert len(gaps) == 1
+    assert gaps[0].seconds == pytest.approx(240 * 30, abs=60)
+
+
+def test_sub_tolerance_silence_is_not_a_gap():
+    gaps = find_gaps(pd.Series(dense(freq="45s")), 60.0, WINDOW_START, WINDOW_END)
+    assert gaps == []
+
+
+def test_leading_and_trailing_gaps_count():
+    late_start = WINDOW_START + pd.Timedelta(hours=1)
+    early_stop = WINDOW_END - pd.Timedelta(hours=2)
+    gaps = find_gaps(pd.Series(dense(late_start, early_stop)), 60.0, WINDOW_START, WINDOW_END)
+    assert len(gaps) == 2
+    assert gaps[0].start == WINDOW_START
+    assert gaps[-1].end == WINDOW_END
+
+
+def test_empty_feed_is_one_window_sized_gap():
+    gaps = find_gaps(pd.Series([], dtype="datetime64[ns, UTC]"), 60.0, WINDOW_START, WINDOW_END)
+    assert len(gaps) == 1
+    assert gaps[0].seconds == pytest.approx(24 * 3600)
+
+
+# -- expectations -------------------------------------------------------------
+
+def test_expected_feeds_expand_venue_channels_symbols():
+    expected = expected_d1_feeds(UNIVERSE)
+    assert ("kraken", S.CHANNEL_BOOK, "BTC-USD") in expected
+    assert ("kraken", S.CHANNEL_TRADES, "ETH-USD") in expected
+    assert len(expected) == 4
+
+
+def test_unknown_channel_key_is_a_config_error():
+    with pytest.raises(ValueError):
+        expected_d1_feeds({"venues": {"kraken": {"channels": ["quotes"], "symbols": ["X"]}}})
+
+
+# -- qc_report ----------------------------------------------------------------
+
+def test_clean_feeds_pass():
+    report = qc_report(full_reader(), expected_d1_feeds(UNIVERSE), TOLERANCES, WINDOW_START, WINDOW_END)
+    assert report.ok
+    assert report.missing == []
+    assert len(report.feeds) == 4
+    assert all(f.rows > 0 for f in report.feeds)
+
+
+def test_expected_feed_with_no_data_is_missing():
+    reader = full_reader({(S.CHANNEL_TRADES, "kraken", "ETH-USD"): None})
+    report = qc_report(reader, expected_d1_feeds(UNIVERSE), TOLERANCES, WINDOW_START, WINDOW_END)
+    assert not report.ok
+    assert report.missing == [("kraken", S.CHANNEL_TRADES, "ETH-USD")]
+
+
+def test_planted_gap_is_a_finding():
+    holed = book_df(dense().delete(slice(100, 340)))
+    reader = full_reader({(S.CHANNEL_BOOK, "kraken", "BTC-USD"): holed})
+    report = qc_report(reader, expected_d1_feeds(UNIVERSE), TOLERANCES, WINDOW_START, WINDOW_END)
+    assert not report.ok
+    (bad,) = [f for f in report.feeds if f.gaps]
+    assert (bad.venue, bad.channel, bad.symbol) == ("kraken", S.CHANNEL_BOOK, "BTC-USD")
+
+
+def test_schema_breach_is_a_finding():
+    corrupt = book_df(dense(), bad_price=True)
+    reader = full_reader({(S.CHANNEL_BOOK, "kraken", "BTC-USD"): corrupt})
+    report = qc_report(reader, expected_d1_feeds(UNIVERSE), TOLERANCES, WINDOW_START, WINDOW_END)
+    assert not report.ok
+    (bad,) = [f for f in report.feeds if not f.schema_ok]
+    assert bad.schema_error
+
+
+def test_unexpected_feeds_are_audited_observed_only():
+    reader = full_reader()
+    kalshi_ts = dense(freq="30s")
+    kalshi = pd.DataFrame(
+        {
+            S.VENUE: ["kalshi"] * len(kalshi_ts),
+            S.SYMBOL: ["KXCPIYOY-26AUG"] * len(kalshi_ts),
+            S.EVENT_TS: kalshi_ts,
+            S.KNOWN_TS: kalshi_ts,
+            S.EVENT_TS_IMPUTED: [True] * len(kalshi_ts),
+            S.SIDE: ["yes"] * len(kalshi_ts),
+            S.PRICE: [42] * len(kalshi_ts),
+            S.SIZE: [10] * len(kalshi_ts),
+            S.IS_SNAPSHOT: [True] * len(kalshi_ts),
+        }
+    )
+    reader.add(S.CHANNEL_KALSHI_BOOK, "kalshi", "KXCPIYOY-26AUG", kalshi)
+    report = qc_report(reader, expected_d1_feeds(UNIVERSE), TOLERANCES, WINDOW_START, WINDOW_END)
+    assert report.ok
+    assert len(report.feeds) == 5
+    # ...but its absence tomorrow would not be a finding: it is not expected.
+    assert ("kalshi", S.CHANNEL_KALSHI_BOOK, "KXCPIYOY-26AUG") not in report.missing
+
+
+def test_report_markdown_names_the_findings():
+    reader = full_reader({(S.CHANNEL_TRADES, "kraken", "ETH-USD"): None})
+    report = qc_report(reader, expected_d1_feeds(UNIVERSE), TOLERANCES, WINDOW_START, WINDOW_END)
+    md = report.to_markdown()
+    assert "MISSING" in md and "ETH-USD" in md and "FAIL" in md
+
+
+# -- recorder health ----------------------------------------------------------
+
+def test_health_all_fresh():
+    stale = recorder_health(full_reader(), expected_d1_feeds(UNIVERSE), TOLERANCES, WINDOW_END)
+    assert stale == []
+
+
+def test_health_flags_stale_and_never_recorded():
+    reader = full_reader(
+        {
+            (S.CHANNEL_BOOK, "kraken", "BTC-USD"): book_df(dense(end=WINDOW_END - pd.Timedelta(hours=3))),
+            (S.CHANNEL_TRADES, "kraken", "ETH-USD"): None,
+        }
+    )
+    stale = recorder_health(reader, expected_d1_feeds(UNIVERSE), TOLERANCES, WINDOW_END)
+    by_feed = {(s.venue, s.channel, s.symbol): s for s in stale}
+    assert by_feed[("kraken", S.CHANNEL_BOOK, "BTC-USD")].age_seconds == pytest.approx(3 * 3600)
+    assert by_feed[("kraken", S.CHANNEL_TRADES, "ETH-USD")].age_seconds is None
+    assert len(stale) == 2

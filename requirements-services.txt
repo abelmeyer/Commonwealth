@@ -1,0 +1,17 @@
+# Service dependencies — for a node that runs the MLflow tracking server
+# (THE trial counter, SPEC §3/§16) and the Prefect QC/health loops. Today that
+# is the home node, alongside requirements.txt (recording).
+#
+# Deliberately its own tier (D-040, amending D-031's layout): CI must never
+# install these — the blocking lookahead gate stays on requirements-dev.txt,
+# and mlflow/prefect are the two heaviest trees in the project. Code imports
+# them lazily (cornucopia/trials.py, cornucopia/qc/flows.py) so every test
+# runs without this file installed.
+#
+# Ranges verified resolvable for py3.9 (the home-node interpreter) at pin time:
+# mlflow 3.1.4 / prefect 3.4.25. Pin ranges; lockfile when the toolchain is
+# chosen (same note as the other requirements files).
+
+-r requirements-core.txt
+mlflow>=2.15,<4
+prefect>=3.1,<4
