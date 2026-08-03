@@ -290,3 +290,12 @@ deliberately NOT yet switched — what gets recorded is the user's call.
 **Status: OPEN — awaiting user ratification; on yes, universe file flips to Kraken and the 72h
 zero-gap clock starts on the home node. D-006 (account venue) recommendation is now Kraken,
 aligned with the recording venue. SPEC's D1 definition needs a matching amendment on ratification.**
+
+**D-036 · 2026-08-03 · User ratified D-035 ("yes go with kraken"). D-006 and D-035 CLOSED: account venue = Kraken; recording = Kraken spot (BTC/ETH/SOL-USD, l2_book+trades) from the home node.**
+`config/d1_universe.yaml` flipped; SPEC v1.4 Changelog entry records the §5 amendment. RULES §4
+slate untouched — H1 (funding carry) and H10's perp framing stay registered with execution
+deferred until the Kraken Derivatives US connector lands (~Phase 4); H4 (cross-venue lead-lag)
+is the family that would justify the optional Binance VPS tap later. D-025 ("record both
+venues") is superseded for CONFIG by this entry; its principle — record from day 0, decide from
+our own data — carries forward unchanged on Kraken. The 72h zero-gap clock is now gated only on
+the user running the recorder on the home node. FINAL.
