@@ -3,7 +3,7 @@
 ``prefect`` is imported lazily inside :func:`serve_flows` so everything else in
 this package — including ``run_once``, the manual/--once path — works without
 it. The flows are thin: assemble reader + expectations from config, call the
-pure functions in report.py, alert on findings (one-way Discord, D-024 ``#qc``).
+pure functions in report.py, alert on findings (one-way Slack, D-043 ``#qc``).
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Optional
 import pandas as pd
 import yaml
 
-from ..recorder.alerts import DiscordAlerter
+from ..recorder.alerts import SlackAlerter
 from .arctic_reader import ArcticReader
 from .config import QCConfig
 from .report import QCReport, expected_d1_feeds, qc_report, recorder_health
@@ -41,7 +41,7 @@ def run_once(config: QCConfig, now: Optional[pd.Timestamp] = None) -> QCReport:
     path.write_text(report.to_markdown())
     log.info("QC report written to %s", path)
 
-    DiscordAlerter(config.discord_webhook_url).send(
+    SlackAlerter(config.slack_webhook_url).send(
         title="Nightly QC",
         message=report.summary(),
         severity="info" if report.ok else "warn",
@@ -61,7 +61,7 @@ def check_health(config: QCConfig, now: Optional[pd.Timestamp] = None) -> list:
             for s in stale
         )
         log.warning("recorder health: %s", detail)
-        DiscordAlerter(config.discord_webhook_url).send(
+        SlackAlerter(config.slack_webhook_url).send(
             title="Recorder health", message=detail, severity="warn"
         )
     else:

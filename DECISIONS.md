@@ -381,3 +381,17 @@ out-of-process liveness check the in-process detector structurally cannot provid
 reads the store, not the process, so it also catches the recorder being dead (the lid-close
 failure mode of 2026-08-03). All tolerances are QC_ env-tunable; changing them is a
 methodology change that belongs here. FINAL for v1.
+
+**D-043 · 2026-08-03 · Alert channel switches Discord → Slack at explicit user instruction; supersedes D-024's channel pick, keeps everything else.**
+User: "I want to use slack because I use it more than Discord." An alert channel the
+operator doesn't look at is a dead alert channel — the whole value of one-way alerting is
+that a human sees it in time, so the operator's actual attention wins over any technical
+tie. Carried over unchanged from D-024: the one-way invariant (D-019 — the alerter can
+POST a notification and nothing else; no trading action from chat), stdlib-urllib
+implementation with no new dependency, log-only degradation when unconfigured, and the
+per-loop channel scheme (#recorder-gaps, #qc, #risk, #daily-summary). Slack mechanics:
+incoming webhooks are bound to one channel at creation, so each loop's env var points its
+own webhook at its own channel (RECORDER_/KALSHI_/QC_SLACK_WEBHOOK_URL). `DiscordAlerter`
+renamed `SlackAlerter` (payload: attachments with severity color bar). Webhook URLs stay
+in `.env` only, never committed, never in Supabase (RULES Amendment 2 §2). FINAL — closes
+the alert-channel question again.

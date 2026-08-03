@@ -1,6 +1,6 @@
 """Recorder configuration (pydantic-settings), loaded from environment / .env.
 
-Secrets (e.g. the Discord webhook URL) come from the environment only, never
+Secrets (e.g. the Slack webhook URL) come from the environment only, never
 hard-coded and never committed — see CLAUDE.md safety invariants. The D1 symbol
 universe is loaded from a versioned YAML file so it is reviewable in git.
 """
@@ -51,9 +51,9 @@ class RecorderConfig(BaseSettings):
 
     universe_path: Path = Field(default=DEFAULT_UNIVERSE_PATH)
 
-    # One-way alerting (D-024: Discord). Optional; recording never depends on it.
+    # One-way alerting (D-043: Slack). Optional; recording never depends on it.
     # typing.Optional (not `str | None`) so pydantic can evaluate the field on 3.9.
-    discord_webhook_url: Optional[str] = Field(default=None)
+    slack_webhook_url: Optional[str] = Field(default=None)
 
     def load_universe(self) -> dict[str, Any]:
         """Read the versioned D1 universe YAML (venues -> symbols + channels)."""

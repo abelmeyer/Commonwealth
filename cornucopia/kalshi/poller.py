@@ -16,7 +16,7 @@ import logging
 import time
 from typing import Any, Optional
 
-from ..recorder.alerts import DiscordAlerter
+from ..recorder.alerts import SlackAlerter
 from ..recorder import schemas as S
 from . import normalize as N
 from .client import KalshiClient
@@ -63,7 +63,7 @@ class KalshiPoller:
         self.client = client or KalshiClient(config.api_base, config.request_timeout)
         self.writer = writer  # duck-typed ArcticWriter; injectable for tests
         self.clock = clock
-        self.alerter = DiscordAlerter(config.discord_webhook_url)
+        self.alerter = SlackAlerter(config.slack_webhook_url)
         self.universe = config.load_universe()
         self._last_cycle_start: Optional[float] = None
         self._seen_trade_ids: "set[str]" = set()

@@ -3,7 +3,7 @@
 The Phase 0 acceptance criterion is *72h of continuous L2 recording with zero
 unexplained gaps on both nodes*. This detector is the online half of that: it
 tracks the wall-clock age of every feed and flags any that has gone silent
-longer than its channel's tolerance, so the recorder can alert (Discord,
+longer than its channel's tolerance, so the recorder can alert (Slack,
 ``#recorder-gaps``) in real time. The nightly QC job is the offline half.
 
 Pure and clock-injected for deterministic tests.

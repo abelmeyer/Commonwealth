@@ -51,8 +51,8 @@ class QCConfig(BaseSettings):
     health_interval_seconds: float = Field(default=900.0, ge=60.0)
     nightly_cron: str = Field(default="30 3 * * *")
 
-    # One-way alerting to the #qc channel (D-024). Optional; log-only if unset.
-    discord_webhook_url: Optional[str] = Field(default=None)
+    # One-way alerting to the #qc channel (D-043: Slack). Optional; log-only if unset.
+    slack_webhook_url: Optional[str] = Field(default=None)
 
     def offline_tolerance(self, channel: str) -> float:
         if channel == S.CHANNEL_BOOK:
