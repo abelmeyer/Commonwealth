@@ -324,3 +324,60 @@ schema-contract audit covers them automatically. Kalshi's API is unreachable fro
 environment — `run_kalshi_poller.py --once` on the home node is the pre-registered live
 verification, and the series tickers in config/d3_universe.yaml are unverified until it runs.
 FINAL for v1.
+
+**D-039 · 2026-08-03 · MLflow trial-counter shape: single experiment, mandatory family/district tags, client-side counting, no delete path.**
+The DSR denominator is scoped family×district (RULES §2), so those must be first-class,
+queryable dimensions on every run from trial #1 — retrofitting tags later would corrupt N
+silently. Chose: one experiment (`tribute-trials`) with a mandatory tag set (tribute_id,
+family, district, kind, git_sha, data_start, data_end — the SPEC §16 field list) enforced by
+`cornucopia/trials.py`, which refuses unregistrable input and exposes no delete/archive API
+(RULES §7). `trial_count` scans all run states including soft-deleted (a trial that errored
+or was hidden still raised the bar) and counts client-side over a paginated scan rather than
+via MLflow's filter-string engine: counter reads are rare (judgment time, manifest
+snapshots), and counting semantics belong in our unit-tested code, not a query dialect.
+Deployment: self-hosted `mlflow server`, SQLite backend under gitignored `data/mlflow/`,
+loopback-only (OSS MLflow ships no auth). `tools/check_mlflow.py` preflight is read-only —
+a preflight must never increment N. FINAL for v1.
+
+**D-040 · 2026-08-03 · Requirements gain a fourth tier: requirements-services.txt (mlflow + prefect); CI tiers untouched.**
+Amends the file layout D-031 fixed. mlflow and prefect are the two heaviest dependency trees
+in the project; putting them in requirements-core would put them in the blocking lookahead
+gate (violating D-031's intent), and requirements.txt is explicitly scoped to a RECORDING
+node. New: `requirements-services.txt` = core + mlflow + prefect for a node running the
+tracking server and QC loops (the home node today). All service deps are imported lazily
+(`trials.py`, `qc/flows.py`) so the full test suite runs without them; CI installs
+requirements-dev.txt exactly as before. Ranges verified pip-resolvable for py3.9 (the
+home-node interpreter): mlflow 3.1.4, prefect 3.4.25 at pin time. FINAL.
+
+**D-041 · 2026-08-03 · Supabase system-of-record schema v1 drafted as a reviewed migration; project creation now $0 and MCP-executable, pending user approval.**
+Schema per SPEC §16/D-017 in `supabase/migrations/20260803120000_system_of_record_v1.sql`:
+tributes (manifest mirror; mechanism paragraph enforced by a length check — "no mechanism,
+no entry" becomes a database constraint), trials (metadata MIRROR of MLflow runs, commented
+as such in the DDL — MLflow stays THE counter, nothing reads N from Postgres), verdicts
+(n_trials NOT NULL: every judgment reports its trial count, RULES §7), lifecycle_events
+(append-only history), allocations (approved_by + DECISIONS ref NOT NULL — human approval
+is part of the row, per the capital invariant), fills (event_ts + known_ts — the
+two-timestamp rule carried into the system of record), ledger (feeds D-012). SPEC §7 enums
+as Postgres enums; RLS enabled on all tables with zero policies (service-role key only,
+server-side .env). Validated end-to-end against local PostgreSQL 16 (applies cleanly;
+constraints exercised). Discovered this session: the Supabase MCP is connected to the
+user's account and `get_cost` quotes a new project at **$0/month**, so the blocked-table
+item shrinks from "user creates project in dashboard" to "user says yes; Claude creates
+`commonwealth` (us-east-2) via MCP and applies this migration". Nothing is applied until
+that explicit approval. FINAL for the v1 schema; applying it is a separate, user-gated act.
+
+**D-042 · 2026-08-03 · Offline QC gap semantics: per-channel tolerances; book continuity is the recording-continuity signal, trades sparsity is market behavior.**
+The online GapDetector answers "is the feed alive right now?" with a 30s book/trade
+tolerance. Reusing that offline would flag every quiet market as a recording failure:
+trades are event-driven and legitimately sparse. Offline (nightly QC over what landed in
+ArcticDB): book_l2 gaps >60s are recording gaps — the L2 delta stream is near-continuous,
+so its silence means the recorder wasn't writing; trades tolerance is 900s and advisory;
+kalshi channels tolerate 5× the 2-min poll cadence; funding/OI 2h. Window edges count as
+gaps (a feed that stopped an hour before the audit is a gap the consecutive-diff scan would
+miss). D1 expectations expand from the versioned universe file — an expected feed with zero
+rows is MISSING, the loudest finding; D3 kalshi feeds are audited observed-only because
+market tickers roll dynamically. recorder_health (15-min Prefect loop) is the
+out-of-process liveness check the in-process detector structurally cannot provide — it
+reads the store, not the process, so it also catches the recorder being dead (the lid-close
+failure mode of 2026-08-03). All tolerances are QC_ env-tunable; changing them is a
+methodology change that belongs here. FINAL for v1.

@@ -70,7 +70,7 @@ BINDING. Read both before doing anything.
 - pandera schemas on every table; type hints; tests for every Gamemaker statistic against
   synthetic cases with known answers.
 - Tribute manifests: markdown + YAML frontmatter per SPEC §7; keep frontmatter machine-valid
-  (there is a manifest linter in tools/).
+  (a manifest linter lands in tools/ in Phase 3).
 
 ## Documents
 - SPEC.md: change only with a Changelog entry (SPEC §20). Methodology changes also go to
