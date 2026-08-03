@@ -1,0 +1,20 @@
+# D3 Kalshi recording universe (SPEC §5; D-002: ECONOMIC contracts only).
+#
+# Entries are Kalshi SERIES tickers; the poller discovers each series' open
+# markets every cycle, so expiring contracts roll forward without config edits.
+#
+# Series tickers below are Kalshi's economic-data families (CPI, Fed funds,
+# payrolls, unemployment, GDP). They cannot be verified from the build
+# environment (Kalshi's API is not reachable from it) — the first
+# `python run_kalshi_poller.py --once` on the home node is the verification:
+# an unknown/renamed series is reported per-series and degrades the cycle
+# rather than killing it, so a bad guess here costs one config edit, not a run.
+#
+# This file is the versioned source of truth; expand via a reviewed change.
+
+series:
+  - KXCPIYOY      # CPI year-over-year
+  - KXFED         # Fed funds target rate at next FOMC
+  - KXPAYROLLS    # Nonfarm payrolls
+  - KXU3          # Unemployment rate (U-3)
+  - KXGDP         # GDP growth

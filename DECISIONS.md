@@ -309,3 +309,18 @@ limits, capital/allocation logic, live-trading flags, or a SPEC methodology chan
 branch protection (3 required checks, no admin bypass) makes the merge gate mechanical — the
 green checkmark, not the click, is the control; human attention is reserved for the places
 CLAUDE.md already marks as human-only. FINAL until revoked.
+
+**D-038 · 2026-08-03 · D3 Kalshi poller architecture: REST snapshot polling (2-min default), stdlib read-only client, series-level universe, overlap+trade_id dedup.**
+Options: websocket streaming vs REST polling. Chose REST at SPEC §5's 1–5 min cadence — event
+markets move on news cadence, not microstructure cadence, and a poller is restartable/stateless
+where a stream needs reconnect logic that must be babysat. Client is urllib-only and knows only
+GET, so it structurally cannot take a trading action (D-019 extended to D3). Books are snapshots
+(event_ts = known_ts, imputed=True — the poll cadence IS the book clock); trades keep the venue's
+created_time as event_ts so known_ts carries honest polling latency into every feature. Trades
+re-fetched with a 60s overlap window and deduplicated by trade_id, so cycle boundaries neither
+drop nor double-count. Series/market fault isolation mirrors the D-032 recorder lesson. Kalshi
+schemas live in the canonical registry (cornucopia/recorder/schemas.py), so the lookahead
+schema-contract audit covers them automatically. Kalshi's API is unreachable from the cloud build
+environment — `run_kalshi_poller.py --once` on the home node is the pre-registered live
+verification, and the series tickers in config/d3_universe.yaml are unverified until it runs.
+FINAL for v1.
