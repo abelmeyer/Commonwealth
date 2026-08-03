@@ -3,10 +3,10 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-03 (D-036 — Kraken RATIFIED; universe flipped; SPEC v1.4; nothing blocks the 72h clock but the user pressing go)
+**Last updated:** 2026-08-03 (recorder RUNNING on home node — Kraken spot; PR #1 merged; D-037 merge-authority delegation)
 **Current phase:** Phase 0 — Pre-registration + recorder
-**Overall status:** 🟡 Venue decided (Kraken, D-036), universe flipped, CI green. **The 72h recording clock has not started** — run `git pull && python run_recorder.py` on the home node; no accounts or keys needed.
-**Test suite:** 41 passed, 3 skipped (lookahead #1–3 pending their Phase 1/2 subjects); run `python -m pytest` after `pip install -r requirements-dev.txt`
+**Overall status:** 🟢 **Recording live** (Kraken spot BTC/ETH/SOL, started ~00:16 local 2026-08-03). 72h zero-gap window in progress — verify against the data at the 24h disk check. Main is current (PR #1).
+**Test suite:** 42 passed, 3 skipped (lookahead #1–3 pending their Phase 1/2 subjects); run `python -m pytest` after `pip install -r requirements-dev.txt`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
 > ✅ **VENUE DECIDED 2026-08-03 (D-036, closing D-006/D-034/D-035).** Account venue and recording
@@ -48,7 +48,7 @@
 - [x] Actions CI running the test suite + lookahead gate — `256eef8`, D-031. **First run GREEN 2026-08-03** (run #1, all three jobs, ~30s): `lookahead` ✅ · `tests (py3.9)` ✅ · `tests (py3.11)` ✅
 - [x] **Branch protection on main** — DONE 2026-08-03 by user: 3 required checks + require-up-to-date + no-admin-bypass (the self-binding form)
 - [x] **Kraken account created** (2026-08-03; Intermediate verification + app-2FA per setup steps; NO deposit, NO API keys — those wait for Phase 4 with withdrawal-disabled key ceremony)
-- [ ] **cryptofeed recorder running (home node)** ← **user action**, no credentials needed, top priority — user must be on branch `claude/commonwealth-project-setup-4jamy2` (or main after it merges), NOT stale main
+- [x] **cryptofeed recorder running (home node)** — STARTED 2026-08-03 ~00:16 local (Kraken spot; post event-loop fix; user-reported holding). 72h zero-gap window under evaluation from the recorded data
 - [ ] VPS provisioned for redundant recording
 - [ ] cryptofeed recorder running (VPS)
 - [ ] Kalshi poller running
@@ -156,3 +156,4 @@
 - **2026-08-03 (cont.)** — **User ratified Kraken ("yes go with kraken") → D-036, closing D-006/D-035.** `config/d1_universe.yaml` flipped to Kraken spot (BTC/ETH/SOL-USD, l2_book+trades, home node); SPEC v1.4 Changelog entry records the §5 recorder amendment (RULES §4 slate untouched — H1/H10-perp registered but execution deferred to the Kraken Derivatives US connector, ~Phase 4; H4 is the future justification for an optional Binance VPS signal tap). Suite re-run post-flip: **41 passed, 3 skipped.** Branch protection explained to the user (click-path in the 2026-08-03 reply). **Next:** user starts the 72h zero-gap run on the home node (`git pull && python run_recorder.py`) and sets branch protection; then unblocked build work is MLflow, Prefect QC, Supabase migrations, Phase 1 loaders — and the Kraken-spot fee/cost documentation for RULES §3 at first-manifest time.
 - **2026-08-03 (cont. 2)** — User completed **branch protection** (3 required checks + up-to-date + no-admin-bypass) and **Kraken account setup**. First recorder-start attempt surfaced two issues: (a) user's Mac is on stale `main` — ALL work since `9115211` (incl. the D-032 crash fix and the Kraken flip) lives only on `claude/commonwealth-project-setup-4jamy2`, so `git pull` on main was a no-op and running there would have replayed the Binance 451 crash; instructed checkout of the branch, and **main now needs the branch merged via PR** (protection requires it; user to say the word). (b) `tools/check_venue_access.py` still hardcoded Binance/Bybit — refactored: `exchange_class_map()` in `feed.py` is now the single source of truth for supported venues; recorder `run()` and the preflight tool both read it. Suite 41 passed, 3 skipped.
 - **2026-08-03 (cont. 3)** — First Kraken run: preflight **OK (kraken reachable, 1428 symbols advertised)**, feed built (3 symbols, l2_book+trades), then crash before recording: uvloop's policy (installed by cryptofeed) raises on `get_event_loop()` in a fresh MainThread where stock asyncio would create one. Fixed with `ensure_event_loop()` in `feed.py` (loop created/installed before `FeedHandler.run`); failure mode reproduced and fix verified under uvloop 0.22 in isolation; regression test added. Suite **42 passed, 3 skipped**. PR to merge the branch into protected main opened at user request. **Next:** user re-pulls and reruns the recorder — expected to reach steady-state recording this time.
+- **2026-08-03 (cont. 4)** — **Recorder RUNNING on the home node** (user-reported; started ~00:16 local after the event-loop fix) — zero-gap 72h clock provisionally started, to be verified against the data at the 24h disk check. **PR #1 merged by user** — protected main is current for the first time since 7/26. User delegated routine PR-merge authority to Claude (D-037; RULES/risk/capital/SPEC-methodology changes still get explicit user review). Branch restarted from merged main per protocol.

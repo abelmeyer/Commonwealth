@@ -299,3 +299,13 @@ is the family that would justify the optional Binance VPS tap later. D-025 ("rec
 venues") is superseded for CONFIG by this entry; its principle — record from day 0, decide from
 our own data — carries forward unchanged on Kraken. The 72h zero-gap clock is now gated only on
 the user running the recorder on the home node. FINAL.
+
+**D-037 · 2026-08-03 · User delegated PR-merge authority to Claude for routine changes; carve-outs stay human.**
+Verbatim grant after merging PR #1 themselves: "I give you the authority to do this when we
+decide it is necessary." Scope Claude will operate under: Claude may open AND merge PRs into
+protected main once all required checks are green, for routine code/docs work. Carve-outs that
+still get an explicit user look before merge: anything touching RULES.md, risk.yaml or risk
+limits, capital/allocation logic, live-trading flags, or a SPEC methodology change. Rationale:
+branch protection (3 required checks, no admin bypass) makes the merge gate mechanical — the
+green checkmark, not the click, is the control; human attention is reserved for the places
+CLAUDE.md already marks as human-only. FINAL until revoked.
