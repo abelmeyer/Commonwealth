@@ -65,6 +65,24 @@ def venue_failure_hint(exc: Exception) -> str:
     return "venue setup failed; see the traceback above."
 
 
+def ensure_event_loop() -> "asyncio.AbstractEventLoop":
+    """Return the current event loop, creating and installing one if absent.
+
+    cryptofeed installs uvloop's event-loop policy, and uvloop (unlike stock
+    asyncio on 3.9) refuses to implicitly create a loop in a fresh MainThread —
+    ``get_event_loop()`` raises ``RuntimeError: There is no current event loop``
+    the moment ``FeedHandler.run(start_loop=False)`` asks for it. Seen live on
+    the first Kraken run (2026-08-03). Creating the loop explicitly before
+    handing control to cryptofeed works under both policies.
+    """
+    try:
+        return asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        return loop
+
+
 def exchange_class_map() -> dict:
     """cryptofeed exchange class per supported universe venue name.
 
@@ -257,8 +275,8 @@ class RecorderEngine:
         else:
             self.alerter.send("Recorder started", f"node={self.config.node_id}", severity="info")
 
+        self._loop = ensure_event_loop()
         fh.run(start_loop=False)
-        self._loop = asyncio.get_event_loop()
         self._loop.create_task(self._flush_loop())
         self._loop.create_task(self._gap_loop())
         try:

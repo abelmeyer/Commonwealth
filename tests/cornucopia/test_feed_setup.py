@@ -148,3 +148,21 @@ def test_unsupported_channel_is_isolated_like_any_other_venue_failure(tmp_path):
     )
     assert [name for name, _ in feeds] == ["bybit"]
     assert [name for name, _ in failures] == ["kraken"]
+
+
+def test_ensure_event_loop_creates_one_when_none_is_current():
+    """Regression for the first live Kraken run (2026-08-03): uvloop's policy
+    (installed by cryptofeed) raises where stock asyncio would create a loop,
+    killing the recorder after venue setup but before recording one row."""
+    import asyncio
+
+    from cornucopia.recorder.feed import ensure_event_loop
+
+    previous = asyncio.set_event_loop(None) or None
+    try:
+        loop = ensure_event_loop()
+        assert not loop.is_closed()
+        assert asyncio.get_event_loop() is loop
+        loop.close()
+    finally:
+        asyncio.set_event_loop(previous)
