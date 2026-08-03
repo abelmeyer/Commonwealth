@@ -229,3 +229,18 @@ can be closed. D-025 (record both venues) still stands for DATA — it is exactl
 kept this from being discovered later, and Bybit reachability from the home node is still untested.
 Separately: `book_max_depth` added to `RecorderConfig` (default None = full depth) so stored volume
 can be traded against fidelity explicitly rather than by editing code. Suite 39 passed, 3 skipped.
+
+**D-033 · 2026-08-02 · Repository stays PUBLIC from now (not Phase 8), with a narrow live-edge carve-out for strategy code. RULES Amendment 2.**
+Found during GitHub access debugging that the repo has been public since creation, while BRIEFING
+checklist B scheduled going public as a Phase 8 action. Options: revert to private and restore the
+original schedule; or ratify. **Ratified.** Reasoning: §1's holdout lock and §4's slate get their
+force from a commit timestamp, and a private repo's history is only as trustworthy as its owner —
+public makes the pre-registration independently checkable, which is the strongest available form of
+the guarantee D-003 calls the project's thesis. Going public later would have proven strictly less.
+Cost accepted: research is visible from day 0 rather than at write-up. Mitigated by a carve-out —
+strategy *implementation* for a live tribute whose edge is materially degradable by disclosure may
+be withheld while it trades, but never its manifest, trial count, verdicts, live performance, or
+cause of death; withheld code publishes when the tribute stops trading, and the withholding is
+itself disclosed. §7 reporting integrity governs unchanged: the carve-out cannot hide a tribute.
+Verified before ratifying: `.env`/`data/` gitignored, no secret-bearing file tracked, no
+secret-shaped string in history. FINAL.

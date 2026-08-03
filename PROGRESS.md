@@ -137,8 +137,8 @@
 | Item | Blocker | Unblocked by |
 |---|---|---|
 | ~~RULES.md holdout lock~~ | ✅ RESOLVED 2026-07-21 — holdout locked, RULES.md BINDING (D-027). Future RULES changes require a dated Amendment | — |
-| D-006 final venue choice | **Re-scoped by D-032** — a US person cannot lawfully trade either global perp venue; the candidate list must be rebuilt before this can close | Claude analysis of US-available venues → user decision |
-| Recorder location (new, D-032) | Home node cannot reach Binance (451). VPS moves from "redundancy" to "primary" if Binance data is wanted | User decision + VPS provisioning |
+| **D-006 final venue choice** | **Analysis COMPLETE** → `docs/D-006-venue-analysis.md`. NY-first screen eliminates Binance, Bybit and Kraken/Bitnomial (Kraken is not authorised in NY at all). **Recommends Coinbase Financial Markets**; Kalshi contingency | **User decision** — read the doc and ratify or reject |
+| Recorder location (D-032) | **Largely resolved by the D-006 analysis** — Coinbase is reachable from home, so the venue we intend to trade can be recorded from the apartment. VPS reverts to redundancy + optional Binance research tap | User (no longer Phase-0 blocking) |
 | Bybit reachability from home node | Untested — the run died on Binance before reaching it | User → `python tools/check_venue_access.py` |
 | D-007 equity data source | Survivorship-free daily data source selection | Claude analysis → user approval (Phase 1) |
 | VPS provider + region | Account creation requires user | User (Claude cannot create accounts) |

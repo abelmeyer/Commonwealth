@@ -18,6 +18,11 @@ BINDING. Read both before doing anything.
    first, each with the concrete action and why it is blocking. State explicitly when the list
    is empty ("Nothing — you're clear"). This mirrors the PROGRESS.md blocked table but is
    scoped to what is actionable *right now*, so the user never has to hunt for their queue.
+   **Do not repeat yourself.** Write the full instructions for an item ONCE, in the body of the
+   reply where it is explained; the list entry is then a one-line pointer, not a second copy.
+   An item the user has already been told about and has not acted on gets a bare one-liner —
+   never a re-explanation. If nothing has changed since the last reply (e.g. a tooling retry, a
+   hook message), say "unchanged from above" and list nothing. Length here is a cost, not thoroughness.
 
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.
