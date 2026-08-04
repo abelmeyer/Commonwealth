@@ -37,6 +37,9 @@ class CycleStats:
         self.book_rows = 0
         self.trade_rows = 0
         self.dropped_no_trade_id = 0
+        # Trades the normalizer could not read (unknown venue field shape).
+        # Counted, never silent — see cornucopia/kalshi/normalize.py.
+        self.dropped_unparseable = 0
         self.failures: "list[tuple[str, Exception]]" = []
 
     @property
@@ -47,7 +50,7 @@ class CycleStats:
         return (
             f"markets={self.markets_polled} book_rows={self.book_rows} "
             f"trade_rows={self.trade_rows} dropped_no_id={self.dropped_no_trade_id} "
-            f"failures={len(self.failures)}"
+            f"dropped_unparseable={self.dropped_unparseable} failures={len(self.failures)}"
         )
 
 
@@ -103,8 +106,18 @@ class KalshiPoller:
         return stats
 
     def _poll_market(self, ticker: str, min_ts: Optional[int], stats: CycleStats, fresh_ids: "set[str]") -> None:
+        """Snapshot one market's book, then its trades.
+
+        The book is written BEFORE trades are touched: the two legs fail
+        independently at the venue, and a trades problem must never discard a
+        good book snapshot (it did on 2026-08-04 — a trade-field mismatch
+        raised past the book write and cost every market's book, D-049).
+        """
         receipt = float(self.clock.time())
         book_rows = N.normalize_book(ticker, self.client.orderbook(ticker), receipt)
+        self._write(S.CHANNEL_KALSHI_BOOK, book_rows)
+        stats.markets_polled += 1
+        stats.book_rows += len(book_rows)
 
         raw_trades = self.client.trades(ticker, min_ts=min_ts)
         receipt = float(self.clock.time())
@@ -112,12 +125,10 @@ class KalshiPoller:
         stats.dropped_no_trade_id += len(raw_trades) - len(with_id)
         unseen = [t for t in with_id if str(t["trade_id"]) not in self._seen_trade_ids]
         trade_rows = N.normalize_trades(ticker, unseen, receipt)
+        stats.dropped_unparseable += len(unseen) - len(trade_rows)
         fresh_ids.update(str(t["trade_id"]) for t in with_id)
 
-        self._write(S.CHANNEL_KALSHI_BOOK, book_rows)
         self._write(S.CHANNEL_KALSHI_TRADES, trade_rows)
-        stats.markets_polled += 1
-        stats.book_rows += len(book_rows)
         stats.trade_rows += len(trade_rows)
 
     def _write(self, channel: str, rows: "list[dict[str, Any]]") -> None:
