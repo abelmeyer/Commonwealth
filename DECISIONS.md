@@ -504,3 +504,23 @@ frontier/high, E Haiku-or-Sonnet/low. Also recorded: tracks D and E are added (t
 fleet ceiling is 3–4 concurrent workers — the integrator's review is the bottleneck, not
 worker capacity. Worker reports go in PR BODIES so the integrator reads them via MCP and the
 user never pastes output. FINAL.
+
+**D-051 · 2026-08-04 · Kalshi's live API is decimal-denominated: prices in DOLLARS (`yes_price_dollars`), counts as floats (`count_fp`). Canonical storage stays integer cents; sub-cent quotes are rounded and ANNOUNCED.**
+The D-049 warn-once diagnostic did its job on the first home-node run and returned the
+venue's real trade schema: `[count_fp, created_time, is_block_trade, no_price_dollars,
+taker_book_side, taker_outcome_side, taker_side, ticker, trade_id, yes_price_dollars]`. So
+the original `yes_price`/`count` guess was not a typo but a denomination change — Kalshi
+quotes dollars, not cents. Decisions: (1) both denominations are parsed (`yes_price` cents
+and `yes_price_dollars` × 100), and the NO-side fallback covers both too; `count_fp` is
+rounded through float so `7.0` and `"7"` both mean seven contracts. (2) The canonical
+schema stays **integer cents [1,99]** (SPEC §5) — every downstream feature, the Arena fee
+model, and the lookahead audit already assume it, and changing the storage type on a venue
+formatting change would be the tail wagging the dog. (3) BUT rounding is a fidelity loss, so
+a sub-cent quote logs a warn-once and the entry is stored rounded; if that fires against
+real markets, the schema gets a *reviewed* change rather than a silent rounding convention.
+(4) The book endpoint carries no field name to disambiguate (a level is just
+`[price, count]`), so `_flex_cents` decides by range: integers in [1,99] are cents, values
+whose ×100 lands in [1,99] are dollars — unambiguous, because a valid dollar price can
+never be an integer in the cent window. Live payload shape is now pinned by tests so a
+refactor cannot quietly break D3 again. FINAL until the venue changes shape again, which the
+warn-once diagnostic will report the same way.

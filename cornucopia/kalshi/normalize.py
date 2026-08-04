@@ -36,12 +36,20 @@ _MIN_PRICE, _MAX_PRICE = 1, 99
 # NO price when that is all the venue gives. Unparseable records are SKIPPED
 # and COUNTED, never guessed at — silent data loss is the failure mode this
 # project exists to catch.
+# Cent-denominated spellings (older API shape).
 _PRICE_KEYS = ("yes_price", "price", "yes_price_cents")
 _NO_PRICE_KEYS = ("no_price", "no_price_cents")
-_SIDE_KEYS = ("taker_side", "side", "taker")
-_COUNT_KEYS = ("count", "size", "quantity", "contracts")
+# Dollar-denominated spellings — what the live API actually returned on
+# 2026-08-04: keys=[count_fp, created_time, is_block_trade, no_price_dollars,
+# taker_book_side, taker_outcome_side, taker_side, ticker, trade_id,
+# yes_price_dollars]. Multiply by 100 to reach the canonical integer cents.
+_DOLLAR_PRICE_KEYS = ("yes_price_dollars",)
+_NO_DOLLAR_PRICE_KEYS = ("no_price_dollars",)
+_SIDE_KEYS = ("taker_side", "side", "taker", "taker_outcome_side")
+_COUNT_KEYS = ("count", "count_fp", "size", "quantity", "contracts")
 
 _logged_trade_shape = False
+_logged_subcent = False
 
 
 def _receipt_utc(receipt_epoch: float) -> pd.Timestamp:
@@ -56,22 +64,85 @@ def _first(payload: "dict[str, Any]", keys: "tuple[str, ...]") -> Optional[Any]:
     return None
 
 
-def _yes_price(trade: "dict[str, Any]") -> Optional[int]:
-    """Resolve the YES-side price in cents, or None if the payload can't say."""
-    raw = _first(trade, _PRICE_KEYS)
-    if raw is None:
-        no_price = _first(trade, _NO_PRICE_KEYS)
-        if no_price is None:
-            return None
-        try:
-            raw = 100 - int(no_price)  # YES + NO = 100c on a Kalshi binary
-        except (TypeError, ValueError):
-            return None
+def _as_cents(value: Any, *, dollars: bool) -> Optional[float]:
+    """Coerce a venue price (str/float/int) to cents, or None if unreadable."""
     try:
-        price = int(raw)
+        cents = float(value)
     except (TypeError, ValueError):
         return None
+    return cents * 100.0 if dollars else cents
+
+
+def _note_subcent(raw_cents: float) -> None:
+    """Flag once that the venue quotes finer than our integer-cent schema.
+
+    Rounding is a fidelity loss, so it is announced rather than absorbed. If
+    this fires for real markets, the schema's integer cents (SPEC §5) needs a
+    reviewed change — not a silent rounding convention.
+    """
+    global _logged_subcent
+    if not _logged_subcent:
+        _logged_subcent = True
+        log.warning(
+            "Kalshi quoted a sub-cent price (%.4f cents); stored rounded to integer cents. "
+            "If this recurs, the kalshi price schema needs a reviewed change.", raw_cents,
+        )
+
+
+def _yes_price(trade: "dict[str, Any]") -> Optional[int]:
+    """Resolve the YES-side price in integer cents, or None if unreadable.
+
+    Handles both API shapes: cent-denominated (`yes_price`) and
+    dollar-denominated (`yes_price_dollars`), and derives YES from NO when
+    that is all the venue gives (YES + NO = 100c on a binary contract).
+    """
+    cents: Optional[float] = None
+    for keys, dollars in ((_PRICE_KEYS, False), (_DOLLAR_PRICE_KEYS, True)):
+        raw = _first(trade, keys)
+        if raw is not None:
+            cents = _as_cents(raw, dollars=dollars)
+            if cents is not None:
+                break
+    if cents is None:
+        for keys, dollars in ((_NO_PRICE_KEYS, False), (_NO_DOLLAR_PRICE_KEYS, True)):
+            raw = _first(trade, keys)
+            if raw is not None:
+                no_cents = _as_cents(raw, dollars=dollars)
+                if no_cents is not None:
+                    cents = 100.0 - no_cents
+                    break
+    if cents is None:
+        return None
+
+    price = int(round(cents))
+    if abs(cents - price) > 1e-6:
+        _note_subcent(cents)
     return price if _MIN_PRICE <= price <= _MAX_PRICE else None
+
+
+def _flex_cents(value: Any) -> Optional[int]:
+    """Read a price that may be quoted in cents OR dollars, by range.
+
+    The venue changed denomination under us once already (D-051), and the book
+    endpoint carries no field name to disambiguate — a level is just
+    ``[price, count]``. Range decides, unambiguously: valid cent prices are
+    integers in [1, 99]; valid dollar prices are 0.01-0.99, which cannot be
+    integers in that range. Whichever reading lands in the schema's window
+    wins, integers first.
+    """
+    try:
+        raw = float(value)
+    except (TypeError, ValueError):
+        return None
+    if raw.is_integer() and _MIN_PRICE <= int(raw) <= _MAX_PRICE:
+        return int(raw)
+    as_dollars = raw * 100.0
+    cents = int(round(as_dollars))
+    if _MIN_PRICE <= cents <= _MAX_PRICE:
+        if abs(as_dollars - cents) > 1e-6:
+            _note_subcent(as_dollars)
+        return cents
+    return None
 
 
 def _note_trade_shape(trade: "dict[str, Any]") -> None:
@@ -100,11 +171,12 @@ def normalize_book(market_ticker: str, orderbook: "dict[str, Any]", receipt_epoc
             # shape we do not understand — skip it rather than write a row the
             # schema would reject (which would fail the whole batch).
             try:
-                price, count = int(level[0]), int(level[1])
+                price = _flex_cents(level[0])
+                count = int(round(float(level[1])))
             except (TypeError, ValueError, IndexError, KeyError):
                 _note_trade_shape({"level": level})
                 continue
-            if not (_MIN_PRICE <= price <= _MAX_PRICE) or count < 0:
+            if price is None or count < 0:
                 continue
             rows.append(
                 {
@@ -147,7 +219,9 @@ def normalize_trades(market_ticker: str, trades: "list[dict[str, Any]]", receipt
             _note_trade_shape(t)
             continue
         try:
-            size = int(count)
+            # count_fp arrives as a float (or a string); round rather than
+            # truncate so 7.0 and "7" both mean seven contracts.
+            size = int(round(float(count)))
         except (TypeError, ValueError):
             _note_trade_shape(t)
             continue
