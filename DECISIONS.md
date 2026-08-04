@@ -432,3 +432,23 @@ rate is visible at a glance; monthly ledger files keep the actuals feeding the D
 Consequence applied immediately: the VPS (~$5–10/mo, the only near-term paid item) stays
 DEFERRED until the home-node pipeline is stable and recording cleanly; home-node uptime
 discipline is the interim mitigation, accepting single-node gap risk knowingly. FINAL.
+
+**D-047 · 2026-08-04 · Recorder write path hardened after the dropped-batch incident: single writer thread, retrieved write futures, single-instance PID lock.**
+First live incident caught by an operator log paste: ArcticDB append failures
+(E_ASSERTION_FAILURE, batch start index earlier than the stored sequence end) every few
+seconds, each one a silently dropped batch — surfaced only as asyncio's "Future exception
+was never retrieved". Root cause: Arctic writes ran on the default multi-worker thread
+pool, which can reorder two batches for the same feed; ArcticDB validates chronological
+order per symbol, so whenever a pair swapped, the earlier batch was rejected and lost. The
+same signature arises if TWO recorder processes share the store — plausible here, since a
+sleep/wake cycle had left the overnight process's liveness ambiguous and the operator had
+been told to restart. Decisions: (1) one dedicated writer thread — flushes are submitted
+from the event-loop thread in drain order, so FIFO through a single worker restores
+per-feed chronological appends; throughput is not a concern at home-node volumes, and
+correctness of the irreplaceable tape beats parallel writes. (2) Every write future's
+outcome is retrieved and failures logged loudly — data loss must never be quiet. (3) A pid
+lockfile (stale-lock reclaim included) makes a second recorder a refusal with the remedy in
+the message, not an interleaving corruption. (4) Shutdown drains the writer queue before
+the final synchronous flush. Also noted: gaps from dropped batches during the incident
+window are permanent; the 72h zero-gap clock restarts on the fixed build — the QC audit
+(D-042) quantifies the damage window from the data. FINAL.
