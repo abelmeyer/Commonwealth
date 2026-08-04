@@ -151,3 +151,69 @@ def test_universe_file_must_be_non_empty(tmp_path):
     empty.write_text("series: []\n")
     with pytest.raises(ValueError, match="non-empty"):
         KalshiPollerConfig(universe_path=empty).load_universe()
+
+
+# -- venue field-shape robustness (D-049; live incident 2026-08-04) -----------
+#
+# The first live --once run failed EVERY market with KeyError 'yes_price' while
+# the series tickers themselves were valid: the venue's trade payload did not
+# match our first guess at its field names, and the exception raised past the
+# book write, so a trades-shape problem cost the books too. Trades are now
+# parsed defensively and counted when unreadable; books are written first.
+
+def test_trade_price_derived_from_no_price_when_yes_price_absent():
+    trades = [{"trade_id": "t1", "taker_side": "no", "no_price": 57, "count": 4}]
+    rows = N.normalize_trades("T", trades, RECEIPT)
+    df = S.validate(S.CHANNEL_KALSHI_TRADES, pd.DataFrame(rows))
+    assert df[S.PRICE].iloc[0] == 43, "YES + NO = 100c on a Kalshi binary"
+
+
+def test_alternate_field_spellings_are_accepted():
+    trades = [{"trade_id": "t1", "side": "YES", "price": 43, "size": 7}]
+    rows = N.normalize_trades("T", trades, RECEIPT)
+    df = S.validate(S.CHANNEL_KALSHI_TRADES, pd.DataFrame(rows))
+    assert df[S.SIDE].iloc[0] == "yes" and df[S.SIZE].iloc[0] == 7
+
+
+def test_unreadable_trade_is_skipped_not_raised(caplog):
+    trades = [
+        {"trade_id": "t1", "taker_side": "yes", "count": 7},          # no price at all
+        {"trade_id": "t2", "taker_side": "yes", "yes_price": 43, "count": 7},
+    ]
+    rows = N.normalize_trades("T", trades, RECEIPT)
+    assert len(rows) == 1, "the readable trade must survive its unreadable neighbour"
+
+
+def test_out_of_range_prices_are_skipped_before_the_schema_rejects_them():
+    trades = [{"trade_id": "t1", "taker_side": "yes", "yes_price": 0, "count": 1}]
+    assert N.normalize_trades("T", trades, RECEIPT) == []
+
+
+def test_malformed_book_levels_are_skipped_not_raised():
+    book = {"yes": [[43, 120], [], [999, 5], ["x", "y"]], "no": [[56, 80]]}
+    rows = N.normalize_book("T", book, RECEIPT)
+    S.validate(S.CHANNEL_KALSHI_BOOK, pd.DataFrame(rows))
+    assert len(rows) == 2, "only the two well-formed, in-range levels survive"
+
+
+def test_book_is_written_even_when_the_trades_leg_fails(tmp_path):
+    poller = make_poller(tmp_path, ["GOODSERIES"])
+
+    def exploding_trades(ticker, min_ts=None):
+        raise RuntimeError("HTTP 500 from /markets/trades")
+
+    poller.client.trades = exploding_trades
+    stats = poller.run_cycle()
+    channels = [c for c, _ in poller.writer.batches]
+    assert S.CHANNEL_KALSHI_BOOK in channels, "the book snapshot must survive a trades failure"
+    assert stats.book_rows == 2
+
+
+def test_unparseable_trades_are_counted_in_cycle_stats(tmp_path):
+    poller = make_poller(tmp_path, ["GOODSERIES"])
+    poller.client.trades = lambda ticker, min_ts=None: [
+        {"trade_id": "t9", "taker_side": "yes", "count": 1}  # priceless
+    ]
+    stats = poller.run_cycle()
+    assert stats.dropped_unparseable == 1
+    assert "dropped_unparseable=1" in stats.summary(), "silent data loss is the thing we refuse"

@@ -470,3 +470,37 @@ alert-channel question closed for good. And the operator-instruction rule gains 
 (CLAUDE.md): command blocks carry commands only, no inline comments — macOS zsh parses
 interactive `#` as arguments and an apostrophe inside one swallowed half a recovery block.
 FINAL.
+
+**D-049 · 2026-08-04 · Kalshi trade parsing is defensive-by-field-name, and the book is written before trades are touched. D3 series tickers CONFIRMED valid.**
+First live `run_kalshi_poller.py --once` (home node) resolved every configured series to real
+markets — `KXCPIYOY-26AUG-T2.5`, `KXCPIYOY-26NOV-T5.0`, … — so the D-038 ticker guesses in
+`config/d3_universe.yaml` are CORRECT and that blocked item is closed. But every market then
+failed with `KeyError 'yes_price'`: the venue's trade payload does not carry the field name
+our normalizer hard-indexed, and because `_poll_market` normalized trades BEFORE writing the
+book, the exception discarded a perfectly good book snapshot too — one field-name mismatch
+cost 100% of D3 data. Decisions: (1) trade fields are resolved through candidate-name lists
+(`yes_price|price`, `taker_side|side`, `count|size|quantity`) and the YES price is derived
+from a NO price when that is all the venue gives (YES+NO=100c); a record that still cannot
+be read is SKIPPED and COUNTED (`dropped_unparseable` in CycleStats, surfaced in the cycle
+summary), never guessed at and never silent — the D-047 lesson generalized. (2) The venue's
+actual key set is logged ONCE per process on the first unreadable payload, so the next
+home-node run tells us the real schema instead of us guessing again. (3) Book levels get the
+same treatment: malformed or out-of-[1,99] levels are skipped rather than written and
+rejected by pandera, which would fail the whole batch. (4) `_poll_market` writes the book
+immediately after normalizing it; the two legs fail independently at the venue and must fail
+independently here. FINAL.
+
+**D-050 · 2026-08-04 · Track model/effort tiering: verifiability sets the tier; frontier credits go to the Gamemaker statistics.**
+User asked how to run parallel worker sessions on cheaper models/effort without risking the
+build. Principle adopted: **a track may run on a cheap model exactly when a mechanical oracle
+will catch a wrong answer before it reaches main** — QuantLib's reference grid (Track A),
+pandera + the lookahead gate (Track B), SPEC §7's schema (Track E). Where the work DEFINES
+methodology, no downstream oracle exists, so it gets the frontier model: Track D (purged CV,
+DSR, PBO/CSCV) is the one place to spend the week's frontier credits, because a subtly wrong
+DSR passes its own tests and silently corrupts every verdict the project will ever issue —
+exactly the failure D-003 exists to prevent. Tiering: A Sonnet/medium, B Sonnet/medium, D
+frontier/high, E Haiku-or-Sonnet/low. Also recorded: tracks D and E are added (the earlier
+"only A and B" framing was a starting pair, not the full decoupled set), and the practical
+fleet ceiling is 3–4 concurrent workers — the integrator's review is the bottleneck, not
+worker capacity. Worker reports go in PR BODIES so the integrator reads them via MCP and the
+user never pastes output. FINAL.
