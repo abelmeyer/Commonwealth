@@ -27,8 +27,14 @@ BINDING. Read both before doing anything.
 6. OPERATOR INSTRUCTIONS (user request, 2026-08-03): when asking the user to do anything on
    their machine or accounts, give ONE copy-pasteable command block per task — exact paths
    (confirm the path in the block's first line rather than asking separately), expected output
-   stated, any line that can fail annotated with its one-line fallback, and at most one
+   stated, any line that can fail flagged with its one-line fallback, and at most one
    decision per block. Easy to follow, complete, and quick beats exhaustive.
+   **Command blocks contain COMMANDS ONLY — never inline `#` comments** (user request,
+   2026-08-04): macOS zsh ships with interactive comments OFF, so a `#` "comment" is parsed
+   as arguments — an apostrophe inside one opened an unterminated quote and silently
+   swallowed half a recovery block. All explanation goes in prose around the block. Long-
+   running processes launch via `nohup ... > data/<name>.log 2>&1 &` so the user's terminal
+   stays clean and only short verdict lines need pasting back.
 
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.

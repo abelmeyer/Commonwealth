@@ -452,3 +452,21 @@ the message, not an interleaving corruption. (4) Shutdown drains the writer queu
 the final synchronous flush. Also noted: gaps from dropped batches during the incident
 window are permanent; the 72h zero-gap clock restarts on the fixed build — the QC audit
 (D-042) quantifies the damage window from the data. FINAL.
+
+**D-048 · 2026-08-04 · Parallel Claude Code sessions adopted — decoupled tracks with an integrator, not phase-per-session; Slack CONFIRMED after the multi-workspace fact.**
+User has spare Max-plan capacity (<25% weekly usage) and wants to tackle more parts
+simultaneously without neglecting the data clock. Adopted with structure: phases are
+sequential by design (Arena needs Cornucopia; Gamemakers need Arena), so parallelism comes
+from decoupled tracks — Track A: Options Lab pricers vs QuantLib (Phase 8 pull-forward,
+zero dependencies); Track B: D2 EDGAR loaders + the D-007 data-source analysis; Track C
+(this session): integrator — Arena core, worker-PR review/merge under D-037, docs-of-record
+upkeep, recording pipeline. Safety rules in docs/parallel-tracks.md: one session = one
+branch = one directory; only the integrator touches PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md
+or the recording-critical packages; workers open PRs and report, never merge; protected
+main + the lookahead gate serialize all of it. Charter prompts are copy-pasteable from that
+doc. Also: user confirmed "keep slack" given that Slack's desktop and mobile apps deliver
+notifications from multiple workspaces (different accounts) simultaneously — D-043 stands,
+alert-channel question closed for good. And the operator-instruction rule gains a clause
+(CLAUDE.md): command blocks carry commands only, no inline comments — macOS zsh parses
+interactive `#` as arguments and an apostrophe inside one swallowed half a recovery block.
+FINAL.
