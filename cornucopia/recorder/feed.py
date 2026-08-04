@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from . import normalize as N
@@ -23,8 +24,23 @@ from .alerts import SlackAlerter
 from .buffer import ChannelBuffer
 from .config import RecorderConfig
 from .gap import GapDetector
+from .lock import SingleInstanceLock
 
 log = logging.getLogger("recorder.feed")
+
+
+def _log_write_result(future) -> None:
+    """Retrieve every write future's outcome — a dropped batch must be LOUD.
+
+    Before D-047 write futures were fire-and-forget: an ArcticDB append
+    failure surfaced only as asyncio's "Future exception was never retrieved"
+    long after the batch was gone.
+    """
+    if future.cancelled():
+        return
+    exc = future.exception()
+    if exc is not None:
+        log.error("Arctic write FAILED — batch dropped: %s", exc)
 
 # cryptofeed channel define -> (our channel constant, normalizer)
 _CHANNEL_MAP = {
@@ -128,6 +144,13 @@ class RecorderEngine:
         self._buffers: dict[tuple[str, str], ChannelBuffer] = {}
         self._writer: Any = None  # set in run(); ArcticWriter
         self._loop: asyncio.AbstractEventLoop | None = None
+        # ONE writer thread, deliberately: ArcticDB validates chronological
+        # order per symbol on append, and a multi-worker pool reorders
+        # concurrent batches — batch N+1 lands first, batch N is rejected and
+        # dropped (the 2026-08-04 E_ASSERTION_FAILURE incident, D-047). All
+        # flushes are submitted from the event-loop thread in drain order, so
+        # a single worker guarantees per-feed chronological appends.
+        self._write_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="arctic-write")
 
     # -- message path (pure enough to unit-test with a fake writer) -----------
     def _buffer_for(self, venue: str, channel: str) -> ChannelBuffer:
@@ -161,8 +184,10 @@ class RecorderEngine:
         if df is None or self._writer is None:
             return
         assert self._loop is not None
-        # Blocking Arctic write off the event loop.
-        self._loop.run_in_executor(None, self._writer.write, buf.channel, df)
+        # Blocking Arctic write off the event loop, through the single writer
+        # thread (see _write_pool), with the outcome always retrieved.
+        future = self._loop.run_in_executor(self._write_pool, self._writer.write, buf.channel, df)
+        future.add_done_callback(_log_write_result)
 
     def _make_callback(self, channel_key: str):
         our_channel, normalizer = _CHANNEL_MAP[channel_key]
@@ -250,6 +275,10 @@ class RecorderEngine:
         exchange_classes = exchange_class_map()
         define_by_key = {"l2_book": L2_BOOK, "trades": TRADES, "funding": FUNDING, "open_interest": OPEN_INTEREST}
 
+        # Refuse to run alongside another recorder on the same store (D-047).
+        lock = SingleInstanceLock(self.config.lock_path)
+        lock.acquire()
+
         self._writer = ArcticWriter(self.config.arctic_uri)
         fh = FeedHandler()
 
@@ -282,7 +311,12 @@ class RecorderEngine:
         try:
             self._loop.run_forever()
         finally:
+            # Drain queued writer-thread batches BEFORE the final synchronous
+            # flush, or the finale would race the queue into the same ordering
+            # failure the single worker exists to prevent.
+            self._write_pool.shutdown(wait=True)
             for buf in list(self._buffers.values()):
                 df = buf.drain()
                 if df is not None and self._writer is not None:
                     self._writer.write(buf.channel, df)
+            lock.release()

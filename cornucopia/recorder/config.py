@@ -51,6 +51,10 @@ class RecorderConfig(BaseSettings):
 
     universe_path: Path = Field(default=DEFAULT_UNIVERSE_PATH)
 
+    # Single-instance lock (D-047): a second recorder writing the same store
+    # interleaves appends and silently drops data. Keep next to the data root.
+    lock_path: Path = Field(default=REPO_ROOT / "data" / "recorder.pid")
+
     # One-way alerting (D-043: Slack). Optional; recording never depends on it.
     # typing.Optional (not `str | None`) so pydantic can evaluate the field on 3.9.
     slack_webhook_url: Optional[str] = Field(default=None)
