@@ -395,3 +395,40 @@ own webhook at its own channel (RECORDER_/KALSHI_/QC_SLACK_WEBHOOK_URL). `Discor
 renamed `SlackAlerter` (payload: attachments with severity color bar). Webhook URLs stay
 in `.env` only, never committed, never in Supabase (RULES Amendment 2 §2). FINAL — closes
 the alert-channel question again.
+
+**D-044 · 2026-08-03 · Supabase project lives in the user's "lucien organization"; the MCP connector is org-scoped to the wrong org and must be re-authorized before anything is created.**
+User confirmed from the Supabase dashboard that their login carries TWO orgs: "CPT codes"
+(holding `crossbeam-ats` — work-adjacent) and "lucien organization" (personal), and directed
+the Trading Games project into lucien. Finding, per the user's standing alert-me request:
+Supabase's claude.ai connector grants access to ONE organization chosen at authorization
+time, and the current grant is scoped to "CPT codes" — `list_organizations` cannot see
+lucien at all. Consequence: nothing is created until the user disconnects and reconnects the
+Supabase connector choosing "lucien organization" in the OAuth screen. The user's approval
+to create `commonwealth` + apply migration v1 (D-041) is already given and carries over —
+after the re-scope, Claude verifies the visible org is lucien, then creates and applies
+without further ceremony. Nothing was, or will be, created in "CPT codes". FINAL.
+
+**D-045 · 2026-08-03 · Platform surface = Tier B: read-only Mission Control reachable from phone + desktop; Slack is the notification plane; write-capable mobile control REJECTED.**
+User asked how much more work a full phone+desktop platform with notifications would be,
+then ratified the recommendation ("i like tier b... lets go with this"). Decided: (a) Slack
+IS the notification layer — its native phone/desktop apps deliver every webhook alert as
+push, per-channel configurable, zero additional build (D-043). (b) Mission Control ships as
+already specced (SPEC §15: Streamlit over ArcticDB/MLflow/DuckDB + Supabase Realtime) with
+two additions folded into its acceptance criteria when that phase opens: phone-reachable via
+Tailscale on the home node, and a layout that works as an add-to-home-screen PWA. SPEC §15
+gets the matching amendment at that phase boundary, not now. (c) Tier C — any interface
+that can take an action from a phone (approvals, revivals, risk edits) — is REJECTED on the
+project's own invariants: one-way alerting (D-019), human approval at the trusted machine
+for capital moves, filesystem kill switch (D-030). Reads travel; writes stay at the laptop.
+FINAL.
+
+**D-046 · 2026-08-03 · Budget doctrine ratified: free-tier-first; no recurring spend until a running demo requires it; every service catalogued in the Ledger.**
+User: build all core, critical infrastructure while cataloguing every subscription, and
+spend nothing beyond necessity until a minimum demo runs. Ratified — and it matches how the
+stack was already chosen (self-hosted MLflow/Prefect, free-tier Supabase/GitHub/Slack, $0
+at risk until Phase 4 per D-016). Mechanism: ledger/README.md now carries a standing
+subscriptions & services table (service, plan/cost, ON/PENDING/DEFERRED/OFF) so the burn
+rate is visible at a glance; monthly ledger files keep the actuals feeding the D-012 gate.
+Consequence applied immediately: the VPS (~$5–10/mo, the only near-term paid item) stays
+DEFERRED until the home-node pipeline is stable and recording cleanly; home-node uptime
+discipline is the interim mitigation, accepting single-node gap risk knowingly. FINAL.
