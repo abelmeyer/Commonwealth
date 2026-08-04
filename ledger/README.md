@@ -10,3 +10,22 @@ git-versioned view. Amounts are estimates unless marked invoiced.
 
 Row format: `| date | category | amount_usd | notes |` with categories
 `llm_api | infra | market_data | fees | other`.
+
+## Standing subscriptions & services (D-046: free-tier-first until a demo needs more)
+
+Every account/service the project "turns on", so the burn rate is knowable at a glance.
+Update this table whenever a service is added, upgraded, or shut off.
+
+| service | plan / cost | status | notes |
+|---|---|---|---|
+| Anthropic (Claude) | existing subscription | ON | The one real recurring cost; per-month estimates in the monthly ledger files (D-012 gate input) |
+| GitHub | free | ON | Repo + Actions CI; public repo minutes are free |
+| Supabase | free ($0/mo) | PENDING | Project goes in the user's "lucien organization"; connector re-scope required first (D-044) |
+| MLflow | self-hosted, $0 | BUILT | Home node process; no SaaS |
+| Prefect | self-hosted, $0 | BUILT | OSS server/ephemeral mode; no Prefect Cloud |
+| Slack | free plan, $0 | PENDING | Alert delivery (D-043); 90-day history limit is fine — alerts are ephemeral, durable records live in git/QC reports |
+| Kraken | account only, $0 | ON | NO deposit until Phase 4 acceptance (D-016); no API keys until the withdrawal-disabled key ceremony |
+| Kalshi | none needed yet | OFF | D3 poller uses the public API unauthenticated; account only at live-trading phase |
+| VPS (redundant recorder) | ~$5–10/mo | DEFERRED | The only near-term paid item; deferred under D-046 until the home node is stable — home-node uptime is the mitigation |
+| Tailscale (Mission Control phone access) | free tier | DEFERRED | Phase 3+ with Mission Control (D-045) |
+| Alpaca (D2 paper) | free | OFF | Phase 5+ |

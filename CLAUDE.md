@@ -24,6 +24,12 @@ BINDING. Read both before doing anything.
    never a re-explanation. If nothing has changed since the last reply (e.g. a tooling retry, a
    hook message), say "unchanged from above" and list nothing. Length here is a cost, not thoroughness.
 
+6. OPERATOR INSTRUCTIONS (user request, 2026-08-03): when asking the user to do anything on
+   their machine or accounts, give ONE copy-pasteable command block per task — exact paths
+   (confirm the path in the block's first line rather than asking separately), expected output
+   stated, any line that can fail annotated with its one-line fallback, and at most one
+   decision per block. Easy to follow, complete, and quick beats exhaustive.
+
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.
 - Main thread (frontier model): architecture, Gamemaker math, anything in cornucopia/,
