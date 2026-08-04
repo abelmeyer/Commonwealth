@@ -35,6 +35,11 @@ BINDING. Read both before doing anything.
    swallowed half a recovery block. All explanation goes in prose around the block. Long-
    running processes launch via `nohup ... > data/<name>.log 2>&1 &` so the user's terminal
    stays clean and only short verdict lines need pasting back.
+7. DURABLE INFO GOES IN THE REPO (user request, 2026-08-04): anything the user will want to
+   look up again — operational command blocks, model/effort tiering, setup click-paths,
+   glossaries — is written to `docs/` (runbook.md, parallel-tracks.md) and referenced from
+   the reply, never left only in chat where it scrolls away. Chat is for the decision of the
+   moment; the repo is the memory.
 
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.
