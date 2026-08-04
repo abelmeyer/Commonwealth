@@ -23,6 +23,11 @@ capacity. Phases are sequential by design, so parallelism comes from
 4. Worker branches: `claude/track-<name>`. Rebase on main at session start.
 5. Protected main + the lookahead gate serialize everything; conflicts are
    structurally impossible while rule 1 holds.
+6. **Workers never block on the user.** The charters are designed to be
+   one-shot: on an ambiguous architectural choice, the worker takes the most
+   conservative option, proceeds, and flags it in the PR body for the
+   integrator to turn into a DECISIONS entry. The user's only jobs are
+   launching the session and approving tool permissions.
 
 ## How the integrator manages the fleet
 
