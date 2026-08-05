@@ -36,8 +36,13 @@ class RecorderConfig(BaseSettings):
     flush_max_seconds: float = Field(default=5.0, gt=0)
 
     # Gap detection: a feed silent longer than this (seconds) is flagged stale.
-    # Book/trade feeds are chatty; funding/OI are slow, so they get a wider bound.
+    # The book channel is continuously chatty, so 30s of silence there is a real
+    # liveness failure. TRADES are not: a quiet market legitimately goes minutes
+    # without a print, and the first live VPS night proved it — ~40 alerts on
+    # ETH/SOL trades silent 30-85s while the book never gapped (D-060). Trades
+    # therefore get their own, wider bound; funding/OI are slower still.
     gap_book_trade_seconds: float = Field(default=30.0, gt=0)
+    gap_trades_seconds: float = Field(default=300.0, gt=0)
     gap_slow_seconds: float = Field(default=3_600.0, gt=0)
 
     # Book depth cap. None = full depth (every level the venue publishes), which

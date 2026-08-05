@@ -138,6 +138,7 @@ class RecorderEngine:
         self.gap = GapDetector(
             now_fn=time.time,
             book_trade_tolerance=config.gap_book_trade_seconds,
+            trade_tolerance=config.gap_trades_seconds,
             slow_tolerance=config.gap_slow_seconds,
         )
         self.alerter = SlackAlerter(config.slack_webhook_url)
