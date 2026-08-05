@@ -211,3 +211,8 @@ EDGAR is unverified against the live SEC API; `EDGAR_IDENTITY` missing from
 `.env.example`; no `config/d2_universe.yaml`; D-007 equity data source
 (EODHD ~$22/mo recommended in docs/D-007-equity-data-analysis.md) awaits the
 user's spend decision.
+
+*Post-handoff addendum (2026-08-05, same session)*: PR #21 merged to main
+(`c80e657`). At the user's request: CLAUDE.md rule 8 added (plain-language
+context for every judgment call) and `docs/terminal-fluency.md` created
+(3-week operator learning path). Docs-only change, same PR as this line.
