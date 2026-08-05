@@ -36,12 +36,26 @@ _MIN_PRICE, _MAX_PRICE = 1, 99
 # NO price when that is all the venue gives. Unparseable records are SKIPPED
 # and COUNTED, never guessed at — silent data loss is the failure mode this
 # project exists to catch.
+# Cent-denominated spellings (older API shape).
 _PRICE_KEYS = ("yes_price", "price", "yes_price_cents")
 _NO_PRICE_KEYS = ("no_price", "no_price_cents")
-_SIDE_KEYS = ("taker_side", "side", "taker")
-_COUNT_KEYS = ("count", "size", "quantity", "contracts")
+# Dollar-denominated spellings — what the live API actually returned on
+# 2026-08-04: keys=[count_fp, created_time, is_block_trade, no_price_dollars,
+# taker_book_side, taker_outcome_side, taker_side, ticker, trade_id,
+# yes_price_dollars]. Multiply by 100 to reach the canonical integer cents.
+_DOLLAR_PRICE_KEYS = ("yes_price_dollars",)
+_NO_DOLLAR_PRICE_KEYS = ("no_price_dollars",)
+_SIDE_KEYS = ("taker_side", "side", "taker", "taker_outcome_side")
+_COUNT_KEYS = ("count", "count_fp", "size", "quantity", "contracts")
 
-_logged_trade_shape = False
+# Diagnostic latches, one set PER PAYLOAD KIND. A single shared latch was a
+# real instrumentation bug: the first unreadable trade silenced the book
+# diagnostic, so a 2026-08-04 run reported book_rows=0 across 347 markets with
+# no clue why. Each kind now reports every DISTINCT shape it meets, up to a
+# cap, so one live run diagnoses everything instead of one thing per round trip.
+_MAX_SHAPES_PER_KIND = 4
+_seen_shapes: "dict[str, set]" = {}
+_logged_subcent = False
 
 
 def _receipt_utc(receipt_epoch: float) -> pd.Timestamp:
@@ -56,34 +70,142 @@ def _first(payload: "dict[str, Any]", keys: "tuple[str, ...]") -> Optional[Any]:
     return None
 
 
-def _yes_price(trade: "dict[str, Any]") -> Optional[int]:
-    """Resolve the YES-side price in cents, or None if the payload can't say."""
-    raw = _first(trade, _PRICE_KEYS)
-    if raw is None:
-        no_price = _first(trade, _NO_PRICE_KEYS)
-        if no_price is None:
-            return None
-        try:
-            raw = 100 - int(no_price)  # YES + NO = 100c on a Kalshi binary
-        except (TypeError, ValueError):
-            return None
+def _as_cents(value: Any, *, dollars: bool) -> Optional[float]:
+    """Coerce a venue price (str/float/int) to cents, or None if unreadable."""
     try:
-        price = int(raw)
+        cents = float(value)
     except (TypeError, ValueError):
         return None
+    return cents * 100.0 if dollars else cents
+
+
+def _note_subcent(raw_cents: float) -> None:
+    """Flag once that the venue quotes finer than our integer-cent schema.
+
+    Rounding is a fidelity loss, so it is announced rather than absorbed. If
+    this fires for real markets, the schema's integer cents (SPEC §5) needs a
+    reviewed change — not a silent rounding convention.
+    """
+    global _logged_subcent
+    if not _logged_subcent:
+        _logged_subcent = True
+        log.warning(
+            "Kalshi quoted a sub-cent price (%.4f cents); stored rounded to integer cents. "
+            "If this recurs, the kalshi price schema needs a reviewed change.", raw_cents,
+        )
+
+
+def _yes_price(trade: "dict[str, Any]") -> Optional[int]:
+    """Resolve the YES-side price in integer cents, or None if unreadable.
+
+    Handles both API shapes: cent-denominated (`yes_price`) and
+    dollar-denominated (`yes_price_dollars`), and derives YES from NO when
+    that is all the venue gives (YES + NO = 100c on a binary contract).
+    """
+    cents: Optional[float] = None
+    for keys, dollars in ((_PRICE_KEYS, False), (_DOLLAR_PRICE_KEYS, True)):
+        raw = _first(trade, keys)
+        if raw is not None:
+            cents = _as_cents(raw, dollars=dollars)
+            if cents is not None:
+                break
+    if cents is None:
+        for keys, dollars in ((_NO_PRICE_KEYS, False), (_NO_DOLLAR_PRICE_KEYS, True)):
+            raw = _first(trade, keys)
+            if raw is not None:
+                no_cents = _as_cents(raw, dollars=dollars)
+                if no_cents is not None:
+                    cents = 100.0 - no_cents
+                    break
+    if cents is None:
+        return None
+
+    price = int(round(cents))
+    if abs(cents - price) > 1e-6:
+        _note_subcent(cents)
     return price if _MIN_PRICE <= price <= _MAX_PRICE else None
 
 
+def _flex_cents(value: Any) -> Optional[int]:
+    """Read a price that may be quoted in cents OR dollars, by range.
+
+    The venue changed denomination under us once already (D-051), and the book
+    endpoint carries no field name to disambiguate — a level is just
+    ``[price, count]``. Range decides, unambiguously: valid cent prices are
+    integers in [1, 99]; valid dollar prices are 0.01-0.99, which cannot be
+    integers in that range. Whichever reading lands in the schema's window
+    wins, integers first.
+    """
+    try:
+        raw = float(value)
+    except (TypeError, ValueError):
+        return None
+    if raw.is_integer() and _MIN_PRICE <= int(raw) <= _MAX_PRICE:
+        return int(raw)
+    as_dollars = raw * 100.0
+    cents = int(round(as_dollars))
+    if _MIN_PRICE <= cents <= _MAX_PRICE:
+        if abs(as_dollars - cents) > 1e-6:
+            _note_subcent(as_dollars)
+        return cents
+    return None
+
+
+# Side-array spellings inside the orderbook container. `yes`/`no` is the shape
+# the API documented; the *_levels / *_book variants cover the same rename
+# pattern the trade payload already went through (D-051).
+_BOOK_SIDE_KEYS = {
+    "yes": ("yes", "yes_levels", "yes_book", "yes_orders"),
+    "no": ("no", "no_levels", "no_book", "no_orders"),
+}
+# Per-level field spellings when a level is an object rather than a pair.
+_LEVEL_PRICE_KEYS = _PRICE_KEYS + _DOLLAR_PRICE_KEYS + ("price_dollars", "price_cents")
+_LEVEL_COUNT_KEYS = _COUNT_KEYS
+
+
+def _level_signature(level: Any) -> str:
+    return f"dict{sorted(level)}" if isinstance(level, dict) else type(level).__name__
+
+
+def _level_price_count(level: Any) -> "tuple[Optional[int], Optional[int]]":
+    """Read (price_cents, contracts) from a level in pair OR object form."""
+    if isinstance(level, dict):
+        price_raw = _first(level, _LEVEL_PRICE_KEYS)
+        count_raw = _first(level, _LEVEL_COUNT_KEYS)
+    else:
+        try:
+            price_raw, count_raw = level[0], level[1]
+        except (TypeError, IndexError, KeyError):
+            return None, None
+    price = _flex_cents(price_raw) if price_raw is not None else None
+    try:
+        count = int(round(float(count_raw))) if count_raw is not None else None
+    except (TypeError, ValueError):
+        count = None
+    return price, count
+
+
+def _note_shape(kind: str, signature: Any, detail: str) -> None:
+    """Report each distinct unreadable payload shape per kind, up to a cap.
+
+    The venue has changed its field names once already (D-051); this is how we
+    learn the new shape from one operator run instead of guessing.
+    """
+    seen = _seen_shapes.setdefault(kind, set())
+    key = str(signature)
+    if key in seen or len(seen) >= _MAX_SHAPES_PER_KIND:
+        return
+    seen.add(key)
+    log.warning("unparseable Kalshi %s payload; %s", kind, detail)
+
+
 def _note_trade_shape(trade: "dict[str, Any]") -> None:
-    """Log the venue's actual field names once, so a mismatch is diagnosable."""
-    global _logged_trade_shape
-    if not _logged_trade_shape:
-        _logged_trade_shape = True
-        log.warning(
-            "unparseable Kalshi trade payload; observed keys=%s (expected a price in %s, "
-            "side in %s, count in %s)",
-            sorted(trade), _PRICE_KEYS, _SIDE_KEYS, _COUNT_KEYS,
-        )
+    keys = sorted(trade)
+    _note_shape(
+        "trade", keys,
+        f"observed keys={keys} (expected a price in {_PRICE_KEYS + _DOLLAR_PRICE_KEYS}, "
+        f"side in {_SIDE_KEYS}, count in {_COUNT_KEYS})",
+    )
 
 
 def normalize_book(market_ticker: str, orderbook: "dict[str, Any]", receipt_epoch: float) -> "list[dict[str, Any]]":
@@ -94,17 +216,21 @@ def normalize_book(market_ticker: str, orderbook: "dict[str, Any]", receipt_epoc
     """
     known_ts = _receipt_utc(receipt_epoch)
     rows: "list[dict[str, Any]]" = []
+    if not isinstance(orderbook, dict):
+        _note_shape("orderbook", type(orderbook).__name__,
+                    f"expected a dict of sides, got {type(orderbook).__name__}: "
+                    f"{repr(orderbook)[:200]}")
+        return rows
+
+    saw_levels = False
     for side in S.KALSHI_SIDE_VALUES:
-        for level in orderbook.get(side) or []:
-            # A level is [price_cents, contracts]; anything else is a venue
-            # shape we do not understand — skip it rather than write a row the
-            # schema would reject (which would fail the whole batch).
-            try:
-                price, count = int(level[0]), int(level[1])
-            except (TypeError, ValueError, IndexError, KeyError):
-                _note_trade_shape({"level": level})
-                continue
-            if not (_MIN_PRICE <= price <= _MAX_PRICE) or count < 0:
+        levels = _first(orderbook, _BOOK_SIDE_KEYS[side])
+        for level in levels or []:
+            saw_levels = True
+            price, count = _level_price_count(level)
+            if price is None or count is None or count < 0:
+                _note_shape("book level", _level_signature(level),
+                            f"could not read a [price, count] from {repr(level)[:200]}")
                 continue
             rows.append(
                 {
@@ -119,6 +245,14 @@ def normalize_book(market_ticker: str, orderbook: "dict[str, Any]", receipt_epoc
                     S.IS_SNAPSHOT: True,
                 }
             )
+
+    # book_rows=0 across every market is the signature of a container-shape
+    # change, not a thin book — say so, with the keys the venue actually sent.
+    if not saw_levels and orderbook:
+        _note_shape("orderbook", sorted(orderbook),
+                    f"no side arrays found; observed keys={sorted(orderbook)} "
+                    f"(looked for {_BOOK_SIDE_KEYS}), sample="
+                    f"{repr(next(iter(orderbook.values())))[:200]}")
     return rows
 
 
@@ -147,7 +281,9 @@ def normalize_trades(market_ticker: str, trades: "list[dict[str, Any]]", receipt
             _note_trade_shape(t)
             continue
         try:
-            size = int(count)
+            # count_fp arrives as a float (or a string); round rather than
+            # truncate so 7.0 and "7" both mean seven contracts.
+            size = int(round(float(count)))
         except (TypeError, ValueError):
             _note_trade_shape(t)
             continue

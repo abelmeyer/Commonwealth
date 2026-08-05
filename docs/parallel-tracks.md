@@ -60,6 +60,8 @@ Spend the week's frontier credits on **D**. Everything else is Sonnet or below.
 
 ## Track A — Options Lab (Phase 8 pull-forward)
 
+> First run: `git checkout -b claude/track-options-lab`. Never commit or push to main.
+>
 > Read CLAUDE.md, SPEC §14 (Options Lab) and docs/parallel-tracks.md Track A.
 > You are a WORKER session: own ONLY the new top-level `options_lab/` package
 > and branch `claude/track-options-lab`; never edit PROGRESS/DECISIONS/SPEC/
@@ -72,6 +74,8 @@ Spend the week's frontier credits on **D**. Everything else is Sonnet or below.
 
 ## Track B — D2 Cornucopia: EDGAR loaders + D-007 analysis
 
+> First run: `git checkout -b claude/track-d2-edgar`. Never commit or push to main.
+>
 > Read CLAUDE.md, SPEC §5 (Cornucopia, D2 lines) and docs/parallel-tracks.md
 > Track B. You are a WORKER session: own ONLY `cornucopia/edgar/` (new),
 > `tests/cornucopia/test_edgar*.py`, and branch `claude/track-d2-edgar`;
@@ -89,6 +93,8 @@ Spend the week's frontier credits on **D**. Everything else is Sonnet or below.
 The highest-value decoupled track: pure statistics, no data dependency, and
 SPEC calls the Gamemaker the star of the project.
 
+> First run: `git checkout -b claude/track-gamemaker`. Never commit or push to main.
+>
 > Read CLAUDE.md, SPEC §8 (Gamemakers), RULES.md §2, DECISIONS D-003/D-010, and
 > docs/parallel-tracks.md Track D. You are a WORKER session: own ONLY the new
 > top-level `gamemaker/` package, `tests/gamemaker/`, and branch
@@ -107,6 +113,8 @@ SPEC calls the Gamemaker the star of the project.
 
 Cheap, well-specified, good for a low-cost model; unblocks Phase 3 intake.
 
+> First run: `git checkout -b claude/track-tooling`. Never commit or push to main.
+>
 > Read CLAUDE.md, SPEC §7 (tribute manifest schema) and docs/parallel-tracks.md
 > Track E. You are a WORKER session: own ONLY `tools/lint_manifests.py`,
 > `tools/synth_market_data.py`, their tests, and branch `claude/track-tooling`;
