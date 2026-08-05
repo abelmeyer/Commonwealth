@@ -48,7 +48,13 @@ _NO_DOLLAR_PRICE_KEYS = ("no_price_dollars",)
 _SIDE_KEYS = ("taker_side", "side", "taker", "taker_outcome_side")
 _COUNT_KEYS = ("count", "count_fp", "size", "quantity", "contracts")
 
-_logged_trade_shape = False
+# Diagnostic latches, one set PER PAYLOAD KIND. A single shared latch was a
+# real instrumentation bug: the first unreadable trade silenced the book
+# diagnostic, so a 2026-08-04 run reported book_rows=0 across 347 markets with
+# no clue why. Each kind now reports every DISTINCT shape it meets, up to a
+# cap, so one live run diagnoses everything instead of one thing per round trip.
+_MAX_SHAPES_PER_KIND = 4
+_seen_shapes: "dict[str, set]" = {}
 _logged_subcent = False
 
 
@@ -145,16 +151,61 @@ def _flex_cents(value: Any) -> Optional[int]:
     return None
 
 
+# Side-array spellings inside the orderbook container. `yes`/`no` is the shape
+# the API documented; the *_levels / *_book variants cover the same rename
+# pattern the trade payload already went through (D-051).
+_BOOK_SIDE_KEYS = {
+    "yes": ("yes", "yes_levels", "yes_book", "yes_orders"),
+    "no": ("no", "no_levels", "no_book", "no_orders"),
+}
+# Per-level field spellings when a level is an object rather than a pair.
+_LEVEL_PRICE_KEYS = _PRICE_KEYS + _DOLLAR_PRICE_KEYS + ("price_dollars", "price_cents")
+_LEVEL_COUNT_KEYS = _COUNT_KEYS
+
+
+def _level_signature(level: Any) -> str:
+    return f"dict{sorted(level)}" if isinstance(level, dict) else type(level).__name__
+
+
+def _level_price_count(level: Any) -> "tuple[Optional[int], Optional[int]]":
+    """Read (price_cents, contracts) from a level in pair OR object form."""
+    if isinstance(level, dict):
+        price_raw = _first(level, _LEVEL_PRICE_KEYS)
+        count_raw = _first(level, _LEVEL_COUNT_KEYS)
+    else:
+        try:
+            price_raw, count_raw = level[0], level[1]
+        except (TypeError, IndexError, KeyError):
+            return None, None
+    price = _flex_cents(price_raw) if price_raw is not None else None
+    try:
+        count = int(round(float(count_raw))) if count_raw is not None else None
+    except (TypeError, ValueError):
+        count = None
+    return price, count
+
+
+def _note_shape(kind: str, signature: Any, detail: str) -> None:
+    """Report each distinct unreadable payload shape per kind, up to a cap.
+
+    The venue has changed its field names once already (D-051); this is how we
+    learn the new shape from one operator run instead of guessing.
+    """
+    seen = _seen_shapes.setdefault(kind, set())
+    key = str(signature)
+    if key in seen or len(seen) >= _MAX_SHAPES_PER_KIND:
+        return
+    seen.add(key)
+    log.warning("unparseable Kalshi %s payload; %s", kind, detail)
+
+
 def _note_trade_shape(trade: "dict[str, Any]") -> None:
-    """Log the venue's actual field names once, so a mismatch is diagnosable."""
-    global _logged_trade_shape
-    if not _logged_trade_shape:
-        _logged_trade_shape = True
-        log.warning(
-            "unparseable Kalshi trade payload; observed keys=%s (expected a price in %s, "
-            "side in %s, count in %s)",
-            sorted(trade), _PRICE_KEYS, _SIDE_KEYS, _COUNT_KEYS,
-        )
+    keys = sorted(trade)
+    _note_shape(
+        "trade", keys,
+        f"observed keys={keys} (expected a price in {_PRICE_KEYS + _DOLLAR_PRICE_KEYS}, "
+        f"side in {_SIDE_KEYS}, count in {_COUNT_KEYS})",
+    )
 
 
 def normalize_book(market_ticker: str, orderbook: "dict[str, Any]", receipt_epoch: float) -> "list[dict[str, Any]]":
@@ -165,18 +216,21 @@ def normalize_book(market_ticker: str, orderbook: "dict[str, Any]", receipt_epoc
     """
     known_ts = _receipt_utc(receipt_epoch)
     rows: "list[dict[str, Any]]" = []
+    if not isinstance(orderbook, dict):
+        _note_shape("orderbook", type(orderbook).__name__,
+                    f"expected a dict of sides, got {type(orderbook).__name__}: "
+                    f"{repr(orderbook)[:200]}")
+        return rows
+
+    saw_levels = False
     for side in S.KALSHI_SIDE_VALUES:
-        for level in orderbook.get(side) or []:
-            # A level is [price_cents, contracts]; anything else is a venue
-            # shape we do not understand — skip it rather than write a row the
-            # schema would reject (which would fail the whole batch).
-            try:
-                price = _flex_cents(level[0])
-                count = int(round(float(level[1])))
-            except (TypeError, ValueError, IndexError, KeyError):
-                _note_trade_shape({"level": level})
-                continue
-            if price is None or count < 0:
+        levels = _first(orderbook, _BOOK_SIDE_KEYS[side])
+        for level in levels or []:
+            saw_levels = True
+            price, count = _level_price_count(level)
+            if price is None or count is None or count < 0:
+                _note_shape("book level", _level_signature(level),
+                            f"could not read a [price, count] from {repr(level)[:200]}")
                 continue
             rows.append(
                 {
@@ -191,6 +245,14 @@ def normalize_book(market_ticker: str, orderbook: "dict[str, Any]", receipt_epoc
                     S.IS_SNAPSHOT: True,
                 }
             )
+
+    # book_rows=0 across every market is the signature of a container-shape
+    # change, not a thin book — say so, with the keys the venue actually sent.
+    if not saw_levels and orderbook:
+        _note_shape("orderbook", sorted(orderbook),
+                    f"no side arrays found; observed keys={sorted(orderbook)} "
+                    f"(looked for {_BOOK_SIDE_KEYS}), sample="
+                    f"{repr(next(iter(orderbook.values())))[:200]}")
     return rows
 
 

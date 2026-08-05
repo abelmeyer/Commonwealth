@@ -278,3 +278,51 @@ def test_subcent_price_is_rounded_and_announced(caplog):
         rows = N.normalize_trades("T", [dict(LIVE_TRADE, yes_price_dollars=0.435)], RECEIPT)
     assert rows[0][S.PRICE] == 44, "rounded to the nearest storable cent"
     assert "sub-cent" in caplog.text, "fidelity loss must be announced, not absorbed"
+
+
+# -- book container diagnostics (D-052; live book_rows=0 across 347 markets) --
+#
+# The post-D-051 run parsed 34,809 trades but produced ZERO book rows, and the
+# diagnostic stayed silent because trades and books shared one warn-once latch.
+# Latches are now per-kind and report every distinct shape, and levels parse in
+# object form as well as pair form.
+
+def test_object_form_levels_parse():
+    book = {"yes": [{"price_dollars": 0.43, "count_fp": 120.0}]}
+    rows = N.normalize_book("T", book, RECEIPT)
+    S.validate(S.CHANNEL_KALSHI_BOOK, pd.DataFrame(rows))
+    assert rows[0][S.PRICE] == 43 and rows[0][S.SIZE] == 120
+
+
+def test_renamed_side_arrays_are_found():
+    rows = N.normalize_book("T", {"yes_levels": [[43, 10]], "no_levels": [[56, 5]]}, RECEIPT)
+    assert len(rows) == 2
+
+
+def test_unknown_container_shape_is_reported_with_its_keys(caplog):
+    import logging
+    N._seen_shapes.clear()
+    with caplog.at_level(logging.WARNING, logger="kalshi.normalize"):
+        rows = N.normalize_book("T", {"levels": {"yes": [[43, 10]]}}, RECEIPT)
+    assert rows == []
+    assert "observed keys=['levels']" in caplog.text, "the venue's real keys must reach the operator"
+
+
+def test_book_and_trade_diagnostics_do_not_silence_each_other(caplog):
+    """The exact instrumentation bug that hid book_rows=0 behind a trade warning."""
+    import logging
+    N._seen_shapes.clear()
+    with caplog.at_level(logging.WARNING, logger="kalshi.normalize"):
+        N.normalize_trades("T", [{"trade_id": "t1", "taker_side": "yes"}], RECEIPT)
+        N.normalize_book("T", {"mystery": []}, RECEIPT)
+    assert "trade payload" in caplog.text
+    assert "orderbook payload" in caplog.text
+
+
+def test_distinct_shapes_each_reported_up_to_the_cap(caplog):
+    import logging
+    N._seen_shapes.clear()
+    with caplog.at_level(logging.WARNING, logger="kalshi.normalize"):
+        for i in range(6):
+            N.normalize_trades("T", [{"trade_id": f"t{i}", f"weird_{i}": 1}], RECEIPT)
+    assert caplog.text.count("trade payload") == N._MAX_SHAPES_PER_KIND
