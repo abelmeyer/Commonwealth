@@ -217,3 +217,112 @@ def test_unparseable_trades_are_counted_in_cycle_stats(tmp_path):
     stats = poller.run_cycle()
     assert stats.dropped_unparseable == 1
     assert "dropped_unparseable=1" in stats.summary(), "silent data loss is the thing we refuse"
+
+
+# -- the venue's REAL payload shape (D-051; captured live 2026-08-04) ---------
+#
+# The D-049 diagnostic logged Kalshi's actual trade keys:
+#   count_fp, created_time, is_block_trade, no_price_dollars, taker_book_side,
+#   taker_outcome_side, taker_side, ticker, trade_id, yes_price_dollars
+# i.e. prices in DOLLARS and a float count. These tests pin that shape so a
+# future refactor cannot quietly break D3 recording again.
+
+LIVE_TRADE = {
+    "trade_id": "6f1c0b3a-1111-2222-3333-444455556666",
+    "ticker": "KXCPIYOY-26AUG-T2.5",
+    "created_time": "2026-08-04T18:15:00Z",
+    "taker_side": "yes",
+    "taker_outcome_side": "yes",
+    "taker_book_side": "no",
+    "yes_price_dollars": 0.43,
+    "no_price_dollars": 0.57,
+    "count_fp": 7.0,
+    "is_block_trade": False,
+}
+
+
+def test_live_payload_shape_parses_to_canonical_cents():
+    rows = N.normalize_trades("KXCPIYOY-26AUG-T2.5", [LIVE_TRADE], RECEIPT)
+    df = S.validate(S.CHANNEL_KALSHI_TRADES, pd.DataFrame(rows))
+    assert len(df) == 1
+    assert df[S.PRICE].iloc[0] == 43, "yes_price_dollars 0.43 -> 43 cents"
+    assert df[S.SIZE].iloc[0] == 7, "count_fp 7.0 -> 7 contracts"
+    assert df[S.SIDE].iloc[0] == "yes"
+    assert not df[S.EVENT_TS_IMPUTED].any(), "created_time is a real venue timestamp"
+
+
+def test_live_payload_without_yes_price_falls_back_to_no_price_dollars():
+    trade = {k: v for k, v in LIVE_TRADE.items() if k != "yes_price_dollars"}
+    rows = N.normalize_trades("T", [trade], RECEIPT)
+    assert rows[0][S.PRICE] == 43, "100c - 57c = 43c"
+
+
+def test_string_prices_and_counts_are_accepted():
+    trade = dict(LIVE_TRADE, yes_price_dollars="0.43", count_fp="7")
+    rows = N.normalize_trades("T", [trade], RECEIPT)
+    assert rows[0][S.PRICE] == 43 and rows[0][S.SIZE] == 7
+
+
+def test_book_levels_parse_in_either_denomination():
+    cents = N.normalize_book("T", {"yes": [[43, 120]]}, RECEIPT)
+    dollars = N.normalize_book("T", {"yes": [[0.43, 120.0]]}, RECEIPT)
+    assert cents[0][S.PRICE] == dollars[0][S.PRICE] == 43
+    assert cents[0][S.SIZE] == dollars[0][S.SIZE] == 120
+    S.validate(S.CHANNEL_KALSHI_BOOK, pd.DataFrame(cents + dollars))
+
+
+def test_subcent_price_is_rounded_and_announced(caplog):
+    import logging
+    with caplog.at_level(logging.WARNING, logger="kalshi.normalize"):
+        N._logged_subcent = False  # the warn-once latch, reset for this test
+        rows = N.normalize_trades("T", [dict(LIVE_TRADE, yes_price_dollars=0.435)], RECEIPT)
+    assert rows[0][S.PRICE] == 44, "rounded to the nearest storable cent"
+    assert "sub-cent" in caplog.text, "fidelity loss must be announced, not absorbed"
+
+
+# -- book container diagnostics (D-052; live book_rows=0 across 347 markets) --
+#
+# The post-D-051 run parsed 34,809 trades but produced ZERO book rows, and the
+# diagnostic stayed silent because trades and books shared one warn-once latch.
+# Latches are now per-kind and report every distinct shape, and levels parse in
+# object form as well as pair form.
+
+def test_object_form_levels_parse():
+    book = {"yes": [{"price_dollars": 0.43, "count_fp": 120.0}]}
+    rows = N.normalize_book("T", book, RECEIPT)
+    S.validate(S.CHANNEL_KALSHI_BOOK, pd.DataFrame(rows))
+    assert rows[0][S.PRICE] == 43 and rows[0][S.SIZE] == 120
+
+
+def test_renamed_side_arrays_are_found():
+    rows = N.normalize_book("T", {"yes_levels": [[43, 10]], "no_levels": [[56, 5]]}, RECEIPT)
+    assert len(rows) == 2
+
+
+def test_unknown_container_shape_is_reported_with_its_keys(caplog):
+    import logging
+    N._seen_shapes.clear()
+    with caplog.at_level(logging.WARNING, logger="kalshi.normalize"):
+        rows = N.normalize_book("T", {"levels": {"yes": [[43, 10]]}}, RECEIPT)
+    assert rows == []
+    assert "observed keys=['levels']" in caplog.text, "the venue's real keys must reach the operator"
+
+
+def test_book_and_trade_diagnostics_do_not_silence_each_other(caplog):
+    """The exact instrumentation bug that hid book_rows=0 behind a trade warning."""
+    import logging
+    N._seen_shapes.clear()
+    with caplog.at_level(logging.WARNING, logger="kalshi.normalize"):
+        N.normalize_trades("T", [{"trade_id": "t1", "taker_side": "yes"}], RECEIPT)
+        N.normalize_book("T", {"mystery": []}, RECEIPT)
+    assert "trade payload" in caplog.text
+    assert "orderbook payload" in caplog.text
+
+
+def test_distinct_shapes_each_reported_up_to_the_cap(caplog):
+    import logging
+    N._seen_shapes.clear()
+    with caplog.at_level(logging.WARNING, logger="kalshi.normalize"):
+        for i in range(6):
+            N.normalize_trades("T", [{"trade_id": f"t{i}", f"weird_{i}": 1}], RECEIPT)
+    assert caplog.text.count("trade payload") == N._MAX_SHAPES_PER_KIND
