@@ -151,12 +151,14 @@ def _flex_cents(value: Any) -> Optional[int]:
     return None
 
 
-# Side-array spellings inside the orderbook container. `yes`/`no` is the shape
-# the API documented; the *_levels / *_book variants cover the same rename
-# pattern the trade payload already went through (D-051).
+# Side-array spellings inside the orderbook container. `yes_dollars` /
+# `no_dollars` is the live 2026-08-05 shape: levels are ["0.8800", "16.00"]
+# string pairs — a DOLLAR price and a float contract count, matching the same
+# decimal turn the trade payload took in D-051. `_flex_cents` already reads
+# either denomination by range, so only the key names needed teaching.
 _BOOK_SIDE_KEYS = {
-    "yes": ("yes", "yes_levels", "yes_book", "yes_orders"),
-    "no": ("no", "no_levels", "no_book", "no_orders"),
+    "yes": ("yes", "yes_dollars", "yes_levels", "yes_book", "yes_orders"),
+    "no": ("no", "no_dollars", "no_levels", "no_book", "no_orders"),
 }
 # Per-level field spellings when a level is an object rather than a pair.
 _LEVEL_PRICE_KEYS = _PRICE_KEYS + _DOLLAR_PRICE_KEYS + ("price_dollars", "price_cents")
