@@ -16,6 +16,20 @@ from typing import Any, Callable, Optional
 
 log = logging.getLogger("kalshi.client")
 
+# Envelope spellings for the orderbook response. `orderbook_fp` is what the
+# live API returned on 2026-08-05 ("fp" = the floating-point/decimal shape
+# that also renamed the trade fields, D-051); `orderbook` was the documented
+# name. Both are accepted so a rollback either way keeps recording.
+_ORDERBOOK_KEYS = ("orderbook", "orderbook_fp")
+
+
+def _first_present(payload: "dict[str, Any]", keys: "tuple[str, ...]") -> Any:
+    for key in keys:
+        value = payload.get(key)
+        if value:
+            return value
+    return None
+
 # Distinct response envelopes already reported, so a 347-market cycle logs the
 # shape once rather than 347 times.
 _seen_envelopes: "set[str]" = set()
@@ -84,13 +98,14 @@ class KalshiClient:
         report it. Whatever this returns, the shape is now logged once.
         """
         payload = self._get(f"/markets/{market_ticker}/orderbook")
-        book = payload.get("orderbook") if isinstance(payload, dict) else None
+        book = _first_present(payload, _ORDERBOOK_KEYS) if isinstance(payload, dict) else None
         if book:
             return book
         _note_envelope(payload, "orderbook")
         # No 'orderbook' key: the response may BE the book under a new shape.
         if isinstance(payload, dict) and any(
-            k in payload for k in ("yes", "no", "yes_levels", "no_levels", "levels")
+            k in payload
+            for k in ("yes", "no", "yes_dollars", "no_dollars", "yes_levels", "no_levels", "levels")
         ):
             return payload
         return {}

@@ -367,3 +367,51 @@ def test_envelope_warning_fires_once_per_shape(caplog):
         for _ in range(5):
             cl.orderbook("T")
     assert caplog.text.count("no usable") == 1, "347 markets must not log 347 times"
+
+
+# -- the venue's REAL orderbook shape (D-059; captured live 2026-08-05) -------
+#
+# The D-058 envelope diagnostic returned it in full:
+#   observed keys=['orderbook_fp']
+#   sample={'orderbook_fp': {'no_dollars': [],
+#                            'yes_dollars': [['0.0100','50.00'], ...]}}
+# Three renames at once — envelope orderbook->orderbook_fp, sides yes->
+# yes_dollars, and levels as DOLLAR STRING pairs with float counts.
+
+LIVE_ORDERBOOK = {
+    "orderbook_fp": {
+        "no_dollars": [],
+        "yes_dollars": [
+            ["0.0100", "50.00"], ["0.0200", "51.00"],
+            ["0.7900", "17.00"], ["0.8800", "16.00"],
+        ],
+    }
+}
+
+
+def test_live_orderbook_envelope_and_sides_parse_to_cents():
+    from cornucopia.kalshi.client import KalshiClient
+    book = KalshiClient("https://x/trade-api/v2", 5.0,
+                        fetch=lambda u, t: LIVE_ORDERBOOK).orderbook("KXCPIYOY-26AUG-T2.5")
+    rows = N.normalize_book("KXCPIYOY-26AUG-T2.5", book, RECEIPT)
+    df = S.validate(S.CHANNEL_KALSHI_BOOK, pd.DataFrame(rows))
+    assert list(df[S.PRICE]) == [1, 2, 79, 88], "dollar strings -> integer cents"
+    assert list(df[S.SIZE]) == [50, 51, 17, 16], "float-string counts -> ints"
+    assert (df[S.SIDE] == "yes").all(), "an empty no_dollars side contributes no rows"
+    assert df[S.EVENT_TS_IMPUTED].all(), "poll snapshots impute event_ts"
+
+
+def test_live_orderbook_produces_no_diagnostic():
+    """The whole point: the shape is understood now, so nothing should warn."""
+    import logging
+    from cornucopia.kalshi import client as C
+    C._seen_envelopes.clear()
+    N._seen_shapes.clear()
+    import pytest as _pytest
+    from _pytest.logging import caplog as _  # noqa: F401 - marker for intent
+    from cornucopia.kalshi.client import KalshiClient
+    book = KalshiClient("https://x/trade-api/v2", 5.0,
+                        fetch=lambda u, t: LIVE_ORDERBOOK).orderbook("T")
+    assert not C._seen_envelopes, "a recognised envelope must not be reported"
+    N.normalize_book("T", book, RECEIPT)
+    assert not N._seen_shapes, "a recognised level shape must not be reported"

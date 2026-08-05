@@ -688,3 +688,22 @@ the payload itself carries side arrays, the payload IS the book — an envelope 
 to "try the obvious thing" rather than to nothing, mirroring how D-051's field-name resolution
 works one level down. If the next run still shows `book_rows=0`, it will now be accompanied by
 Kalshi's actual response keys, which is the one fact still missing. FINAL.
+
+**D-059 · 2026-08-05 · Kalshi's live orderbook shape captured and parsed: envelope `orderbook_fp`, sides `yes_dollars`/`no_dollars`, levels as dollar-string pairs. D3 books unblocked.**
+The D-058 envelope diagnostic returned the answer on its first live run, in full:
+`observed keys=['orderbook_fp'] sample={'orderbook_fp': {'no_dollars': [], 'yes_dollars':
+[['0.0100','50.00'], ['0.0200','51.00'], ['0.7900','17.00'], ['0.8800','16.00'], …]}}`. Three
+renames stacked in one endpoint — the envelope (`orderbook` → `orderbook_fp`), the side arrays
+(`yes`/`no` → `yes_dollars`/`no_dollars`), and the level encoding (integer-cent pairs → DOLLAR
+STRING pairs with float-string counts). Only the key names needed teaching: `_flex_cents`
+already resolved `"0.8800"` → 88¢ by range, which is why the decision to parse by range rather
+than by declared unit (D-051) paid off a second time without new code. Verified against the
+operator's captured payload: 4 levels → prices [1, 2, 79, 88], sizes [50, 51, 17, 16], all
+schema-valid, empty `no_dollars` correctly contributing no rows. Both spellings stay accepted
+at every layer so a venue rollback keeps recording.
+**The wider lesson, now three-for-three (D-051 trades, D-058 envelope, D-059 sides): every
+Kalshi diagnostic that survived to the operator's terminal solved its problem in exactly one
+round trip, and every layer that "helpfully" normalized an unknown shape away cost a full
+cycle.** The pattern to keep: parse permissively, report the unrecognised shape with its real
+keys, and never let a convenience default (`or {}`, a bare `KeyError`, a shared warn-once
+latch) stand between a surprise and the person who can act on it. FINAL.
