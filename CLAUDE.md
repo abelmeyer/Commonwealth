@@ -46,6 +46,13 @@ BINDING. Read both before doing anything.
    glossaries — is written to `docs/` (runbook.md, parallel-tracks.md) and referenced from
    the reply, never left only in chat where it scrolls away. Chat is for the decision of the
    moment; the repo is the memory.
+8. PLAIN-LANGUAGE CONTEXT (user request, 2026-08-05): the operator is learning this domain
+   while operating it. Every judgment call surfaced to the user leads with the plain-English
+   version — what the choice actually is, why it matters, and what the alternative would
+   cost — before any jargon. Terms of art (DSR, purged CV, RLS, systemd, …) get a one-clause
+   definition on first use in a reply, or a pointer to the runbook glossary. The test: the
+   explanation should land for a smart reader with no trading or server background. Full
+   rigor still lives in DECISIONS.md and docs/ — chat is the on-ramp, not the proof.
 
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.
