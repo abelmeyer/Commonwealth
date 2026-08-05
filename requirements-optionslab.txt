@@ -1,0 +1,17 @@
+# Options Lab dependencies (SPEC §14, Track A — docs/parallel-tracks.md).
+#
+# options_lab/ is a standalone package that never imports from cornucopia/ and
+# is never imported by it, so it gets its own requirements file rather than
+# extending requirements-core.txt (D-031's layering principle applied to a new
+# track: CI's blocking lookahead gate must never need to install this).
+#
+# numpy is a real runtime dependency of the pricers (binomial tree layers,
+# Monte Carlo path simulation) — not optional. QuantLib is dev/test-only: it
+# is imported ONLY from tests/options_lab (the validation grid), never from
+# options_lab/ itself, so a pricer never depends on it at runtime. Both are
+# absent from requirements-core.txt and requirements-dev.txt; the CI `tests`
+# job therefore skips tests/options_lab via pytest.importorskip rather than
+# failing — installing this file is what turns those skips into real runs.
+
+numpy>=1.24
+QuantLib>=1.31
