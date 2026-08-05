@@ -524,3 +524,38 @@ whose ×100 lands in [1,99] are dollars — unambiguous, because a valid dollar 
 never be an integer in the cent window. Live payload shape is now pinned by tests so a
 refactor cannot quietly break D3 again. FINAL until the venue changes shape again, which the
 warn-once diagnostic will report the same way.
+
+**D-052 · 2026-08-05 · Kalshi book container: per-kind diagnostic latches, object-form levels, renamed side arrays. The instrumentation bug that hid it is the real lesson.**
+The post-D-051 run parsed 34,809 trades (from 0) but returned `book_rows=0` across all 347
+markets — and said nothing about why. Cause of the silence: `normalize_book` reported
+malformed levels through `_note_trade_shape`, which shared ONE warn-once latch with trades.
+The first unreadable trade tripped it, so every book complaint was suppressed. A diagnostic
+that can be silenced by an unrelated code path is not a diagnostic. Fixes: (1) latches are
+per payload KIND (trade / book level / orderbook), and each kind reports every DISTINCT
+shape it meets up to a cap of 4 — one operator run now diagnoses everything rather than one
+thing per round trip; (2) levels parse in object form (`{"price_dollars":…, "count_fp":…}`)
+as well as pair form, mirroring the denomination change D-051 found in trades; (3) side
+arrays are looked up through candidate names (`yes`/`yes_levels`/`yes_book`/`yes_orders`),
+the same rename pattern; (4) when no side array is found at all, the orderbook's ACTUAL top-
+level keys and a value sample are logged — book_rows=0 everywhere is the signature of a
+container-shape change, not a thin market, and the message now says so. The residual 1,549
+unparseable trades (4% of 36k) will also self-report their distinct shapes on the next run.
+FINAL.
+
+**D-053 · 2026-08-05 · The VPS becomes the PRIMARY recorder; SPEC §18 Phase 0 acceptance amended to the primary node (v1.5). Second-node redundancy moves to Phase 5.**
+User: "I don't want to run my computer for 3 days, lets set up a second node for recording so
+I don't have to… I am fine losing data I can't get back later if the system isn't prepared to
+do anything with it too." Three laptop sleeps had each restarted the 72h clock, so the home
+node was supplying the *appearance* of redundancy without the substance. Decided: an always-on
+VPS (DigitalOcean $6/mo, USD billing per the operator's requirement, Ubuntu 24.04, NYC3,
+1 vCPU/1 GB/25 GB, `RECORDER_BOOK_MAX_DEPTH=10` to bound disk) runs the recorder under
+systemd with `Restart=always` — so the clock survives crashes and reboots, not just an open
+lid. The laptop reverts to a dev machine that may sleep freely. $6 is a starting point, not a
+commitment: an in-place resize to the $12/2 GB tier is two clicks if memory gets tight, which
+is D-046's start-small-and-scale-on-evidence doctrine rather than an exception to it.
+**SPEC §18 Phase 0 acceptance is amended (v1.5) from "both nodes" to "the primary recording
+node"**, with genuine second-node redundancy required before live capital (Phase 5) — a gap
+today costs research data; a gap with money on the table costs money. This is an
+infrastructure-deployment amendment ONLY: RULES.md, the locked holdout, the DSR/PBO bars and
+the lookahead gate are untouched, and no statistical criterion is weakened. Runbook in
+docs/runbook.md. FINAL.
