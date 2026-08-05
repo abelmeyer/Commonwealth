@@ -129,6 +129,105 @@ Cheap, well-specified, good for a low-cost model; unblocks Phase 3 intake.
 > and lookahead suites need a data source that does not depend on recording.
 > Open a PR when green; full report IN THE PR BODY.
 
+## Round 2 tracks (opened 2026-08-05, after A/B/D/E all merged)
+
+Data now exists — D1 recording live on the VPS, D3 books+trades parsing — so
+Phase 1 and Phase 2 work is unblocked. **Critical constraint for this round:**
+F, G and H would deadlock if each waited for the others' APIs, so every track
+codes against the CANONICAL SCHEMA (`cornucopia.recorder.schemas`) and against
+Track E's synthetic generator (`tools/synth_market_data.py`), never against
+another in-flight track's module. The integrator wires them together after.
+
+### Track F — Phase 1 D1 loaders + PIT universe + the three real lookahead audits
+
+The highest-value round-2 track: `tests/lookahead/` audits #1–3 are honest
+skips today because their subject did not exist. This gives them one.
+
+> First run: `git checkout -b claude/track-loaders`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §5, RULES.md §2, and docs/parallel-tracks.md Track F.
+> You are a WORKER session: own ONLY `cornucopia/loaders/` (new),
+> `tests/cornucopia/test_loaders*.py`, and the three SKIPPED tests in
+> `tests/lookahead/` (test_future_nan.py, test_shuffle.py,
+> test_universe_delisted.py); never edit PROGRESS/DECISIONS/SPEC/RULES/
+> CLAUDE.md, other cornucopia packages, or any lookahead test that currently
+> PASSES. Build point-in-time loaders over the recorded ArcticDB: read by
+> `known_ts` only, expose `load_book/load_trades(venue, symbol, start, end)`
+> and a PIT `universe(asof)` that INCLUDES delisted/retired symbols. Then turn
+> the three skipped audits into real tests against these loaders: (1) future-NaN
+> — set every row with `known_ts > t` to NaN and assert features at t are
+> byte-identical; (2) shuffle — a strategy on label-shuffled data must produce
+> ~0 IC; (3) universe — `universe(asof)` for a historical asof must contain
+> names that have since delisted. **A lookahead test that cannot fail is worse
+> than a skip**: prove each one catches a deliberately planted violation before
+> you call it done, and say in the PR body how you proved it. Use
+> `tools/synth_market_data.py` (it has a `planted_leak` mode built for exactly
+> this) so the tests do not depend on live recorded data. Open a PR when green;
+> full report IN THE PR BODY.
+
+### Track G — Phase 2 Arena: event-driven backtester core
+
+> First run: `git checkout -b claude/track-arena`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §6, DECISIONS D-005, and docs/parallel-tracks.md Track G.
+> You are a WORKER session: own ONLY the new top-level `arena/` package and
+> `tests/arena/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
+> `cornucopia/`, `gamemaker/`, or `costs/`. Build the event-driven backtester
+> core: an event loop over time-ordered market events, a portfolio/position
+> ledger, order and fill objects, and per-run outputs (equity curve, per-trade
+> log, turnover). **Two hard constraints.** (1) The cost model is NOT yours —
+> take it as an injected callable with the SPEC §6 signature
+> `cost(asset, size, urgency, tod) -> (bps_expected, bps_std)`; Track H builds
+> the real one, and a trivial fake is what you test against. (2) Features must
+> compute on `known_ts` only — the two-timestamp rule is the whole point of the
+> project, and an engine that peeks makes every downstream statistic a lie.
+> Drive tests from `tools/synth_market_data.py`, not live data. Open a PR when
+> green; full report IN THE PR BODY.
+
+### Track H — Phase 2 cost stack (SPEC calls this the highest-signal component)
+
+> First run: `git checkout -b claude/track-costs`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §6 (cost stack), RULES.md §3, and
+> docs/parallel-tracks.md Track H. You are a WORKER session: own ONLY the new
+> top-level `costs/` package and `tests/costs/`; never edit PROGRESS/DECISIONS/
+> SPEC/RULES/CLAUDE.md, `cornucopia/`, `arena/`, or `gamemaker/`. Build, as pure
+> functions over book/trade frames validated by `cornucopia.recorder.schemas`:
+> (1) taker fill by walking the recorded L2 book, reporting realized slippage vs
+> mid; (2) maker fill via a queue-position model — join at the back of the
+> level, fill only when cumulative traded volume at that level exceeds the queue
+> ahead (FIFO, and DOCUMENT the assumption); (3) square-root impact
+> `cost ≈ σ·Y·√(Q/ADV)` with Y initialized from literature and the source cited
+> in a docstring; (4) fee and funding accrual per venue, Kraken spot fee tiers
+> from RULES §3; (5) the adverse-selection metric — post-fill mid drift at
+> +1s/+10s/+60s. Expose the SPEC §6 aggregate
+> `cost(asset, size, urgency, tod) -> (bps_expected, bps_std)`. Every parameter
+> that is a guess must say so in its docstring and name what would replace it
+> (our own live fills, §12). Open a PR when green; full report IN THE PR BODY.
+
+### Track I — Mission Control skeleton (D-045 Tier B, read-only)
+
+> First run: `git checkout -b claude/track-mission-control`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §15, DECISIONS D-045/D-017, and docs/parallel-tracks.md
+> Track I. You are a WORKER session: own ONLY the new top-level
+> `mission_control/` package and `tests/mission_control/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or any other package. Build the
+> Streamlit Tier-1 dashboard reading system state from Supabase (schema:
+> `supabase/migrations/20260803120000_system_of_record_v1.sql` plus
+> `20260805120000_mechanism_floor_and_sign.sql`) — tribute roster by status,
+> verdicts with DSR/PBO/n_trials, lifecycle history, the Graveyard and
+> Cryochamber, and the Ledger. **STRICTLY READ-ONLY**: this surface may never
+> write, and must contain no control that could move capital or change config
+> (D-045 rejects write-capable UI; D-019 and D-030 are the invariants).
+> Credentials come from env only (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`) — never
+> hardcoded, never committed, and add them to `.env.example` only as empty
+> placeholders. The supabase client is a lazy import in its own requirements
+> tier (`requirements-missioncontrol.txt`, D-040 pattern), so the CI install is
+> untouched. Test against a fake client with canned rows; no live database in
+> tests. Layout should work on a phone screen (D-045). Open a PR when green;
+> full report IN THE PR BODY.
+
 ## Track C — integrator (the long-running session)
 
 Arena backtester core against Track E's synthetic data (Phase 2), review/merge
