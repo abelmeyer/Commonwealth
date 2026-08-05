@@ -11,10 +11,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tools import lint_manifests as L  # noqa: E402
 
+# A mechanism that actually answers SPEC §7's two questions — WHO pays us and
+# WHY they keep doing it. The earlier fixture stopped at 191 chars and answered
+# only the first, which is exactly what the D-057 floor is meant to catch.
 VALID_MECHANISM = (
-    "Funding-rate carry: shorts pay longs (or vice versa) when perp price "
-    "deviates persistently from index; this strategy harvests that persistent "
-    "structural imbalance rather than a transient one."
+    "Funding-rate carry: levered long speculators dominate perp open interest, "
+    "so shorts are paid to absorb that imbalance. They keep paying because "
+    "leveraged directional exposure is worth more to them than the funding "
+    "cost, and the structural demand for leverage does not mean-revert on the "
+    "horizon we trade. We are the counterparty supplying that leverage."
 )
 
 

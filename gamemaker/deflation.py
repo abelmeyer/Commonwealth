@@ -25,6 +25,7 @@ conditional (more data → Cryochamber); < 0.80 fail.
 """
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass
 from statistics import NormalDist
@@ -40,6 +41,8 @@ STRONG_BAR = 0.95
 PASS_BAR = 0.80
 
 _NORM = NormalDist()
+
+log = logging.getLogger("gamemaker.deflation")
 
 Returns = Union[Sequence[float], np.ndarray, "pd.Series"]  # noqa: F821 - doc alias
 
@@ -86,6 +89,18 @@ def expected_max_sharpe(n_trials: int, sr_variance: float) -> float:
     if sr_variance < 0:
         raise ValueError(f"sr_variance must be >= 0, got {sr_variance!r}")
     if n_trials == 1 or sr_variance == 0:
+        # No deflation applied — correct when the trial genuinely stood alone,
+        # but say so out loud (D-057). In practice a real judgment follows a
+        # sweep that logged many cells, so N=1 at judgment time is far more
+        # likely to mean the counter never saw them than to mean an honestly
+        # unselected strategy. Undeflated is the EASIER bar, so a silent zero
+        # here is the one degradation that could wave a fake edge through.
+        log.warning(
+            "SR* = 0 (no deflation): n_trials=%d, sr_variance=%g. If a sweep "
+            "produced this tribute, its cells did not reach the trial counter "
+            "— verify registration before trusting this DSR.",
+            n_trials, sr_variance,
+        )
         return 0.0
     n = float(n_trials)
     return math.sqrt(sr_variance) * (

@@ -48,7 +48,14 @@ REQUIRED_FIELDS = [
 # A mechanism paragraph copy-pasted straight from the SPEC §7 template without
 # being filled in — reject it the same as a missing one.
 _TEMPLATE_MECHANISM_MARKER = "REQUIRED. No mechanism, no entry."
-_MECHANISM_MIN_LENGTH = 40
+# SPEC §7 asks for "one-paragraph economic mechanism: who pays us and why they
+# keep doing it" — TWO claims, not one. 40 characters (the first pass) admits
+# "Momentum works because investors underreact" (43 chars), which states a
+# belief and answers neither question, so the "no mechanism, no entry"
+# invariant would have been theatre. 200 chars is ~2-3 sentences: still a
+# purely mechanical floor, but one a genuine two-part answer clears and a
+# one-liner does not. Ratified 2026-08-05 under D-057.
+_MECHANISM_MIN_LENGTH = 200
 
 
 class ManifestError(Exception):

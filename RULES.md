@@ -142,3 +142,32 @@ than reverted, because it strengthens the claim this document exists to support.
 4. **This is not licence to publish selectively.** §7 (Reporting integrity) governs unchanged: every
    judged tribute is reported alive, cryo, or dead, with its trial count. A tribute may not be
    hidden by invoking this carve-out.
+
+---
+
+## Amendment 3 — 2026-08-05 — Plateau test: the neighbourhood median must be positive
+
+**Status: BINDING.** Amends §2 ("What counts as a discovery"), which pre-registered the plateau
+condition as: *parameter plateau (max Sharpe within 30% of neighborhood median under ±50%
+perturbation)*.
+
+**Added condition:** the plateau test passes only if the neighbourhood **median Sharpe is
+positive**, in addition to max ≤ 1.3 × median.
+
+**Why this is an amendment and not an implementation detail.** The original wording is degenerate
+around a non-positive median. If the median is 0, "within 30%" collapses to requiring max ≤ 0. If
+the median is negative, the ≤ form demands a max *below* the median, which is nearly unsatisfiable
+and passes or fails for reasons unrelated to plateau-ness. Neither behaviour measures what the
+test is for: whether the strategy sits on a broad ridge rather than a spike. A neighbourhood whose
+typical cell loses money is a spike by construction, regardless of the ratio.
+
+**Direction of the change: strictly tighter.** This condition can only reject tributes that the
+original wording would have admitted; it can never admit one the original would have rejected. It
+therefore cannot manufacture a false discovery, which is the only direction in which amending a
+binding rule after the fact would be illegitimate.
+
+**Provenance.** Surfaced by the Track D worker session implementing SPEC §8's Gamemaker statistics
+(D-050 fleet), escalated by the integrator as one of five items requiring ratification, and
+delegated back by the user ("your strongest recommendation") on 2026-08-05. Recorded in full at
+DECISIONS D-057. The original §2 text above is unchanged, per this document's own rule that
+pre-registration is amended by dated addition and never by edit.

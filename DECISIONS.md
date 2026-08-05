@@ -619,3 +619,56 @@ have no directional prediction at all; (b) the 40-character mechanism floor — 
 "non-trivial" without a number, and a one-sentence floor may be far below what "who pays us and
 why they keep doing it" actually demands. Both are live in the linter as implemented and can be
 tightened without touching anything else. FINAL for the merge; (a) and (b) await the user.
+
+**D-057 · 2026-08-05 · Five escalated choices ratified by the integrator at the user's delegation ("your strongest recommendation"). Two are strengthened, not rubber-stamped; Track D merged (PR #12).**
+User delegated all five, and Track D's remaining flags with them. Ratifications:
+
+**(1) `predicted_sign` = {positive, negative}, binary, required — Track E's inference CONFIRMED,
+and now enforced in the database too.** The field exists to pre-register the DIRECTION of the
+claim; that is the entire defence against post-hoc sign-flipping, which silently doubles the
+effective trial count. A third value ("neutral"/"both") would reopen exactly the door the field
+closes — a tribute that registers no direction can claim either outcome as success. Families that
+genuinely predict no direction (calibration, some vol) still make a signed claim once stated
+properly ("my probabilities are better calibrated than the market's" is a positive-sign claim on
+a calibration score); the fix for those is a precise mechanism paragraph, not a looser enum.
+Migration `20260805120000` converts the column from free text to a Postgres enum.
+
+**(2) Mechanism floor raised 40 → 200 characters.** SPEC §7 asks for a paragraph answering TWO
+questions: who pays us, and why they keep doing it. 40 characters admits "Momentum works because
+investors underreact" (43 chars) — a belief that answers neither, which would make the
+"no mechanism, no entry" invariant theatre. Evidence it was mis-set: Track E's own
+realistic-good-manifest fixture came in at 191 chars and answered only the first question; the
+fixture was rewritten to answer both. 200 chars is ~2-3 sentences — still purely mechanical, but
+a floor a real two-part answer clears and a one-liner cannot. Both gates now agree
+(`tools/lint_manifests.py` and the `tributes_mechanism_check` constraint); the database was the
+weaker of the two and is no longer.
+
+**(3) Embargo floor stays ENFORCED with no override flag.** An embargo shorter than the label
+horizon is not a tuning choice, it is a known-wrong configuration that leaks neighbouring labels
+across the fold boundary. A project whose thesis is "detect fake edges" should not ship a flag
+whose only use is weakening leakage protection. If a legitimate need ever appears it arrives as a
+reviewed change to the floor, not as a runtime argument someone can slip into a sweep.
+
+**(4) DSR at N=1 (or zero SR variance) keeps SR* = 0 — but now WARNS.** The formula's Φ⁻¹(0) is
+undefined and a genuinely unselected trial deserves no deflation, so the degradation is right.
+The danger is directional: undeflated is the EASIER bar, so this is the one code path that could
+wave a fake edge through. And in practice a real judgment follows a sweep that logged many cells,
+so N=1 at judgment time is far more likely to mean the counter never saw them than to mean an
+honest single trial. Ratified WITH a warn-once-per-call log naming the suspicion, and regression
+tests asserting both that it fires and that a normal deflation stays silent.
+
+**(5) Plateau `median > 0` ratified — and promoted to RULES Amendment 3, because it tightens a
+BINDING rule.** RULES §2 pre-registered only "max Sharpe within 30% of neighborhood median". That
+wording is degenerate around a non-positive median: at median 0 it collapses to max ≤ 0, and at a
+negative median it demands a max BELOW the median, passing or failing for reasons unrelated to
+plateau-ness. A neighbourhood whose typical cell loses money is a spike by construction. The
+condition can only REJECT tributes the original wording would have admitted, never admit one it
+would have rejected — so it cannot manufacture a false discovery, which is the only direction in
+which amending a pre-registration after the fact would be illegitimate. Recorded as a dated
+Amendment 3 rather than an edit, per RULES' own rule; §2's original text is untouched.
+
+Track D's remaining flags (purge-on-touch inclusivity, moment conventions, PBO tie/degeneracy
+semantics, row-trimming reported in `n_dropped_rows`, grid hygiene, stdlib Φ) are ratified as
+faithful-to-spec implementation choices, each already pinned by tests. Open integration debt
+carried forward: `sr_variance` is caller-supplied because `trials.py` exposes no SR-variance
+query — wiring that scan is integrator work when the sweep harness lands (Phase 2). FINAL.
