@@ -5,8 +5,8 @@
 
 **Last updated:** 2026-08-05 (🟢 **VPS recording, 72h clock from 20:15 UTC**; D3 books WORKING at 7,518 rows; all round-1 tracks merged; round-2 charters F/G/H/I ready; suite 1,511) — **SESSION HANDOFF, read the last log entry first**
 **Current phase:** Phase 0 — Pre-registration + recorder
-**Overall status:** 🟢 **Recording on the VPS under systemd — the 72h zero-gap clock runs from 2026-08-05 19:33 UTC** (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). This clock survives crashes, reboots and a closed laptop — the three failure modes that reset the previous attempts. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 FULLY WORKING** — 347 markets, 7,518 book rows, 35,908 trades, zero unparseable diagnostics (D-059). All four round-1 worker tracks merged.
-**Test suite:** **1,509 passed, 3 skipped** (lookahead #1–3 pending their Phase 1/2 subjects; the mlflow integration test skips where mlflow isn't installed — dev env shows 94/4); run `python -m pytest` after `pip install -r requirements-dev.txt`
+**Overall status:** 🟢 **Recording on the VPS under systemd — the 72h zero-gap clock runs from 2026-08-05 20:15 UTC** (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). This clock survives crashes, reboots and a closed laptop — the three failure modes that reset the previous attempts. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 FULLY WORKING** — 347 markets, 7,518 book rows, 35,908 trades, zero unparseable diagnostics (D-059). All four round-1 worker tracks merged.
+**Test suite:** **1,511 passed, 3 skipped** (lookahead #1–3 pending their Phase 1/2 subjects; the mlflow integration test skips where mlflow isn't installed — dev env shows 94/4); run `python -m pytest` after `pip install -r requirements-dev.txt`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
 > ✅ **VENUE DECIDED 2026-08-03 (D-036, closing D-006/D-034/D-035).** Account venue and recording
@@ -50,13 +50,13 @@
 - [x] **Kraken account created** (2026-08-03; Intermediate verification + app-2FA per setup steps; NO deposit, NO API keys — those wait for Phase 4 with withdrawal-disabled key ceremony)
 - [x] **cryptofeed recorder running (home node)** — STARTED 2026-08-03 ~00:16 local (Kraken spot; post event-loop fix; user-reported holding). 72h zero-gap window under evaluation from the recorded data
 - [x] **VPS provisioned as the PRIMARY recorder** (D-053) — DigitalOcean `commonwealth-recorder`, 64.225.31.215, NYC3, Ubuntu 24.04, $6/mo. Runbook in `docs/runbook.md`
-- [x] **cryptofeed recorder running (VPS, systemd `Restart=always`)** — started **2026-08-05 19:33:24 UTC**; preflight `OK kraken reachable (1430 symbols)`; `added kraken: 3 symbols, channels=['l2_book','trades'], max_depth=10`
+- [x] **cryptofeed recorder running (VPS, systemd `Restart=always`)** — clock runs from **2026-08-05 20:15:09 UTC** (restarted from 19:33 to pick up the Slack webhook); preflight `OK kraken reachable (1430 symbols)`; `added kraken: 3 symbols, channels=['l2_book','trades'], max_depth=10`
 - [ ] Kalshi poller running CONTINUOUSLY — **`--once` fully green 2026-08-05**: 347 markets, book_rows=7518, trade_rows=35908, failures=0, no diagnostics (D-049/D-051/D-058/D-059 chain closed). Only step left is launching it long-lived, ideally on the VPS beside the recorder
 - [ ] 72h continuous recording, zero unexplained gaps, **primary node** (D-053, SPEC v1.5)  ← acceptance
 - [x] **MLflow server up (trial counter live from day 0)** — 2026-08-04 on the home node: `check_mlflow.py` returns OK server / OK experiment `tribute-trials` / OK counter, **global N = 0** (D-039)
 - [ ] Prefect scheduler up (recorder health + nightly QC jobs) — **BUILT 2026-08-03 (D-042):** `python run_qc.py` serves both loops; `--once` self-test works today
 - [x] **Supabase project created; initial migrations applied** — 2026-08-04: user re-scoped the connector to **lucien organization**; project `commonwealth` created (us-east-2, $0/mo, ref `zxtsuiolexdwiyazgqne`), migration v1 applied, `list_tables` shows all 7 tables RLS-enabled, advisors report only the expected INFO 'RLS enabled no policy' (deny-all by design, D-041/D-044)
-- [x] **Alert webhook wired (Slack per D-043) + test alert delivered** — 2026-08-05: `#recorder-gaps` + `#qc` webhooks in `.env`, test posted `True` to #qc. VPS `.env` still needs the same URLs (recorder currently logs `no webhook configured`)
+- [x] **Alert webhook wired (Slack per D-043) + test alert delivered** — 2026-08-05: `#recorder-gaps` + `#qc` webhooks in `.env`, test posted `True` to #qc; VPS `.env` updated 20:15 UTC and the recorder restarted clean
 - [ ] Obsidian vault opened over repo; Dataview queries for Graveyard/Cryochamber stubbed
 
 ### Phase 1 — Cornucopia
