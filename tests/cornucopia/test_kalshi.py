@@ -326,3 +326,44 @@ def test_distinct_shapes_each_reported_up_to_the_cap(caplog):
         for i in range(6):
             N.normalize_trades("T", [{"trade_id": f"t{i}", f"weird_{i}": 1}], RECEIPT)
     assert caplog.text.count("trade payload") == N._MAX_SHAPES_PER_KIND
+
+
+# -- orderbook envelope diagnostics (D-058; book_rows=0 with NO warning) ------
+#
+# The 2026-08-05 run: 347 markets, 35,806 trades, book_rows=0, and not one
+# diagnostic line. Cause: KalshiClient.orderbook did `.get("orderbook") or {}`,
+# collapsing an unrecognised envelope to {} before the normalizer could see it
+# — and normalize_book only warns on a NON-empty dict, so an empty one was
+# silence. The client now reports the envelope and tries the payload itself.
+
+def _client_with(payload):
+    from cornucopia.kalshi.client import KalshiClient
+    return KalshiClient("https://x/trade-api/v2", 5.0, fetch=lambda url, timeout: payload)
+
+
+def test_missing_orderbook_key_is_reported_with_real_keys(caplog):
+    import logging
+    from cornucopia.kalshi import client as C
+    C._seen_envelopes.clear()
+    with caplog.at_level(logging.WARNING, logger="kalshi.client"):
+        book = _client_with({"market_orderbook": {"yes": [[43, 10]]}}).orderbook("T")
+    assert book == {}
+    assert "observed keys=['market_orderbook']" in caplog.text
+
+
+def test_envelope_rename_falls_back_to_the_payload_itself():
+    from cornucopia.kalshi import client as C
+    C._seen_envelopes.clear()
+    book = _client_with({"yes": [[43, 10]], "no": [[56, 5]]}).orderbook("T")
+    assert N.normalize_book("T", book, RECEIPT), "a renamed envelope must still yield rows"
+
+
+def test_envelope_warning_fires_once_per_shape(caplog):
+    import logging
+    from cornucopia.kalshi import client as C
+    C._seen_envelopes.clear()
+    cl = _client_with({"unknown": 1})
+    with caplog.at_level(logging.WARNING, logger="kalshi.client"):
+        for _ in range(5):
+            cl.orderbook("T")
+    assert caplog.text.count("no usable") == 1, "347 markets must not log 347 times"

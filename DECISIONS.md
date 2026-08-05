@@ -672,3 +672,19 @@ semantics, row-trimming reported in `n_dropped_rows`, grid hygiene, stdlib Φ) a
 faithful-to-spec implementation choices, each already pinned by tests. Open integration debt
 carried forward: `sr_variance` is caller-supplied because `trials.py` exposes no SR-variance
 query — wiring that scan is integrator work when the sweep harness lands (Phase 2). FINAL.
+
+**D-058 · 2026-08-05 · Kalshi orderbook envelope: the client swallowed the shape before the normalizer could report it. Envelope now reported and used as a fallback.**
+The 2026-08-05 home-node run: 347 markets, **35,806 trades** (D-051 working), `book_rows=0`,
+and — the actual finding — **not one diagnostic line**, despite D-052 having just added
+per-kind shape reporting. Cause: `KalshiClient.orderbook` ended in
+`.get("orderbook") or {}`, so an unrecognised envelope collapsed to an empty dict *inside the
+client*, and `normalize_book` only reports a shape when the dict is non-empty. The diagnostic
+was downstream of the thing that destroyed the evidence. Lesson, and it is the same one as
+D-047 and D-052 in a new place: **a layer that normalizes away an unexpected shape must report
+it before doing so** — `or {}` is a silent failure written as a convenience. Fixes: (1) the
+client logs the response's real top-level keys and a payload sample, once per distinct
+envelope (a 347-market cycle logs once, not 347 times); (2) when no `orderbook` key exists but
+the payload itself carries side arrays, the payload IS the book — an envelope rename degrades
+to "try the obvious thing" rather than to nothing, mirroring how D-051's field-name resolution
+works one level down. If the next run still shows `book_rows=0`, it will now be accompanied by
+Kalshi's actual response keys, which is the one fact still missing. FINAL.
