@@ -26,6 +26,6 @@ Update this table whenever a service is added, upgraded, or shut off.
 | Slack | free plan, $0 | PENDING | Alert delivery (D-043); 90-day history limit is fine — alerts are ephemeral, durable records live in git/QC reports |
 | Kraken | account only, $0 | ON | NO deposit until Phase 4 acceptance (D-016); no API keys until the withdrawal-disabled key ceremony |
 | Kalshi | none needed yet | OFF | D3 poller uses the public API unauthenticated; account only at live-trading phase |
-| VPS (redundant recorder) | ~$5–10/mo | DEFERRED | The only near-term paid item; deferred under D-046 until the home node is stable — home-node uptime is the mitigation |
+| VPS — DigitalOcean `commonwealth-recorder` | $6/mo | **ON** (2026-08-05) | NYC3, 1 vCPU/1 GB/25 GB, Ubuntu 24.04. The PRIMARY recorder under systemd (D-053). First and only recurring infra cost. Resize to $12/2 GB in place if memory gets tight |
 | Tailscale (Mission Control phone access) | free tier | DEFERRED | Phase 3+ with Mission Control (D-045) |
 | Alpaca (D2 paper) | free | OFF | Phase 5+ |
