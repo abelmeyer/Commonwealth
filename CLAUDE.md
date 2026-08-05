@@ -35,6 +35,12 @@ BINDING. Read both before doing anything.
    swallowed half a recovery block. All explanation goes in prose around the block. Long-
    running processes launch via `nohup ... > data/<name>.log 2>&1 &` so the user's terminal
    stays clean and only short verdict lines need pasting back.
+   **EVERY operator command goes in a fenced code block — never inline in a sentence**
+   (user request, 2026-08-05), however short, and however incidental to the point being made.
+   A chained one-liner buried in prose ("then just run `git pull && ...`") cannot be
+   copy-pasted cleanly and is the format the user has to retype by hand. If it is a command
+   for the user to run, it is a block on its own line, and it says which machine to run it on
+   (home node / VPS) in the sentence introducing it.
 7. DURABLE INFO GOES IN THE REPO (user request, 2026-08-04): anything the user will want to
    look up again — operational command blocks, model/effort tiering, setup click-paths,
    glossaries — is written to `docs/` (runbook.md, parallel-tracks.md) and referenced from
