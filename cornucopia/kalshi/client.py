@@ -9,9 +9,29 @@ verb this module knows is GET, so it structurally cannot take trading action
 from __future__ import annotations
 
 import json
+import logging
 import urllib.parse
 import urllib.request
 from typing import Any, Callable, Optional
+
+log = logging.getLogger("kalshi.client")
+
+# Distinct response envelopes already reported, so a 347-market cycle logs the
+# shape once rather than 347 times.
+_seen_envelopes: "set[str]" = set()
+
+
+def _note_envelope(payload: Any, expected_key: str) -> None:
+    """Report an unrecognised response envelope once per distinct shape."""
+    keys = sorted(payload) if isinstance(payload, dict) else type(payload).__name__
+    signature = f"{expected_key}:{keys}"
+    if signature in _seen_envelopes or len(_seen_envelopes) >= 4:
+        return
+    _seen_envelopes.add(signature)
+    log.warning(
+        "Kalshi response has no usable %r: observed keys=%s sample=%s",
+        expected_key, keys, repr(payload)[:300],
+    )
 
 # fetch(url, timeout) -> parsed JSON dict. Swap in tests.
 Fetch = Callable[[str, float], "dict[str, Any]"]
@@ -50,8 +70,30 @@ class KalshiClient:
                 return markets
 
     def orderbook(self, market_ticker: str) -> "dict[str, Any]":
-        """One market's current book: {'yes': [[price, count], ...], 'no': [...]}."""
-        return self._get(f"/markets/{market_ticker}/orderbook").get("orderbook") or {}
+        """One market's current book: {'yes': [[price, count], ...], 'no': [...]}.
+
+        Returns the envelope's ``orderbook`` value, falling back to the whole
+        response when that key is absent — Kalshi renamed its trade fields
+        under us once already (D-051), so an envelope rename is the same class
+        of change and should degrade to "try the payload itself" rather than
+        to silence.
+
+        The 2026-08-05 run recorded book_rows=0 across all 347 markets with NO
+        diagnostic, because ``.get("orderbook") or {}`` collapsed an
+        unrecognised envelope to an empty dict before the normalizer could
+        report it. Whatever this returns, the shape is now logged once.
+        """
+        payload = self._get(f"/markets/{market_ticker}/orderbook")
+        book = payload.get("orderbook") if isinstance(payload, dict) else None
+        if book:
+            return book
+        _note_envelope(payload, "orderbook")
+        # No 'orderbook' key: the response may BE the book under a new shape.
+        if isinstance(payload, dict) and any(
+            k in payload for k in ("yes", "no", "yes_levels", "no_levels", "levels")
+        ):
+            return payload
+        return {}
 
     def trades(self, market_ticker: str, min_ts: Optional[int] = None) -> "list[dict[str, Any]]":
         """Trades for one market since ``min_ts`` (epoch seconds), all pages."""
