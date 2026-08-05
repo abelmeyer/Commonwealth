@@ -707,3 +707,44 @@ round trip, and every layer that "helpfully" normalized an unknown shape away co
 cycle.** The pattern to keep: parse permissively, report the unrecognised shape with its real
 keys, and never let a convenience default (`or {}`, a bare `KeyError`, a shared warn-once
 latch) stand between a surprise and the person who can act on it. FINAL.
+
+**D-060 · 2026-08-05 · Trades get their own gap tolerance (300s): trade sparsity is market behaviour, not a recording fault.**
+The first live VPS night produced ~40 `#recorder-gaps` alerts of the form "KRAKEN trades
+ETH-USD silent 37s (> 30s)" across ETH-USD and SOL-USD (worst observed: 85s), roughly every ten
+minutes for the whole evening. **The book channel never gapped once.** That combination is
+diagnostic: the connection was demonstrably healthy the entire time and the alert was measuring
+how quiet the market was, not whether the recorder was working. Options: (a) leave it — the
+alerts are technically true; (b) raise the single shared book/trade bound — but that would blind
+the book channel, which is the one that must fire fast; (c) give trades their own bound. Chose
+(c), 300s, well above the 85s worst case actually observed and still fast enough that a genuine
+dead-feed shows up within five minutes — and the book's 30s bound, which is the real
+recording-continuity signal the 72h acceptance reads, is untouched. This merely brings the
+ONLINE detector in line with a distinction the OFFLINE QC side already made on first principles
+(qc/config.py: book 60s, trades 900s, with a docstring saying exactly this); the online detector
+was the half that never got the treatment. `trade_tolerance=None` preserves the old behaviour,
+so nothing silently changes for a caller that does not opt in.
+**The reason this is a correctness issue and not a comfort one:** an alert channel that cries
+wolf forty times a night trains its only human reader to ignore it, and #recorder-gaps is the
+channel that must be believed during a real outage. Alert precision is a property of the
+monitoring system, not a preference.
+**Deployment is deliberately deferred**: restarting the recorder to pick this up would break the
+72h zero-gap clock (running from 2026-08-05 20:15 UTC). The fix lands in main now and deploys
+with the next VPS `git pull` AFTER the clock completes. Until then the noise is documented,
+explained, and harmless. FINAL.
+
+**D-061 · 2026-08-05 · Session-switching policy: switch at seams, not at compaction; the repo is the memory.**
+Operator asked whether a session that has compacted its context should be replaced. Compaction
+replaces older transcript with a summary — work on disk is untouched, but detail is lost from
+memory, and the specific failure mode is a session that is confidently wrong about its own
+recent past (it remembers a decision without its evidence). The mitigation this project already
+has is structural: PROGRESS.md / DECISIONS.md / SPEC.md / docs are the state, and the CLAUDE.md
+protocol makes a fresh session re-read them. So compaction per se is not a switch trigger.
+Policy, now written to docs/session-hygiene.md: stay through a compaction when the repo is
+current and work is mid-flight; switch at natural seams (PR merged, phase accepted, topic
+change, two-or-more compactions) and above all when the session starts making small errors about
+its own history — that behavioural signal beats any counter. The invariant that makes switching
+free is the SESSION HANDOFF block in PROGRESS.md; the invariant that makes compaction survivable
+is writing each decision to DECISIONS.md at the moment it is made rather than at session end.
+Worker sessions are largely immune by construction (scoped to one context, report lives in the
+PR body); the INTEGRATOR is the session that accumulates context and therefore the one where
+handoff discipline matters. FINAL.

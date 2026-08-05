@@ -11,7 +11,7 @@ Pure and clock-injected for deterministic tests.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Callable, Optional
 
 from . import schemas as S
 
@@ -41,6 +41,17 @@ class GapDetector:
     now_fn: Callable[[], float]
     book_trade_tolerance: float
     slow_tolerance: float
+    # Trades get their own bound because trade SPARSITY IS MARKET BEHAVIOUR, not
+    # a recording fault: the first live night on the VPS fired ~40 "silent 30-85s"
+    # alerts on ETH-USD/SOL-USD trades while the book channel never gapped once —
+    # i.e. the feed was demonstrably healthy and the alert was measuring how quiet
+    # the market was. Book continuity is the recording-continuity signal the 72h
+    # acceptance actually reads; an alert that fires on a quiet market trains the
+    # operator to ignore the channel that must be believed during a real outage.
+    # None = fall back to book_trade_tolerance (pre-D-060 behaviour). The offline
+    # QC side already made this distinction (qc/config.py: book 60s, trades 900s);
+    # this brings the online detector in line with it.
+    trade_tolerance: Optional[float] = None
     _last_seen: dict[FeedKey, float] = field(default_factory=dict)
     _counts: dict[FeedKey, int] = field(default_factory=dict)
 
@@ -51,7 +62,11 @@ class GapDetector:
         self._counts[key] = self._counts.get(key, 0) + 1
 
     def tolerance_for(self, channel: str) -> float:
-        return self.slow_tolerance if channel in _SLOW_CHANNELS else self.book_trade_tolerance
+        if channel in _SLOW_CHANNELS:
+            return self.slow_tolerance
+        if channel == S.CHANNEL_TRADES and self.trade_tolerance is not None:
+            return self.trade_tolerance
+        return self.book_trade_tolerance
 
     def stale_feeds(self) -> list[StaleFeed]:
         """Return every feed whose silence now exceeds its tolerance."""

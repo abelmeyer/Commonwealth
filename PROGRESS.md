@@ -216,3 +216,12 @@ user's spend decision.
 (`c80e657`). At the user's request: CLAUDE.md rule 8 added (plain-language
 context for every judgment call) and `docs/terminal-fluency.md` created
 (3-week operator learning path). Docs-only change, same PR as this line.
+
+*Second addendum*: operator confirmed Slack `#recorder-gaps` receives alerts —
+"Recorder started node=vps-nyc3" landed at the 20:15 UTC restart, so the
+alerting path is verified end to end and the clock start is corroborated by an
+independent timestamp. The same screenshot surfaced ~40 false-positive trade-gap
+alerts (**D-060**): trades now get their own 300s tolerance, book keeps 30s.
+**Not deployed to the VPS** — a restart would break the 72h clock, so this ships
+with the first `git pull` AFTER the clock completes (~2026-08-08 20:15 UTC).
+Session-switching policy written to `docs/session-hygiene.md` (**D-061**).
