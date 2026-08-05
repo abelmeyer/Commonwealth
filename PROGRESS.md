@@ -3,9 +3,9 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-05 (🟢 **VPS RECORDING — 72h clock started 19:33 UTC**; all four tracks merged; D-057 ratifications + RULES Amendment 3; suite 1,509)
+**Last updated:** 2026-08-05 (🟢 **VPS recording, 72h clock from 20:15 UTC**; D3 books WORKING at 7,518 rows; all round-1 tracks merged; round-2 charters F/G/H/I ready; suite 1,511) — **SESSION HANDOFF, read the last log entry first**
 **Current phase:** Phase 0 — Pre-registration + recorder
-**Overall status:** 🟢 **Recording on the VPS under systemd — the 72h zero-gap clock runs from 2026-08-05 19:33 UTC** (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). This clock survives crashes, reboots and a closed laptop — the three failure modes that reset the previous attempts. MLflow counter live (N=0); Supabase live; Slack alerts delivering; D3 trades live (35,806 rows) with the book envelope pending one more diagnostic run (D-058). All four worker tracks merged.
+**Overall status:** 🟢 **Recording on the VPS under systemd — the 72h zero-gap clock runs from 2026-08-05 19:33 UTC** (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). This clock survives crashes, reboots and a closed laptop — the three failure modes that reset the previous attempts. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 FULLY WORKING** — 347 markets, 7,518 book rows, 35,908 trades, zero unparseable diagnostics (D-059). All four round-1 worker tracks merged.
 **Test suite:** **1,509 passed, 3 skipped** (lookahead #1–3 pending their Phase 1/2 subjects; the mlflow integration test skips where mlflow isn't installed — dev env shows 94/4); run `python -m pytest` after `pip install -r requirements-dev.txt`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
@@ -51,7 +51,7 @@
 - [x] **cryptofeed recorder running (home node)** — STARTED 2026-08-03 ~00:16 local (Kraken spot; post event-loop fix; user-reported holding). 72h zero-gap window under evaluation from the recorded data
 - [x] **VPS provisioned as the PRIMARY recorder** (D-053) — DigitalOcean `commonwealth-recorder`, 64.225.31.215, NYC3, Ubuntu 24.04, $6/mo. Runbook in `docs/runbook.md`
 - [x] **cryptofeed recorder running (VPS, systemd `Restart=always`)** — started **2026-08-05 19:33:24 UTC**; preflight `OK kraken reachable (1430 symbols)`; `added kraken: 3 symbols, channels=['l2_book','trades'], max_depth=10`
-- [ ] Kalshi poller running — **series tickers CONFIRMED VALID 2026-08-04** (the `--once` run resolved KXCPIYOY-26AUG-T2.5 etc.); the same run exposed a trade-field parse bug that cost books too, fixed under D-049; needs one more `--once` to confirm, then run continuously
+- [ ] Kalshi poller running CONTINUOUSLY — **`--once` fully green 2026-08-05**: 347 markets, book_rows=7518, trade_rows=35908, failures=0, no diagnostics (D-049/D-051/D-058/D-059 chain closed). Only step left is launching it long-lived, ideally on the VPS beside the recorder
 - [ ] 72h continuous recording, zero unexplained gaps, **primary node** (D-053, SPEC v1.5)  ← acceptance
 - [x] **MLflow server up (trial counter live from day 0)** — 2026-08-04 on the home node: `check_mlflow.py` returns OK server / OK experiment `tribute-trials` / OK counter, **global N = 0** (D-039)
 - [ ] Prefect scheduler up (recorder health + nightly QC jobs) — **BUILT 2026-08-03 (D-042):** `python run_qc.py` serves both loops; `--once` self-test works today
@@ -169,3 +169,45 @@
 - **2026-08-05** — **Fleet delivered: four worker PRs, all CI-green, zero conflicts, zero interventions** — #14 Track A (options lab: BS/CRR/MC + greeks, **1,161-case QuantLib grid**, 1,238 tests; the oracle caught a theta sign bug and an unstable CRR gamma), #13 Track B (EDGAR loader with known_ts=filing-time enforced by test + `docs/D-007-equity-data-analysis.md` recommending EODHD ~$22/mo), #12 Track D (purged CV, DSR, PBO/CSCV, plateau — **best-of-200-noise: undeflated PSR 0.9996 → deflated DSR 0.67 → fail**, the project thesis working), #11 Track E (manifest linter + synthetic generator with planted-leak mode). Held unmerged pending review of ~20 flagged methodology choices across all four tracks (not only D — Track E's `predicted_sign` enum and 40-char mechanism floor define what gets rejected at intake and need user ratification). **D3 progress:** post-D-051 run parsed **34,809 trades (from 0)** but `book_rows=0` across 347 markets, and the diagnostic was silent because book and trade shape-warnings shared one latch — **D-052**: per-kind latches reporting every distinct shape, object-form levels, renamed side arrays, and the orderbook's real keys logged when no side array is found. **D-053 + SPEC v1.5:** the VPS becomes the PRIMARY recorder under systemd (`Restart=always`), Phase 0 acceptance amended from "both nodes" to "the primary recording node", second-node redundancy moved to Phase 5; the laptop may now sleep freely. Slack webhooks are in `.env` (3 vars, appended twice — dedupe command sent). **Next:** user provisions the DigitalOcean droplet from docs/runbook.md, re-runs Kalshi `--once` for the book diagnosis; Claude reviews and merges A/B/E and brings the ratification list.
 - **2026-08-05 (cont.)** — **Integrator review of the worker fleet.** Verified rather than trusted: three-dot diffs show all four tracks are **pure additions with zero files outside charter scope**; merged A+B+E locally → **1,451 passed, 3 skipped**; QuantLib grid re-run here at **1,161 passed**; EDGAR's two-timestamp invariant verified empirically (Q1 ending 2026-03-31 filed 2026-05-01 → known_ts 31 days after event_ts, and an undated fact is DROPPED not imputed); synthetic generator verified schema-valid clean / 100 leaked rows under planted_leak / deterministic per seed. **Merged: #14 Track A (D-054), #13 Track B (D-055), #11 Track E (D-056).** Branch protection correctly refused the first merge attempts (stale branches) — each was updated onto current main so CI re-ran before merging. **PR #12 (Track D) deliberately NOT merged**: 11 flagged methodology choices sit under the statistics every future verdict depends on. **Five items escalated to the user** — Track E's `predicted_sign` enum and 40-char mechanism floor (both define what gets rejected at tribute intake), and Track D's enforced embargo floor, N=1 DSR degradation, and the plateau median>0 condition (which is *stricter* than RULES §2 states, so it needs explicit sign-off rather than integrator ratification). Open integration debt recorded: `sr_variance` is caller-supplied because `trials.py` has no SR-variance query; EDGAR is unverified against the live SEC API; `EDGAR_IDENTITY` missing from `.env.example`; no `config/d2_universe.yaml` yet. **Next:** user provisions the droplet (critical path — the 72h clock cannot start on a sleeping laptop), ratifies the five escalations, runs Kalshi `--once` for the book diagnosis and the Slack dedupe+test.
 - **2026-08-05 (cont. 2)** — 🟢 **THE 72h CLOCK IS RUNNING.** VPS `commonwealth-recorder` (DigitalOcean, 64.225.31.215, NYC3, Ubuntu 24.04, $6/mo — the project's first recurring infra cost, ledger updated) provisioned and recording under systemd `Restart=always` from **2026-08-05 19:33:24 UTC**, node=vps-nyc3, Kraken BTC/ETH/SOL spot l2_book+trades at max_depth=10. Preflight `OK kraken reachable (1430 symbols)`. Unlike the three prior attempts this clock survives process crash, droplet reboot, and a closed laptop — the laptop is now a dev machine with no role in recording (D-053). **Slack alerting confirmed** end-to-end (test posted True to #qc); the VPS `.env` still lacks the webhook URLs, so its alerts are log-only until added. **D-058**: the 347-market run produced 35,806 trades but book_rows=0 with NO diagnostic, because the client's `.get("orderbook") or {}` destroyed the evidence before the D-052 reporter could see it — same lesson as D-047/D-052 one layer up; the client now reports the envelope and falls back to treating the payload as the book. **CLAUDE.md rule 6 extended** (user request): every operator command goes in a fenced block, never inline in prose. **Next:** stop the now-redundant Mac recorder, add Slack URLs to the VPS .env, re-run Kalshi `--once` for the book envelope, then Phase 1 loaders against real recorded data.
+
+---
+
+## 🔴 SESSION HANDOFF — 2026-08-05 (read this first)
+
+**The system is running.** Nothing is on fire; the next session picks up work,
+not a rescue.
+
+**Live right now**
+- **D1 recording**: VPS `commonwealth-recorder` (DigitalOcean NYC3,
+  64.225.31.215), systemd `Restart=always`, node=vps-nyc3, Kraken BTC/ETH/SOL
+  spot l2_book+trades at max_depth=10. **72h zero-gap clock runs from
+  2026-08-05 20:15 UTC** (restarted from 19:33 to pick up the Slack webhook).
+  The laptop is a dev machine only and may sleep.
+- **D3 Kalshi**: `--once` fully green — 347 markets, 7,518 book rows, 35,908
+  trades, zero diagnostics. Not yet running continuously.
+- **MLflow** trial counter, **Supabase** system-of-record (7 tables + the D-057
+  migration), **Slack** alerting to #recorder-gaps and #qc: all live.
+- Suite **1,511 passed, 3 skipped**. main = `b8a35df` + this commit.
+
+**First actions for the next session**
+1. Read SPEC §§5–6, this file, and the last 5 DECISIONS entries (D-055..D-059).
+2. Check the clock survived: `ssh -i ~/.ssh/commonwealth root@64.225.31.215 'systemctl is-active commonwealth-recorder; tail -3 /opt/commonwealth/data/recorder.log'`
+3. Run the QC audit against real recorded data — this has never been done
+   against the VPS store and is how the 72h acceptance gets evidenced.
+4. Launch the Kalshi poller continuously (see docs/runbook.md).
+
+**Open user-gated items**: none blocking. The 72h window is a waiting game.
+
+**Round-2 worker tracks are charted and ready to launch** in
+docs/parallel-tracks.md: **F** (Phase 1 loaders + the three real lookahead
+audits — highest value, turns honest skips into real gates), **G** (Arena
+backtester core), **H** (cost stack), **I** (Mission Control, read-only).
+Each codes against the canonical schema and the synthetic generator so they
+cannot deadlock on each other.
+
+**Known debt, carried forward**: `sr_variance` is caller-supplied because
+`trials.py` has no SR-variance query (wire at the sweep harness, Phase 2);
+EDGAR is unverified against the live SEC API; `EDGAR_IDENTITY` missing from
+`.env.example`; no `config/d2_universe.yaml`; D-007 equity data source
+(EODHD ~$22/mo recommended in docs/D-007-equity-data-analysis.md) awaits the
+user's spend decision.
