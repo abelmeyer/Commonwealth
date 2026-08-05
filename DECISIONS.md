@@ -559,3 +559,63 @@ today costs research data; a gap with money on the table costs money. This is an
 infrastructure-deployment amendment ONLY: RULES.md, the locked holdout, the DSR/PBO bars and
 the lookahead gate are untouched, and no statistical criterion is weakened. Runbook in
 docs/runbook.md. FINAL.
+
+**D-054 · 2026-08-05 · Track A (Options Lab) ratified: node-based tree greeks, calendar-time theta, arithmetic-Asian scope, antithetic-only variance reduction. Merged (PR #14).**
+Worker session, Sonnet/medium per D-050. Reviewed as integrator: diff is pure additions inside
+`options_lab/` + `tests/options_lab/` + `requirements-optionslab.txt`, nothing outside charter;
+the QuantLib grid was re-run independently in this session at **1,161 passed**, and the merged
+tree suite reproduces at 1,451 passed / 3 skipped. Choices ratified without user escalation
+because each has a mechanical oracle behind it (D-050's principle): (1) **CRR delta/gamma/theta
+read off tree nodes, not finite-difference bumps** — bumping spot on a fixed tree slides the
+payoff kink at S=K across a small set of nodes, so the second difference measured an O(bump)
+discontinuity artifact instead of curvature (gamma 3.75 at bump=0.01 vs a true ~0.019, worse as
+the bump shrank). Hull's node-based technique needs no re-pricing and cannot cross the kink;
+vega/rho stay on bumps, where sigma/r move the whole tree smoothly. Regression-tested.
+(2) **Theta is ∂price/∂calendar-time** (negative for a typical long option), matching QuantLib
+exactly — the grid caught a sign error in the first implementation on its first run, which is
+the entire argument for keeping an independent oracle. (3) Asian options are arithmetic-average,
+discrete-fixing only; barriers/lookbacks/geometric are a separate ask. (4) Variance reduction is
+antithetic-only; control variates (BS price as control for the Asian) are the next lever if a
+future vol-surface phase needs tighter error per unit compute. QuantLib is dev/test-only and
+never imported from `options_lab/` itself. FINAL.
+
+**D-055 · 2026-08-05 · Track B (D2 EDGAR) ratified: filing-time known_ts enforced, missing filing dates DROPPED not imputed, requirements-edgar.txt joins the D-040 tier pattern. Merged (PR #13).**
+Worker session, Sonnet/medium. Reviewed as integrator, and the load-bearing invariant was
+verified empirically rather than read: a Q1 fact ending 2026-03-31 filed 2026-05-01 normalizes
+to `event_ts` = 2026-03-31, `known_ts` = 2026-05-01 — **31 days of honest lag, no lookahead** —
+and a fact with its filing date removed returns zero rows rather than an imputed timestamp.
+That asymmetry with D1/D3 is correct and worth stating: a polled book legitimately imputes
+`event_ts = known_ts` because the poll cadence IS the clock, but there is no honest way to guess
+when a filing became public, so an undated fact is unusable and must be dropped and counted.
+Ratified: (1) the EDGAR pandera schema lives in `cornucopia/edgar/schemas.py` and is deliberately
+NOT registered in the recorder's canonical `SCHEMAS` registry — the worker correctly treated that
+registry as integrator-owned; wiring D2 into the storage layer is follow-up integration work.
+(2) Columns mirror SEC's own companyfacts field names rather than edgartools' derived enrichment,
+so the contract survives library upgrades. (3) `requirements-edgar.txt` follows the D-040 tier
+pattern (core + one heavy dep, outside the CI install) — this generalizes D-031/D-040 to "one
+requirements tier per heavy optional subsystem" rather than needing a new decision each time.
+(4) Field resolution is candidate-based, generalizing D-049's lesson BEFORE a live incident.
+**Not yet verified against the live SEC API** — no network path from the build environment, and
+this project's standard is that a run beats a doc (D-032/D-038/D-049/D-051 were all caught by
+running). That verification is a pre-Phase-1 gate, recorded in PROGRESS. Follow-ups the worker
+correctly flagged as out of scope: no `config/d2_universe.yaml` yet, and `EDGAR_IDENTITY` still
+needs adding to `.env.example`. FINAL.
+
+**D-056 · 2026-08-05 · Track E (tooling) merged (PR #11); two intake semantics ESCALATED to the user, everything else ratified.**
+Worker session, Haiku-or-Sonnet/low per D-050. Reviewed as integrator; verified empirically that
+the synthetic generator emits schema-valid frames with `known_ts >= event_ts` in clean mode,
+produces genuine violations in planted-leak mode (100 leaked rows at leak_frac=0.2 — the
+should-fail fixture the lookahead audits need to test themselves), and is deterministic per seed.
+The generator imports the canonical schema registry rather than redefining it, as charged.
+Ratified: the linter's exit-code contract and OK/XX output copied from `check_venue_access.py`;
+`holdout_period` must literally be `LOCKED`; status-conditional `cryo`/`death` blocks required
+iff the status matches and rejected otherwise; the planted-leak frames being schema-VALID by
+design (the two-timestamp ORDERING invariant is the lookahead suite's job, not pandera's —
+SPEC §5 audits #1/#2 — so a leaked frame must pass the schema or the fixture would be testing
+the wrong layer). **ESCALATED, not ratified** (these define what gets rejected at tribute
+intake, and CLAUDE.md makes intake a human-owned invariant): (a) `predicted_sign` enum inferred
+as {positive, negative} — SPEC §7 shows only `positive`, and a vol or calibration family may
+have no directional prediction at all; (b) the 40-character mechanism floor — SPEC says
+"non-trivial" without a number, and a one-sentence floor may be far below what "who pays us and
+why they keep doing it" actually demands. Both are live in the linter as implemented and can be
+tightened without touching anything else. FINAL for the merge; (a) and (b) await the user.
