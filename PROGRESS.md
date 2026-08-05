@@ -5,7 +5,7 @@
 
 **Last updated:** 2026-08-05 (four worker PRs green and awaiting review; Kalshi trades LIVE at 34.8k rows; book container still unread — D-052 diagnostic shipped; VPS becomes primary recorder, D-053 + SPEC v1.5)
 **Current phase:** Phase 0 — Pre-registration + recorder
-**Overall status:** 🟢 **Recording clean on the fixed build** — recorder restarted 2026-08-04 13:03 local on the D-047 code (`added kraken: 3 symbols`, zero append errors since); **72h zero-gap clock runs from 2026-08-04 13:03**. MLflow trial counter live (global N=0). Supabase system-of-record live. Kalshi poller needs one more `--once` after the D-049 parse fix, then it can run continuously.
+**Overall status:** 🟡 **Moving the recorder to an always-on VPS (D-053).** The home node records cleanly on the D-047 build but sleeps whenever the laptop does — three restarts of the 72h clock so far — so the clock properly starts on the VPS under systemd. MLflow trial counter live (N=0); Supabase live; D3 trades live (34,809 rows) with the book container still unread pending the D-052 diagnostic run. Four worker PRs green and awaiting review.
 **Test suite:** **112 passed, 3 skipped** (lookahead #1–3 pending their Phase 1/2 subjects; the mlflow integration test skips where mlflow isn't installed — dev env shows 94/4); run `python -m pytest` after `pip install -r requirements-dev.txt`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
@@ -49,10 +49,10 @@
 - [x] **Branch protection on main** — DONE 2026-08-03 by user: 3 required checks + require-up-to-date + no-admin-bypass (the self-binding form)
 - [x] **Kraken account created** (2026-08-03; Intermediate verification + app-2FA per setup steps; NO deposit, NO API keys — those wait for Phase 4 with withdrawal-disabled key ceremony)
 - [x] **cryptofeed recorder running (home node)** — STARTED 2026-08-03 ~00:16 local (Kraken spot; post event-loop fix; user-reported holding). 72h zero-gap window under evaluation from the recorded data
-- [ ] VPS provisioned for redundant recording
-- [ ] cryptofeed recorder running (VPS)
+- [ ] **VPS provisioned as the PRIMARY recorder** (D-053) — DigitalOcean $6/mo droplet; full provisioning + systemd runbook in `docs/runbook.md`
+- [ ] cryptofeed recorder running (VPS, under systemd `Restart=always`) — **this is where the real 72h clock starts**
 - [ ] Kalshi poller running — **series tickers CONFIRMED VALID 2026-08-04** (the `--once` run resolved KXCPIYOY-26AUG-T2.5 etc.); the same run exposed a trade-field parse bug that cost books too, fixed under D-049; needs one more `--once` to confirm, then run continuously
-- [ ] 72h continuous recording, zero unexplained gaps, both nodes  ← acceptance
+- [ ] 72h continuous recording, zero unexplained gaps, **primary node** (D-053, SPEC v1.5)  ← acceptance
 - [x] **MLflow server up (trial counter live from day 0)** — 2026-08-04 on the home node: `check_mlflow.py` returns OK server / OK experiment `tribute-trials` / OK counter, **global N = 0** (D-039)
 - [ ] Prefect scheduler up (recorder health + nightly QC jobs) — **BUILT 2026-08-03 (D-042):** `python run_qc.py` serves both loops; `--once` self-test works today
 - [x] **Supabase project created; initial migrations applied** — 2026-08-04: user re-scoped the connector to **lucien organization**; project `commonwealth` created (us-east-2, $0/mo, ref `zxtsuiolexdwiyazgqne`), migration v1 applied, `list_tables` shows all 7 tables RLS-enabled, advisors report only the expected INFO 'RLS enabled no policy' (deny-all by design, D-041/D-044)
