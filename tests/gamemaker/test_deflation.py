@@ -250,3 +250,30 @@ def test_registry_with_zero_trials_refuses_judgment():
     registry = TrialRegistry(config=TrialsConfig(), client=_FakeMlflowClient())
     with pytest.raises(ValueError, match="D-003"):
         deflated_sharpe_from_registry([0.01, -0.01, 0.02], registry, sr_variance=0.01)
+
+
+def test_no_deflation_is_announced(caplog):
+    """D-057: SR*=0 is the EASIER bar, so it must never pass silently.
+
+    N=1 at judgment time is far more likely to mean a sweep's cells never
+    reached the trial counter than to mean an honestly unselected strategy.
+    """
+    import logging
+    from gamemaker.deflation import expected_max_sharpe
+    with caplog.at_level(logging.WARNING, logger="gamemaker.deflation"):
+        assert expected_max_sharpe(1, 0.25) == 0.0
+    assert "no deflation" in caplog.text
+    assert "trial counter" in caplog.text
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="gamemaker.deflation"):
+        assert expected_max_sharpe(200, 0.0) == 0.0
+    assert "no deflation" in caplog.text, "zero SR variance is the same soft pass"
+
+
+def test_normal_deflation_stays_quiet(caplog):
+    import logging
+    from gamemaker.deflation import expected_max_sharpe
+    with caplog.at_level(logging.WARNING, logger="gamemaker.deflation"):
+        assert expected_max_sharpe(200, 0.25) > 0
+    assert caplog.text == "", "a real deflation is not a warning"
