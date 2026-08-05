@@ -1,0 +1,11 @@
+# D2 Cornucopia — EDGAR fundamentals. Shared core plus edgartools, the one
+# heavy dependency this package needs (httpx, orjson, pandas, rich, ...).
+# Kept out of requirements-core / requirements-dev so CI and the rest of the
+# test suite never need it — cornucopia/edgar/client.py imports it lazily
+# (D-031's pattern, same as cryptofeed/arcticdb in requirements.txt and
+# mlflow/prefect in requirements-services.txt). A node that actually pulls
+# EDGAR fundamentals installs this file.
+
+-r requirements-core.txt
+
+edgartools>=5.40,<6
