@@ -1215,3 +1215,52 @@ explicitly in scope — "Block C hung" is the single most useful line for the ne
 one most likely to be skipped. CLAUDE.md rule 7 now carries it as a standing obligation. This is
 D-061's "the repo is the memory" extended from decisions to actions; the gap was that D-061
 covered what we *decided* and said nothing about what we *did*. FINAL.
+
+**D-076 · 2026-08-06 · The recorder was restarted by hand, twice. And the first real QC report exposed a venue-case bug that made its loudest alarm meaningless.**
+Two conclusions from the first QC run that ever completed.
+
+**(1) Restart cause: established, and it was not a reboot.** `uptime -s` returns 2026-08-05
+18:51:40 — the droplet has been up since before the clock started. The journal shows two manual
+stop/start cycles: `Stopping…` at 06:17:11 → `Started` at 06:17:15, then `Stopping…` at 06:18:04
+→ `Started` at 06:18:08. The first instance had consumed 55min of CPU (≈10h wall clock, matching
+the old clock start); the second lived 49 seconds. So somebody ran `systemctl restart
+commonwealth-recorder` twice in a minute — the shape of the runbook's "update to the latest code"
+block being run, then re-run. The operator reports being the only session now and does not recall
+issuing it, so the specific origin stays unproven; what is settled is that **it was a manual
+restart, not a crash, not the OOM, not a reboot.** The clock runs from 06:18:08 UTC.
+The durable mitigation is already in place: the runbook's update block now carries the mid-clock
+warning, and D-075's operator log means the next such action is visible to every session.
+
+**(2) The first completed QC report immediately found a real bug — in the QC layer itself.** The
+2h run: `QC FAIL: 694 feeds audited, 6 missing, 694 with findings`, in 34 seconds, with progress
+lines throughout. D-075's fixes worked. But the six MISSING feeds were **`kraken book_l2 BTC-USD`
+etc. in lowercase, while the same feeds appeared as findings in UPPERCASE `KRAKEN`** — the data
+was present the entire time. Cause: `config/d1_universe.yaml` names the venue `kraken`; cryptofeed
+reports `KRAKEN` and the recorder stores what the venue says; the reader matched
+`f"{venue}.{symbol}"` exactly.
+
+**Why this is a correctness bug and not cosmetics.** MISSING is described in this module's own
+docstring as "the loudest failure" — the alarm that fires when a feed we *require* has no data. It
+was firing every run on data that existed, which is D-060's cry-wolf failure in the one place it
+must never happen. The dangerous half is the converse: **a genuinely dead Kraken feed would have
+produced a byte-identical report.** The check was not checking anything, and the same expected
+list drives `recorder_health()`, so the 15-minute staleness alarm was equally void. A silent
+false-negative in the feed-presence check is exactly the class of failure the 72h acceptance
+depends on catching.
+
+Fixed by resolving arctic symbols case-insensitively in the reader, and comparing the
+already-audited set case-insensitively so a resolved feed is not then audited a second time as
+"observed-only" (which is why 694 feeds were reported when ~700 markets plus 6 D1 feeds exist).
+Resolution at read time rather than normalization at write time is deliberate: it repairs data
+already on disk, needs no migration, and survives a venue changing its capitalization later. Three
+tests pin it — present-despite-case-mismatch, no-double-audit, and, the one that matters most,
+**a genuinely absent feed is still reported MISSING**, so the fix cannot have made the alarm
+unreachable.
+
+**Still open from the same report, deliberately not guessed at:** every audited feed reported
+gaps (1 per D1 feed, 1–2 per Kalshi market). The D1 gap is almost certainly the 06:17–06:18
+restart, which would make it a **true positive and the audit's first real catch** — but the
+report's gap-detail section carries exact start/end times and has not been read yet. The Kalshi
+gaps are more likely the D-060 pattern (a quiet prediction market is not a recording fault) and
+may indicate the 600s tolerance is wrong for thin markets. Both wait on the report, not on
+speculation. FINAL.

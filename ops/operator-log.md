@@ -48,3 +48,7 @@ happen, as far as every other session and every future session is concerned.
 | 2026-08-06 06:34 | Block B rerun | ⚠️ `fallocate failed: Text file busy` — expected, swap already present; harmless | integrator-7lqpni |
 | 2026-08-06 06:32+ | Block C — QC audit (streaming build) | ❌ **hung, never finished** — ~700 Kalshi feeds × 144 slices (D-075) | integrator-7lqpni |
 | (unrecorded) | Blocks A/B/D/E in an earlier session | ⚠️ operator reports these ran; results were never written to the repo, so no session can see them | other |
+| 2026-08-06 07:47 | Block 1 — restart cause (`uptime -s` + journal) | ✅ **SOLVED**: boot was 2026-08-05 18:51:40, so NOT a reboot. Two manual `systemctl restart` at 06:17:11 and 06:18:04. Clock runs from 06:18:08 | integrator-7lqpni |
+| 2026-08-06 07:54 | Block 2 — QC audit, 2h window | ✅ **FIRST QC REPORT EVER PRODUCED.** exit=1, `QC FAIL: 694 feeds audited, 6 missing, 694 with findings`. Ran in 34s. Adaptive chunking + progress logging both working | integrator-7lqpni |
+| 2026-08-06 ~07:55 | 24h QC run (backgrounded) | ⏳ started by operator; overwrites `data/qc/2026-08-06.md` | integrator-7lqpni |
+| 2026-08-06 08:0x | Delete merged worker branches | ❌ `403` — this session's token cannot delete refs; branches left in place | integrator-7lqpni |

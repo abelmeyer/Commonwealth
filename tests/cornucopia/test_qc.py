@@ -393,3 +393,64 @@ def test_adaptive_chunking_does_not_change_the_verdict():
                          chunk_threshold_rows=10)
     assert fast.rows == sliced.rows
     assert [(g.start, g.end) for g in fast.gaps] == [(g.start, g.end) for g in sliced.gaps]
+
+
+# -- venue case (D-076): the universe says `kraken`, the venue says `KRAKEN` --
+#
+# The first real QC run reported all six expected D1 feeds MISSING — the report's
+# loudest alarm — while simultaneously listing the same data as observed-only
+# findings under `KRAKEN`. The data was present the whole time. The dangerous
+# half is not the noise: a genuinely dead feed produced an identical report, so
+# the "expected feed must exist" check was not checking anything.
+
+class UpperVenueReader(FakeReader):
+    """Stores feeds under an UPPERCASE venue, as cryptofeed reports them."""
+
+    def read_window(self, channel, venue, symbol, start, end):
+        return super().read_window(channel, venue.upper(), symbol, start, end)
+
+    def last_known_ts(self, channel, venue, symbol):
+        return super().last_known_ts(channel, venue.upper(), symbol)
+
+
+def _upper_reader():
+    reader = UpperVenueReader()
+    ts = dense()
+    for symbol in ("BTC-USD", "ETH-USD"):
+        reader.add(S.CHANNEL_BOOK, "KRAKEN", symbol, book_df(ts, symbol=symbol))
+        reader.add(S.CHANNEL_TRADES, "KRAKEN", symbol, trades_df(ts, symbol=symbol))
+    return reader, ts
+
+
+def test_expected_feed_is_found_despite_venue_case_mismatch():
+    """`kraken` in the universe must match `KRAKEN` on disk — data is present."""
+    reader, ts = _upper_reader()
+    report = qc_report(reader, expected_d1_feeds(UNIVERSE),
+                       {S.CHANNEL_BOOK: 60, S.CHANNEL_TRADES: 900},
+                       ts[0], ts[-1])
+    assert report.missing == [], (
+        f"present data reported MISSING: {report.missing} — this is the failure "
+        "that made the loudest alarm in the report permanently meaningless"
+    )
+
+
+def test_case_mismatch_does_not_audit_the_same_feed_twice():
+    """Once as expected, never again as observed-only."""
+    reader, ts = _upper_reader()
+    report = qc_report(reader, expected_d1_feeds(UNIVERSE),
+                       {S.CHANNEL_BOOK: 60, S.CHANNEL_TRADES: 900},
+                       ts[0], ts[-1])
+    seen = [(f.channel, f.symbol.lower()) for f in report.feeds]
+    assert len(seen) == len(set(seen)), f"feed audited twice: {seen}"
+
+
+def test_a_genuinely_absent_expected_feed_is_still_missing():
+    """The fix must not make MISSING unreachable — that is the whole check."""
+    reader, ts = _upper_reader()
+    del reader.store[(S.CHANNEL_BOOK, "KRAKEN", "BTC-USD")]
+    report = qc_report(reader, expected_d1_feeds(UNIVERSE),
+                       {S.CHANNEL_BOOK: 60, S.CHANNEL_TRADES: 900},
+                       ts[0], ts[-1])
+    assert any(c == S.CHANNEL_BOOK and s == "BTC-USD" for _, c, s in report.missing), (
+        "a truly absent feed must still be reported MISSING"
+    )

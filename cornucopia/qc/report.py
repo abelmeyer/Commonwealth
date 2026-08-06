@@ -327,12 +327,16 @@ def qc_report(
     """
     report = QCReport(window_start=window_start, window_end=window_end)
 
+    # Venue case is not identity (D-076): the universe says `kraken`, the venue
+    # reports `KRAKEN`. The reader resolves that when reading, so this set must
+    # too — otherwise a feed audited as EXPECTED is audited a second time as
+    # observed-only, and the report lists the same data twice.
     audited = set()
     for venue, channel, symbol in expected:
         log.info("auditing expected feed %s %s %s", venue, channel, symbol)
         feed = _audit_feed(reader, venue, channel, symbol, tolerances[channel],
                            window_start, window_end, chunk)
-        audited.add((venue, channel, symbol))
+        audited.add((venue.lower(), channel, symbol.lower()))
         if feed is None:
             report.missing.append((venue, channel, symbol))
         else:
@@ -341,7 +345,8 @@ def qc_report(
     # Observed-only channels (D3) and any unexpected-but-present feeds: audit
     # what exists, expect nothing.
     for channel in S.SCHEMAS:
-        observed = [f for f in reader.list_feeds(channel) if (f[0], channel, f[1]) not in audited]
+        observed = [f for f in reader.list_feeds(channel)
+                    if (f[0].lower(), channel, f[1].lower()) not in audited]
         if observed:
             # D3 discovers ~700 Kalshi markets dynamically. A run that prints
             # nothing for minutes is indistinguishable from a hang — which is

@@ -40,6 +40,30 @@ class ArcticReader:
             return None
         return self._arctic[channel]
 
+    def _resolve(self, lib, venue: str, symbol: str) -> Optional[str]:
+        """Stored arctic symbol for a feed, matched case-insensitively (D-076).
+
+        The versioned universe writes the venue as ``kraken``; cryptofeed
+        reports it as ``KRAKEN``, and the recorder stores what the venue says.
+        Exact matching therefore made every expected D1 feed look MISSING while
+        the same data was audited a second time as "observed-only" — the loudest
+        alarm in the report, fired permanently, on data that was present. Worse
+        than the noise: a genuinely dead feed would have produced an identical
+        report, so the check was not checking anything.
+
+        Resolving here rather than normalizing at write time is deliberate: it
+        fixes data already on disk, needs no migration, and cannot be defeated
+        by a venue that changes its capitalization later.
+        """
+        exact = f"{venue}.{symbol}"
+        if lib.has_symbol(exact):
+            return exact
+        want = exact.lower()
+        for candidate in lib.list_symbols():
+            if candidate.lower() == want:
+                return candidate
+        return None
+
     def list_feeds(self, channel: str) -> List[Tuple[str, str]]:
         lib = self._lib(channel)
         if lib is None:
@@ -62,8 +86,8 @@ class ArcticReader:
         lib = self._lib(channel)
         if lib is None:
             return None
-        arctic_symbol = f"{venue}.{symbol}"
-        if not lib.has_symbol(arctic_symbol):
+        arctic_symbol = self._resolve(lib, venue, symbol)
+        if arctic_symbol is None:
             return None
         return _restore_utc(lib.read(arctic_symbol, date_range=(start, end)).data)
 
@@ -79,8 +103,8 @@ class ArcticReader:
         lib = self._lib(channel)
         if lib is None:
             return None
-        arctic_symbol = f"{venue}.{symbol}"
-        if not lib.has_symbol(arctic_symbol):
+        arctic_symbol = self._resolve(lib, venue, symbol)
+        if arctic_symbol is None:
             return None
         try:
             return int(lib.get_description(arctic_symbol).row_count)
@@ -91,8 +115,8 @@ class ArcticReader:
         lib = self._lib(channel)
         if lib is None:
             return None
-        arctic_symbol = f"{venue}.{symbol}"
-        if not lib.has_symbol(arctic_symbol):
+        arctic_symbol = self._resolve(lib, venue, symbol)
+        if arctic_symbol is None:
             return None
         tail = lib.tail(arctic_symbol, 1).data
         if tail is None or tail.empty:
