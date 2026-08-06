@@ -3,7 +3,7 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-06 (🔴🔴 **VPS DISK FULL — recorder ACTIVELY DROPPING DATA in a crash loop since ~13:17 UTC** (D-078); mitigation applied, real fix (disk resize) needs the operator; suite 1,726) — **SESSION HANDOFF at the end of this file, read it first**
+**Last updated:** 2026-08-06 late evening (🚧 **six PRs open, none mergeable — GitHub Actions is not assigning runners** (D-089); PR #46 HELD, its `--prune` destroys unarchived data (D-087); suite 1,776) — **SESSION HANDOFF at the end of this file, read it first**
 **Current phase:** Phase 0 — Pre-registration + recorder
 **Overall status:** 🟠 **Recording on the VPS, but the 72h clock has now broken twice today: manual restarts at 06:17/06:18 (D-076), then a REAL 15-minute all-symbol gap 07:01–07:16 UTC (D-077, suspected CPU starvation by the runaway pre-adaptive QC scan). Clock runs from 2026-08-06 07:16:05 UTC → completes ~2026-08-09 07:16 UTC.** ⚠️ Kalshi feeds silent from ~07:08 in the same report — poller liveness unverified (D-077) (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). The clock survives crashes, reboots and a closed laptop; what it does not survive is a manual restart, which is what happened. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 RECORDING CONTINUOUSLY** — `commonwealth-kalshi` systemd unit active on the VPS since 2026-08-06 (347 markets/cycle, 7,777 book rows, 36,243 trades). All eight worker tracks (round 1 + round 2) merged. ✅ **The QC audit WORKS** — after the OOM (D-071), the stall (D-075) and the venue-case bug (D-076), the adaptive build produced the first real 2h and 24h reports on 2026-08-06; the 24h gap detail is analyzed in D-077.
 **Test suite:** **1,723 passed, 1 skipped** (the one skip is the streamlit-gated dashboard test; reproducing the full count needs `-r requirements-dev.txt -r requirements-optionslab.txt -r requirements-services.txt -r requirements-missioncontrol.txt` — without them the suite shows fewer, honestly reported); run `python -m pytest`
@@ -181,7 +181,7 @@
 ---
 
 
-## 🔴 SESSION HANDOFF — 2026-08-06 (late, read this first)
+## 🔴 SESSION HANDOFF — 2026-08-06 (late evening, read this first)
 
 **Read `ops/operator-log.md` before asking the operator to run anything.**
 Parallel sessions share nothing but this repo; that file is the only record of
@@ -189,51 +189,76 @@ what has actually been run on the machine. Append to it the moment a result
 comes back (CLAUDE.md rule 7, D-075).
 
 **State**
-- **72h clock RESET to 2026-08-06 06:18:08 UTC** → completes ~2026-08-09 06:18
-  UTC. `NRestarts=0` with a fresh `ActiveEnterTimestamp` = manual restart or
-  reboot; **cause not established** (`uptime -s` distinguishes them). NOT the
-  OOM — that killed the QC process, not the recorder.
+- **72h clock runs 2026-08-06 07:16:05 UTC → ~2026-08-09 07:16 UTC** (D-077).
 - **Nothing restarts `commonwealth-recorder` before 2026-08-09.** `git pull` is
   safe; `systemctl restart` is not. D-060 deploys after the clock.
-- **D3 poller** live. **Swap** 2 GB active. MLflow / Supabase / Slack live.
-- Suite **1,723 passed, 1 skipped**. All eight worker tracks merged.
+- VPS disk ~556 MB free, depth reduced 10→3, **no swap reserve left**.
+  `git pull` on the VPS is still broken pending the credential fix (D-083).
+- Suite **1,776 passed / 1 skipped** on main. Track J merged (PR #42).
 
-**⚠️ The QC audit has never once produced a report.** Two failures so far:
-OOM-killed (D-071), then hung on ~700 tiny Kalshi feeds (D-075). The adaptive
-build is merged and unrun. This is still the 72h acceptance evidence and still
-the highest-value operator task. Start with a SHORT window
-(`QC_WINDOW_HOURS=2`) to prove the pipeline before asking for 24h.
+**🚧 SIX PRs open and NONE can merge: GitHub Actions is not assigning runners.**
+Jobs sit ~15 minutes with `runner_id: 0`, get cancelled, and the run then reads
+`conclusion: failure` **though no test ever ran**. Two runs that looked red on
+#42 and #43 were exactly this. D-037 conditions merging on three green required
+checks, and routing around an unavailable check is forbidden — so the queue
+holds. The symptom began after the repo went private (D-074), where Actions
+minutes are metered; that is a hypothesis the operator settles in one look at
+the billing page. **This is the top blocker.** (D-089)
+
+| PR | Track | Reviewed | Verdict |
+|----|-------|----------|---------|
+| #41 | L Mission Control realtime | yes | clear to merge; read-only scan should glob the package |
+| #43 | K Arena validation | yes | clear to merge (D-086 records its detection floor) |
+| #44 | N lifecycle | yes, against the REAL TrialRegistry | clear to merge |
+| #45 | M storage benchmark | yes, by running it | clear to merge; finding in D-090 |
+| #46 | P archive/prune | yes, adversarially | **HELD — destroys unarchived data (D-087)** |
+| #47 | O gauntlet pipeline | suite green only | full review pending |
+
+**⚠️ PR #46 must not merge as-is.** `--prune` deletes from the beginning of
+time, so an archive that *verifies* is not an archive that *covers*: dropping
+one shard record left every survivor verifying while prune destroyed 10,081
+rows held in no copy. Fix written and green (23/23) but NOT pushed — it belongs
+on the worker branch or on the integrator branch straight after that merge.
+Patch: `scratchpad/archive-coverage-fix.patch`, reproduction in D-087.
+
+**⚠️ CI cannot see any test that needs a native dependency.** All 461 lines
+guarding the delete path skip under `requirements-dev.txt`. Green checks would
+have waved a data-destroying tool through. **Any PR whose tests are skip-gated
+now gets its suite run by hand at review time** (D-088).
+
+**⚠️ The QC audit has never once produced a report.** OOM (D-071), then a hang
+on ~700 tiny Kalshi feeds (D-075), then a venue-case bug that voided the MISSING
+check (D-076). Start with `QC_WINDOW_HOURS=2` to prove the pipeline.
 
 **⚠️ Nothing in this repo has touched real recorded data.** Loaders, cost
-model, Arena, audits: all synthetic only. Every cost parameter is a documented
-GUESS and `costs.calibrate` has never run. "Phase 2 is built" means built and
+model, Arena, audits: synthetic only. Every cost parameter is a documented
+GUESS; `costs.calibrate` has never run. "Phase 2 is built" means built and
 unvalidated.
 
 **First actions**
-1. Read CLAUDE.md (rules 5–8), `ops/operator-log.md`, this file, DECISIONS
-   D-064..D-075.
-2. Verify: `git log --oneline -5`, `python -m pytest`, open PRs via GitHub MCP.
-3. Re-run the QC audit (short window first) and record the outcome in the
-   operator log whichever way it goes.
+1. Read CLAUDE.md (rules 5–8), `ops/operator-log.md`, this file, D-085..D-090.
+2. Check whether Actions is assigning runners again; if so, merge the five
+   cleared PRs, then land the #46 fix.
+3. Re-run the QC audit (short window first) and record the outcome either way.
 4. Then: point the loaders at the real store; run `costs.calibrate` on recorded
    Kraken frames to replace guessed parameters with measurements.
 
-**Round-3 worker tracks charted 2026-08-06 (docs/parallel-tracks.md): J sweep
-harness (frontier/high), K Arena validation incl. the planted-leak acceptance
-(Sonnet/high), L Mission Control Realtime (Sonnet/low).** All overnight-safe:
-no VPS, no credentials, disjoint scopes. The integrator has scheduled hourly
-self-wakeups to review/merge their PRs overnight (see ops/operator-log.md).
-
-**Open operator items**: QC re-run; `uptime -s` to establish the restart cause;
-the D-072 count probe; the D-065 status token (approved, not installed); the
-private-repo flip (D-074, approved in principle); yes/no on halving the CI
-double-run. D-007 stays deferred (D-063).
+**Open operator items**: the Actions/billing check (blocks everything); VPS disk
+cleanup; the `git pull` credential fix (D-083); `tools/store_stats.py` on the
+live store — now the gating measurement for D-090's compaction question; the QC
+re-run; `uptime -s`; whether to raise `N_SHUFFLES` given the measured detection
+floor (D-086); the SPEC gap where a benched tribute has no path to death
+(D-089). D-007 stays deferred (D-063).
 
 **Environment**: no `ssh`, and the proxy 403s CONNECT to every non-allowlisted
 host (D-073) — all VPS actions go through the operator. Full suite needs
-`requirements-dev` + `-optionslab` + `-services` + `-missioncontrol`.
+`requirements-dev` + `-optionslab` + `-services` + `-missioncontrol`; add
+`arcticdb` by hand to review anything touching the store.
+
+**Standing obligation**: the D-065 status token has **no expiration**. If this
+channel ever becomes unnecessary, say so explicitly so the operator can revoke
+it (docs/vps-observability.md).
 
 **Known debt**: nothing validated against real data (above); `sr_variance`
-caller-supplied (D-067); `Order.side` unvalidated (D-069); `_causal_frame`'s
-`ts_col` leakage affordance (D-067); EDGAR unverified against the live SEC API;
-no `config/d2_universe.yaml`; Mission Control Realtime not wired (D-070).
+caller-supplied (D-067); `_causal_frame`'s `ts_col` leakage affordance (D-067);
+EDGAR unverified against the live SEC API; no `config/d2_universe.yaml`.
