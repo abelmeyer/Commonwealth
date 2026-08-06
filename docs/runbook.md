@@ -227,6 +227,36 @@ systemctl restart commonwealth-recorder
 systemctl is-active commonwealth-recorder
 ```
 
+## How VPS blocks are written (D-065) — read this before copying one
+
+Every VPS block below is a **single `ssh` line with the remote commands quoted
+inside it**, never `ssh` on one line followed by loose commands on the next.
+This is not style. On 2026-08-06 a multi-line block whose first line was `ssh`
+lost its remaining six lines: the local terminal echoed them while the SSH
+handshake was still completing, and they were swallowed before the remote shell
+existed. The QC audit that block was supposed to run simply never ran, and
+nothing in the output said so — it looked like a clean session.
+
+The quoted form is atomic: the commands travel as one argument and either all
+run remotely or the connection fails loudly.
+
+If a block is already being pasted into a shell **on the VPS**, its leading
+`ssh` line will fail with `Permission denied (publickey)` (the key lives on the
+Mac, not the droplet) and the rest still runs correctly. That warning is
+cosmetic in that situation.
+
+## One-command VPS status (D-065)
+
+Replaces the three separate ask-blocks. Read-only — it inspects units, disk,
+logs and the latest QC report and starts/stops nothing. Run on the home node.
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && bash tools/vps_status.sh'
+```
+
+Paste the whole markdown block back. To make this automatic (no operator in the
+loop at all), see `docs/vps-observability.md` and the publish section below.
+
 ## Run the QC audit on the VPS (D-064)
 
 `run_qc.py --once` audits the last 24h of the store in place: gap scan
@@ -236,12 +266,7 @@ so it is safe to run any time, including mid-clock. Exit code 0 means the
 audit found nothing; the report lands in `data/qc/YYYY-MM-DD.md` either way.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215
-cd /opt/commonwealth
-git pull
-.venv/bin/python run_qc.py --once
-echo "exit=$?"
-cat "data/qc/$(ls -t data/qc | head -1)"
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && .venv/bin/python run_qc.py --once; echo "exit=$?"; cat "data/qc/$(ls -t data/qc | head -1)"'
 ```
 
 Paste back the `exit=` line and the report. This is how the 72h acceptance is
@@ -250,7 +275,11 @@ from the absence of Slack alerts. While the pre-D-060 recorder build is still
 running, **trade**-gap findings up to 300s are expected false positives
 (D-060); any **book** gap over 30s is real.
 
-## Launch the D3 Kalshi poller on the VPS (D-064)
+## Launch the D3 Kalshi poller on the VPS (D-064) — ✅ DONE 2026-08-06
+
+Kept for reference and for rebuilding the node from scratch. The unit is
+installed and `active`; to restart it after a code update, use the block in
+"Restart the Kalshi poller" below instead — it is the safe one to run mid-clock.
 
 The poller shares the recorder's ArcticDB store (its own `kalshi_book` /
 `kalshi_trades` libraries — no symbol overlap with the recorder, which is the
@@ -259,11 +288,7 @@ its own systemd unit, so starting it never touches the recorder process or
 the 72h clock. All deps are already in the VPS venv (`requirements.txt`).
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215
-cd /opt/commonwealth
-git pull
-grep -q KALSHI_NODE_ID .env || echo "KALSHI_NODE_ID=vps-nyc3" >> .env
-.venv/bin/python run_kalshi_poller.py --once
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && { grep -q KALSHI_NODE_ID .env || echo "KALSHI_NODE_ID=vps-nyc3" >> .env; } && .venv/bin/python run_kalshi_poller.py --once'
 ```
 
 Expect the summary line: `markets=` (~347), `book_rows=` and `trade_rows=`
@@ -299,4 +324,76 @@ recorder checks:
 ```bash
 systemctl status commonwealth-kalshi --no-pager
 tail -10 /opt/commonwealth/data/kalshi.log
+```
+
+## Restart the Kalshi poller (D-066)
+
+**Safe mid-clock.** The Kalshi poller is a different process from the recorder;
+restarting it does not touch `commonwealth-recorder` and cannot reset the 72h
+zero-gap window. Use this after any code update that touches `cornucopia/kalshi`.
+Run on the home node.
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && systemctl restart commonwealth-kalshi && sleep 150 && systemctl is-active commonwealth-kalshi && grep -E "cycle done|trade-size|unparseable" data/kalshi.log | tail -5'
+```
+
+Expect `active`, one `cycle done:` line, and — the point of the D-066 build —
+any `trade-size` warning showing the RAW count value behind the ~1,600
+`dropped_unparseable` trades per cycle. Paste those lines back; they decide
+whether the rounding is wrong or the trades are genuinely empty.
+
+## Add the Kalshi Slack webhook to the VPS
+
+The VPS logs `alert (no webhook configured)` because only the recorder's
+webhook is in its `.env`. Alerting is log-only until this is added — harmless,
+but the poller's failure alerts are not reaching the phone. Run on the home
+node, substituting the `#qc` webhook URL already in the Mac's `.env`.
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'grep -q KALSHI_SLACK_WEBHOOK_URL /opt/commonwealth/.env || echo "KALSHI_SLACK_WEBHOOK_URL=PASTE_URL_HERE" >> /opt/commonwealth/.env; systemctl restart commonwealth-kalshi; sleep 5; systemctl is-active commonwealth-kalshi'
+```
+
+## Publish VPS status automatically (D-065)
+
+Turns the paste-back loop into a channel any Claude session reads by itself.
+Requires a **fine-grained** GitHub token: github.com → Settings → Developer
+settings → Personal access tokens → Fine-grained tokens → Generate new token →
+Repository access: **Only select repositories** → `abelmeyer/Commonwealth` →
+Repository permissions: **Contents: Read and write** → Generate.
+
+That token can write to this one repo and nothing else. It is not shell access
+to the droplet, and it never enters a Claude session. Rationale in
+`docs/vps-observability.md`.
+
+Run on the home node, substituting the generated token:
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'echo "GITHUB_STATUS_TOKEN=PASTE_TOKEN_HERE" >> /opt/commonwealth/.env && cd /opt/commonwealth && set -a && . ./.env && set +a && bash tools/vps_status.sh --publish'
+```
+
+Expect `published to ops/vps-status`. Then install the 15-minute timer:
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cat > /etc/systemd/system/commonwealth-status.service <<UNITEOF
+[Unit]
+Description=Publish Commonwealth VPS status
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/commonwealth
+EnvironmentFile=/opt/commonwealth/.env
+ExecStart=/bin/bash /opt/commonwealth/tools/vps_status.sh --publish
+UNITEOF
+cat > /etc/systemd/system/commonwealth-status.timer <<UNITEOF
+[Unit]
+Description=Publish Commonwealth VPS status every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target
+UNITEOF
+systemctl daemon-reload && systemctl enable --now commonwealth-status.timer && systemctl list-timers commonwealth-status.timer --no-pager'
 ```

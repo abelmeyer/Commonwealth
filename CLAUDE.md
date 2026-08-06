@@ -41,6 +41,13 @@ BINDING. Read both before doing anything.
    copy-pasted cleanly and is the format the user has to retype by hand. If it is a command
    for the user to run, it is a block on its own line, and it says which machine to run it on
    (home node / VPS) in the sentence introducing it.
+   **A block that runs on the VPS is ONE `ssh` line with the remote commands quoted inside it**
+   (D-065, 2026-08-06) — never `ssh` on line 1 followed by loose commands on later lines. The
+   local terminal echoes those later lines while the SSH handshake is still completing and they
+   are swallowed before a remote shell exists; on 2026-08-06 this silently ate a QC audit and
+   the output still looked clean. Same root cause as the zsh-comment and wrong-terminal
+   failures: **a block that can partially execute eventually will, and partial execution is
+   silent.** Prefer one atomic command per block over a sequence that can half-land.
 7. DURABLE INFO GOES IN THE REPO (user request, 2026-08-04): anything the user will want to
    look up again — operational command blocks, model/effort tiering, setup click-paths,
    glossaries — is written to `docs/` (runbook.md, parallel-tracks.md) and referenced from
