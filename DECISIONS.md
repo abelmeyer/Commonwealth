@@ -896,3 +896,46 @@ the restatement is earned: **every `continue`, every `or {}`, every bare default
 normalization path is a silent data-loss channel until it is made to report.** The poller restart
 that picks this up is safe mid-clock: it is a different process from the recorder and cannot
 touch the 72h window. FINAL.
+
+**D-067 · 2026-08-06 · Track F merged: the leak oracle is live, and it was verified against leaks its author never wrote.**
+PR #29 turns the three placeholder lookahead audits into real tests over a new `cornucopia/loaders/`
+package (PIT store contract, `PITLoader` with a two-timestamp guard, `PITUniverse`, and reference
+causal features as the audit subjects). D-062 tiered this track frontier/high for one reason: it
+BUILDS the oracle that checks everything downstream, and nothing checks the oracle. A leak test
+that cannot fail converts an admitted hole into false confidence — strictly worse than the honest
+skip it replaces.
+
+**So the review did not accept the worker's own planted-violation tests as proof.** A detector
+validated only against leaks its author also designed is circular: it may discriminate on the
+author's imagination rather than on leakage. The integrator re-implemented audit #1 from first
+principles (erase every row with `known_ts > t`, recompute, require byte-identical values at
+`t' <= t`) and ran it against three leaks the worker never saw: a centered `(t-w/2, t+w/2]`
+window, a full-sample mean, and a `shift(-1)` next-trade price. Result: the honest
+`trailing_return` stayed byte-identical across three cutoffs, and **all three novel leaks were
+caught**, with vacuity guards asserting real rows were erased and real values compared. The
+detector discriminates on leakage. Merged on that basis plus three green checks.
+
+Verified independently, not taken on report: `tests/lookahead` 36 passed / **0 skipped** (the
+skips are genuinely gone, not reworded); full suite 1,570 passed / 0 skipped on merged main;
+diff is pure addition across 10 files with nothing outside charter scope; `event_ts` appears in
+`features.py` only in docstrings and in `pit.py` only inside the violation guard, so the
+two-timestamp rule holds structurally rather than by convention.
+
+**Ratified as faithful implementation choices** (the worker's five candidates, all pinned by
+tests): ArcticStore delegating to the QC `ArcticReader` rather than reimplementing disk access;
+`on_leak="raise"` by default with an explicit `leak_tolerance` for documented venue clock skew;
+`from_store` retirement dated `last_seen + stale_after` rather than `last_seen`, which is the
+honest choice — the earliest moment we could have CONCLUDED a feed was gone, not the hindsight
+moment it fell silent; a scipy-free Spearman IC to keep the CI install lean (D-031); and the
+reference features living in the loaders package as audit subjects, with Track G expected to
+import the PIT primitives rather than duplicate them.
+
+**Integration debt recorded, not blocking:** (1) `_causal_frame` takes a `ts_col` parameter whose
+only production use is `known_ts` — it exists so tests can demonstrate an `event_ts`-keyed leak.
+It is a documented affordance for leakage in production code; the audit catches misuse, which is
+the point, but a future strategy author passing `ts_col=S.EVENT_TS` is a real path and worth
+closing when the Arena's strategy layer lands. (2) **Everything here has only ever run on
+synthetic data** — no loader has yet touched the actual VPS store, so "the loaders work" means
+"against `tools/synth_market_data.py`". Reading real recorded Kraken data is the next honest
+test. (3) `tests/lookahead/README.md`'s status table still calls audits #1-#3 pending; the worker
+correctly left it alone as integrator-owned. FINAL.
