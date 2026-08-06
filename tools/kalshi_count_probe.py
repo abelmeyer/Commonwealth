@@ -26,7 +26,14 @@ access to Kalshi.
 """
 from __future__ import annotations
 
+import sys
 from collections import Counter
+from pathlib import Path
+
+# Scripts in tools/ run with tools/ as sys.path[0], not the repo root — the
+# same line every other tool here carries, and the one this script shipped
+# without (operator hit ModuleNotFoundError on first run, 2026-08-06).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cornucopia.kalshi.client import KalshiClient
 from cornucopia.kalshi.config import KalshiPollerConfig

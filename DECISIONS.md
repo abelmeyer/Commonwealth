@@ -1264,3 +1264,42 @@ report's gap-detail section carries exact start/end times and has not been read 
 gaps are more likely the D-060 pattern (a quiet prediction market is not a recording fault) and
 may indicate the 600s tolerance is wrong for thin markets. Both wait on the report, not on
 speculation. FINAL.
+
+**D-077 · 2026-08-06 · First 24h QC report read in full: the leading-edge gaps are explained, but the clock is broken AGAIN — a real 15-minute D1 gap at 07:01–07:16 UTC — and the Kalshi poller went silent at ~07:08.**
+The 24h report (window 2026-08-05 07:54:40 → 2026-08-06 07:54:40) completed in seconds on the
+adaptive build. Reading its gap detail rather than its headline:
+
+**Explained, not findings:** every feed shows a huge leading-edge gap — D1 ~41,930s ending
+2026-08-05 19:33, Kalshi ~67,400s ending 2026-08-06 02:38. Those are simply "before recording
+existed": the VPS recorder first started 19:33:24 on 08-05 and the Kalshi unit was installed
+02:40 on 08-06. The window reaches back before either. A QC window that predates the recorder
+will always report this; it is the edge-detection working as designed, not data loss.
+
+**Real finding #1 — the new clock is already broken.** All three D1 symbols gap in BOTH channels
+simultaneously: book 07:01:02 → 07:16:05 (903s), trades ~07:01 → ~07:18 (1,038–1,047s). A
+simultaneous all-symbol, both-channel silence is process-level, not market quiet — and it sits
+INSIDE the clock that started 06:18:08. Fifteen minutes of book tape is missing. **The zero-gap
+window therefore restarts from 07:16:05 UTC (completes ~2026-08-09 07:16 UTC)**, taking the
+report at its word rather than arguing the gap is "explained": a hole in the tape is a hole.
+Leading hypothesis, flagged as hypothesis: the 06:31:59 QC run on the pre-adaptive build (the
+~100k-read scan) was still grinding through its heaviest D1 slices around then on a 1-vCPU box —
+CPU/IO starvation stalling the recorder's event loop into a websocket drop + reconnect. Not
+proven; the journal around 07:01 and the fate of that process decide it. **This is the D-071
+correction validated in the ugliest way: the audit did interfere with the recording it audits,
+just via CPU rather than the OOM killer.** The adaptive build removes the 100k-read behaviour;
+the standing rule becomes: never run the heavy audit form while a clock is live (the adaptive
+form ran in seconds and is fine).
+
+**Real finding #2 — the Kalshi poller may be down right now.** Every Kalshi feed shows a
+trailing-edge gap: last rows 07:06–07:09, then nothing to the window end at 07:54 — ~46 minutes
+of silence against a 120s poll cadence, far beyond the 600s tolerance. Same time neighbourhood as
+finding #1, same suspected cause. Unlike the recorder (which visibly recovered at 07:16 and wrote
+clean through the window end), the poller has NOT been shown to recover. `systemctl is-active
+commonwealth-kalshi` plus the log tail settles it; `Restart=always` only helps if the process
+died rather than wedged.
+
+**Also from this run's failure mode: the count probe shipped without the `sys.path` bootstrap
+every other tools/ script carries** — `ModuleNotFoundError` on first operator run. Fixed with the
+same line the neighbouring tools use. The lesson is about review, not paths: the script was
+syntax-checked and import-checked from the repo root, which is precisely the environment that
+masks the bug. FINAL.
