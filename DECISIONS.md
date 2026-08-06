@@ -1557,3 +1557,75 @@ the required-check set is untouched. It was flagged to the operator twice (D-074
 eight tracks launched) without objection, and it is a one-line revert. Recorded here explicitly so
 the change is visible rather than buried in a diff, since the rule it sits near is a safety rule.
 FINAL.
+
+**D-085 · 2026-08-06 · Track J merged: N cannot be under-counted, verified by a failure mode its own tests could not reach.**
+PR #42 adds `sweep/` — a parameter-sweep harness that registers **every planned cell as an MLflow
+trial before the first cell executes**, then runs them through `arena.Engine` with the real
+`costs` model. Tiered frontier under D-062 because it feeds the trial counter, and an
+under-counted N silently inflates every DSR the project will ever compute.
+
+**Its own proof is good but self-designed**, so review attacked the invariant from angles the
+worker did not test. All passed:
+- **`SystemExit` mid-sweep** — a `BaseException` that no `except Exception` clause can catch,
+  raised while constructing cell 2 of 5. It propagated out of `run()` as it should, and
+  `trial_count()` was still **5**. This is the decisive one: it proves the claim is *structural*
+  (registration completed before execution began) rather than a property of careful exception
+  handling, which is exactly what the worker asserted and exactly what a hostile test should
+  target. It is also the closest reachable analogue of the SIGKILL/power-loss case.
+- **Scope alignment** — the count a DSR consumer would actually query. `trial_count(family,
+  district)` for the sweep's own scope == planned; a *different* family reads 0 (no cross-scope
+  inflation); global N sees them. A harness that counted into the wrong scope would be invisible
+  to its own tests and catastrophic downstream.
+- **Grid snapshot** — mutating the caller's cell list *and* the list returned by `cells()` after
+  construction changed nothing about what ran or what was counted.
+- **`run()` is once-only** (RuntimeError on the second call, no double-increment), and
+  **no-trade cells still count** and stay in the record rather than being quietly dropped.
+
+Suite 1,776 passed / 1 skipped; diff is pure addition, nothing outside `sweep/` and `tests/sweep/`.
+
+**Ratified as reported**, with the worker's three flags recorded rather than silently accepted:
+(1) per-cell metrics are NOT attached to MLflow runs, because registration precedes execution and
+`TrialRegistry` deliberately exposes no update API (D-039) — the count wins over metric-richness,
+which is the correct priority; restoring both needs a registry-owned `log_metrics` extension, not
+a reach-around. (2) `sweep/adapter.py` duplicates the seam Track K wires in `arena/` — both
+workers independently discovered the same units mismatch (asset units vs USD notional;
+day-fraction vs int hour), which is corroboration, not conflict; the adapter should shrink to
+Track K's path now that K is landing. (3) `sharpe_variance()` uses ddof=1 across per-cell
+Sharpes as V[SR_n]. FINAL.
+
+**D-086 · 2026-08-06 · Track K merged: the Phase 2 leak acceptance holds — and its detection floor is now MEASURED at roughly a 65% directional hit rate.**
+PR #43 closes the D-069 debt (`Order.side` now coerces/raises at construction instead of failing
+deep inside `Engine._execute`), wires `costs.aggregate.cost` into the Engine through
+`make_production_engine` with **one shared `MidPriceTracker`** so the price the cost model is
+quoted against and the price the fill executes at are structurally the same read, adds two
+reference strategies, and delivers the Phase 2 acceptance: a leaky Arena strategy caught by the
+shuffle audit while honest ones pass.
+
+**The finding this review adds, which no test in the project measured:** the worker proved the
+audit catches a full peek (IC ≈ 0.87) and a partial-horizon peek (IC ≈ 0.2). Neither establishes
+*how weak a leak can get before it slips through* — the realistic bug shape. Probing that required
+care: a first attempt varied how often a strategy cheated but let that also change how many orders
+it emitted, which diluted the signal and produced a fake cliff (IC 0.87 → 0.04 between p=1.0 and
+p=0.7). Holding order cadence constant and varying only the fraction of correct sides gives a
+clean monotonic curve:
+
+```
+p=1.00  mean|IC| 0.755  CAUGHT      p=0.60  mean|IC| 0.048  undetected
+p=0.90  mean|IC| 0.463  CAUGHT      p=0.55  mean|IC| 0.022  undetected
+p=0.80  mean|IC| 0.321  CAUGHT      p=0.50  mean|IC| 0.072  undetected (correct — fair coin)
+p=0.70  mean|IC| 0.188  CAUGHT
+```
+
+**The detection floor sits near p ≈ 0.65.** A leak conferring a 70%+ directional hit rate is
+caught; one conferring 60% is not. That matters because **60% directional accuracy is an
+extraordinary edge in real trading** — a leak of exactly that strength is both highly profitable
+and invisible to this gate. The p=0.5 control reading 0.072 also shows the measurement's own noise
+floor is ~0.05–0.13 at 5 shuffles, so the 0.15 threshold sits only ~1.5–2x above noise; that is
+what sets the floor, and more shuffles (or more evaluation points) would lower it.
+
+**This is a limitation, not a defect** — the audit does what it claims and is one gate among
+several, with DSR and PBO attacking overfitting statistically. But "Phase 2 acceptance met" should
+be read precisely: *gross leakage is caught; moderate leakage is not*. Recorded so no future
+session mistakes a green shuffle audit for proof of no leakage. Raising N_SHUFFLES is the cheap
+lever if the floor is judged too high — an operator/integrator call, not a worker one, since
+tightening the threshold trades sensitivity against false positives on honest strategies. FINAL.
