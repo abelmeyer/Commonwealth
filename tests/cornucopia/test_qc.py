@@ -242,3 +242,71 @@ def test_health_flags_stale_and_never_recorded():
     assert by_feed[("kraken", S.CHANNEL_BOOK, "BTC-USD")].age_seconds == pytest.approx(3 * 3600)
     assert by_feed[("kraken", S.CHANNEL_TRADES, "ETH-USD")].age_seconds is None
     assert len(stale) == 2
+
+
+# -- streaming audit (D-071): chunking must never change the report -----------
+#
+# The first real VPS run of run_qc.py was OOM-killed (exit 137) reading a 24h
+# depth-10 L2 window on a 1 GB droplet, so the audit now reads the window in
+# slices. That turns a correctness question into the important one: does the
+# answer depend on the slice size? It must not, or the chunk setting silently
+# rewrites the 72h acceptance evidence.
+
+def test_gap_scanner_matches_find_gaps_at_every_chunk_size():
+    """Streaming and all-at-once must agree, for any chunking of the input."""
+    from cornucopia.qc.report import GapScanner
+
+    ts = dense().delete(slice(100, 340))  # same 2h hole as the interior test
+    series = pd.Series(ts)
+    start, end = series.iloc[0], series.iloc[len(series) - 1]
+    expected = find_gaps(series, 60, start, end)
+
+    for n_chunks in (1, 2, 3, 7, 13, 50):
+        scanner = GapScanner(60, start, end)
+        size = max(1, len(series) // n_chunks)
+        for i in range(0, len(series), size):
+            scanner.feed(series.iloc[i:i + size])
+        assert scanner.finish() == expected, (
+            f"chunking into {n_chunks} changed the gap verdict — the chunk size "
+            "is a memory knob and must never be a correctness knob"
+        )
+
+
+def test_gap_scanner_finds_the_boundary_gap_a_naive_per_slice_scan_would_miss():
+    """The gap that falls BETWEEN two slices is the one chunking can lose."""
+    from cornucopia.qc.report import GapScanner
+
+    first = pd.date_range("2026-03-01T00:00:00Z", periods=5, freq="1s")
+    second = pd.date_range("2026-03-01T02:00:00Z", periods=5, freq="1s")
+    scanner = GapScanner(60, first[0], second[-1])
+    scanner.feed(pd.Series(first))
+    scanner.feed(pd.Series(second))
+    gaps = scanner.finish()
+    assert len(gaps) == 1, "the silence spanning the slice boundary is a real gap"
+    assert gaps[0].start == first[-1] and gaps[0].end == second[0]
+
+
+def test_chunked_qc_report_equals_unchunked():
+    """End-to-end: the whole report is identical however the window is sliced.
+
+    Deliberately a SHORT window with fine slices: the property under test is
+    that slicing changes nothing, and the number of slice boundaries crossed is
+    what exercises it — not the calendar span. A 24h window at 5-minute slices
+    proved the same thing and cost 18s of every CI run.
+    """
+    reader = full_reader()
+    ts = dense()
+    start, end = ts[0], ts[0] + pd.Timedelta(hours=2)
+    expected = expected_d1_feeds(UNIVERSE)
+    tolerances = {S.CHANNEL_BOOK: 60, S.CHANNEL_TRADES: 900}
+
+    whole = qc_report(reader, expected, tolerances, start, end,
+                      chunk=pd.Timedelta(days=365))
+    for minutes in (5, 17, 60):
+        sliced = qc_report(reader, expected, tolerances, start, end,
+                           chunk=pd.Timedelta(minutes=minutes))
+        assert sliced.ok == whole.ok
+        assert sorted(f.rows for f in sliced.feeds) == sorted(f.rows for f in whole.feeds), (
+            f"chunk={minutes}m changed row counts — boundary rows double-counted"
+        )
+        assert [len(f.gaps) for f in sliced.feeds] == [len(f.gaps) for f in whole.feeds]
