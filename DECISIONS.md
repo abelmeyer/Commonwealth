@@ -748,3 +748,34 @@ is writing each decision to DECISIONS.md at the moment it is made rather than at
 Worker sessions are largely immune by construction (scoped to one context, report lives in the
 PR body); the INTEGRATOR is the session that accumulates context and therefore the one where
 handoff discipline matters. FINAL.
+
+**D-062 · 2026-08-05 · Round-2 track tiering, and: every charter carries its own model/effort line in the repo.**
+Operator instruction: model/effort guidance for a round of parallel tracks must be written to GitHub
+alongside the charters, not delivered in chat. Chat guidance scrolls away and is unavailable at the
+moment it is needed — when the operator opens a new session and sets `/model` before pasting. So
+docs/parallel-tracks.md rule 7 now makes the tier line part of the charter block itself, and adding
+the round's tiering table is part of opening a round rather than a follow-up.
+Applying D-050's doctrine (verifiability sets the tier — the question is "if this is subtly wrong,
+what catches it?") to F/G/H/I: **F frontier/high** — it BUILDS the oracle; the lookahead gate checks
+everything downstream and nothing checks the gate, so a leak test that cannot fail converts an
+admitted hole into false confidence, strictly worse than the honest skip it replaces. **H
+frontier/high** — the second track with no oracle above it; a cost model that is quietly too
+optimistic makes losing strategies look profitable, which is precisely the failure the project
+exists to prevent, and queue-position/impact modelling is judgment under literature rather than
+lookup. **G Sonnet/high** — design already fixed by SPEC §6 and D-005, synthetic data is an exact
+oracle, but the engine is load-bearing enough for high effort. **I Sonnet/low** — read-only UI over
+an existing schema against a fake client, and its one real invariant (no write path) is visible in
+the diff. Sequencing under scarce frontier capacity: F alone first, then H; G and I run any time on
+Sonnet without competing for the same budget. That order also matches value. FINAL.
+
+**D-063 · 2026-08-05 · D-007 (equity data) deferred by the operator until District 2 work is actually pressing.**
+The analysis is complete and the recommendation stands (EODHD ~$22/mo, inside the pre-registered
+$0–30/mo budget, docs/D-007-equity-data-analysis.md). The operator has explicitly deferred both the
+spend AND the free-trial verification: District 2 is not being built, no round-2 track touches
+equities, and D2 is realistically Phase 3+. Carrying it as a live ask every session is noise.
+**Trigger to re-raise, so this does not silently rot**: the first time a D2/equities task is
+scheduled — a D2 loader track, `config/d2_universe.yaml`, or any tribute whose district is `D2`.
+At that point the free-trial verification (pull a known delisted ticker, confirm real daily history
+comes back) runs BEFORE any money is spent, per the same try-it-rather-than-believe-the-docs
+discipline that settled D-032 and D-038/D-049. Until that trigger fires, D-007 stays OPEN in
+DECISIONS but is removed from the operator's active queue. FINAL.

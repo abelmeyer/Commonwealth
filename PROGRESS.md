@@ -139,7 +139,7 @@
 | ~~RULES.md holdout lock~~ | ✅ RESOLVED 2026-07-21 — holdout locked, RULES.md BINDING (D-027). Future RULES changes require a dated Amendment | — |
 | ~~D-006 / D-035 venue decision~~ | ✅ RESOLVED 2026-08-03 — **Kraken ratified (D-036)**; universe flipped to Kraken spot; SPEC v1.4. Old `docs/D-006-venue-analysis.md` superseded by D-034/D-035/D-036 | — |
 | **Restart the 72h recording run** | Nothing blocks it — venue decided, code ready, zero credentials. First run died on lid-close; the clock restarts from relaunch | **User** → on the home node: `git checkout main && git pull && python run_recorder.py` (keep the lid open / `caffeinate -is`) |
-| D-007 equity data source | Survivorship-free daily data source selection | Claude analysis → user approval (Phase 1) |
+| D-007 equity data source | Analysis DONE (EODHD ~$22/mo, docs/D-007-equity-data-analysis.md). **DEFERRED by the operator 2026-08-05 (D-063)** — off the active queue; D2 is not being built | **Nobody, for now.** Re-raise on the first D2/equities task (a D2 loader track, `config/d2_universe.yaml`, or any `district: D2` tribute); free-trial delisted-ticker check runs before any spend |
 | VPS provider + region | DEFERRED under the D-046 budget doctrine (free-tier-first; only near-term paid item) until the home-node pipeline is stable | User, later — home-node uptime is the interim mitigation |
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
 | ~~Supabase project + schema~~ | ✅ RESOLVED 2026-08-04 — user re-scoped the connector to lucien org; `commonwealth` created + migration v1 applied + verified (D-044) | — |
@@ -225,3 +225,12 @@ alerts (**D-060**): trades now get their own 300s tolerance, book keeps 30s.
 **Not deployed to the VPS** — a restart would break the 72h clock, so this ships
 with the first `git pull` AFTER the clock completes (~2026-08-08 20:15 UTC).
 Session-switching policy written to `docs/session-hygiene.md` (**D-061**).
+
+*Third addendum*: round-2 tracks F/G/H/I now carry **model + effort lines inside
+their charter blocks** plus a round tiering table in `docs/parallel-tracks.md`
+(**D-062**, operator request — tier guidance belongs in the repo, not chat).
+F and H are frontier/high (each builds something with no oracle above it);
+G is Sonnet/high, I is Sonnet/low. **D-007 (equity data, ~$22/mo) is deferred
+by the operator** (**D-063**) — off the active queue until the first D2/equities
+task is scheduled, at which point the free-trial delisted-ticker check runs
+before any spend.
