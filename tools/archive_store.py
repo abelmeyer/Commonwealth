@@ -23,6 +23,13 @@ Deletion is the dangerous half and is gated hard:
   fails verification stops the prefix there; nothing at or after it is
   deleted, and if the very first unpruned shard fails, nothing is deleted for
   that feed at all.
+* Passing verification is necessary but **not sufficient** to delete. The
+  prefix must also *cover* what it is about to remove: deletion runs from the
+  beginning of time up to the prefix's end, so a manifest that is entirely
+  intact but does not describe the whole store — an archive migrated off-box
+  with its earliest records dropped, or two feeds sharing one directory — would
+  otherwise take unarchived rows with it. Coverage is therefore checked against
+  the live store itself before any delete.
 
 Archiving is resumable: each feed's manifest records a watermark (the end of
 its last shard), and every run only reads and writes what is not yet
@@ -381,6 +388,62 @@ def verify_feed_shards(archive_dir: Path, channel: str, venue: str, symbol: str)
 # --- pruning -------------------------------------------------------------
 
 
+def _uncovered_live_rows(
+    live: LiveStore,
+    channel: str,
+    arctic_symbol: str,
+    prefix: List[ShardRecord],
+) -> Optional[str]:
+    """Return a refusal reason if any live row at or below the prefix's end is
+    covered by no shard in the prefix, else None.
+
+    Shards verifying is NOT the invariant that protects data. ``delete_through``
+    deletes from the beginning of time, so what has to be true before deleting
+    is that **every live row at or below prune_end sits inside a shard verified
+    in this run** — a strictly stronger statement than "the shards I can see are
+    intact". A manifest can be perfectly truthful about the shards it lists and
+    still fail to describe the store: records get dropped when an archive is
+    migrated off-box, and ``_feed_dir`` collapses ``/`` to ``_`` so two distinct
+    feeds can share one manifest and one watermark. In both cases every shard
+    verifies and the deletion still destroys rows held nowhere.
+
+    Two things are checked, both cheap. The prefix must start at or before the
+    oldest live row, and every gap between consecutive shards must be genuinely
+    empty. Gaps are normal — the archiver skips windows with no data and leaves
+    one — so a gap is not itself suspicious; a gap with rows *in* it means the
+    manifest is not describing this store.
+    """
+    desc = live.description(channel, arctic_symbol)
+    if desc is None:
+        return None  # nothing live to delete; the caller's other guards apply
+    feed_min = desc[0]
+
+    first_start = pd.Timestamp(prefix[0].start_ts)
+    if feed_min < first_start:
+        return (
+            f"live data begins at {_iso(feed_min)}, before the first archived shard "
+            f"({_iso(first_start)}) — pruning would delete rows held in no archive"
+        )
+
+    prev_end = pd.Timestamp(prefix[0].end_ts)
+    for shard in prefix[1:]:
+        start_ts = pd.Timestamp(shard.start_ts)
+        if start_ts > prev_end:
+            span = live.read_range(channel, arctic_symbol, prev_end, start_ts)
+            if not span.empty:
+                # date_range is inclusive at both ends; the boundary rows belong
+                # to the shards themselves, so only strictly-interior rows are
+                # uncovered.
+                span = span[(span.index > prev_end) & (span.index < start_ts)]
+            if not span.empty:
+                return (
+                    f"{len(span)} live row(s) between {_iso(prev_end)} and "
+                    f"{_iso(start_ts)} are covered by no archived shard"
+                )
+        prev_end = pd.Timestamp(shard.end_ts)
+    return None
+
+
 def prune_feed(
     live: LiveStore,
     archive_dir: Path,
@@ -391,11 +454,15 @@ def prune_feed(
     cutoff: pd.Timestamp,
 ) -> dict:
     """Delete from the live store the longest prefix of this feed's archived
-    shards that (a) falls within cutoff, (b) is contiguous, and (c) passes
-    fresh verification in THIS call. The first shard that fails verification
-    (or breaks contiguity) stops the prefix there — nothing at or after it is
-    ever deleted, and if the first unpruned shard fails, nothing is deleted
-    for this feed at all this run."""
+    shards that (a) falls within cutoff, (b) is contiguous, (c) passes fresh
+    verification in THIS call, and (d) demonstrably covers every live row it
+    would delete. The first shard that fails verification (or breaks
+    contiguity) stops the prefix there — nothing at or after it is ever
+    deleted, and if the first unpruned shard fails, nothing is deleted for this
+    feed at all this run. If the surviving prefix does not account for every
+    live row below its end (see ``_uncovered_live_rows``), nothing is deleted
+    either: an intact archive that does not describe the store is the case that
+    destroys data quietly."""
     report = {
         "channel": channel,
         "venue": venue,
@@ -410,6 +477,19 @@ def prune_feed(
     manifest = _load_manifest(feed_dir)
     if manifest is None or not manifest.shards:
         report["refused_reason"] = "no archived shards for this feed"
+        return report
+
+    # `_feed_dir` collapses "/" to "_", so two distinct live feeds can resolve
+    # to one manifest directory and thus to one watermark. The second feed then
+    # archives nothing (the watermark says it is done) while the first feed's
+    # shards vouch for deleting it. Their time ranges typically coincide, so
+    # neither verification nor coverage catches it — only identity does. The
+    # manifest already records which feed it belongs to; this makes it binding.
+    if manifest.arctic_symbol != arctic_symbol:
+        report["refused_reason"] = (
+            f"manifest at {feed_dir} belongs to {manifest.arctic_symbol!r}, not "
+            f"{arctic_symbol!r} — refusing to prune one feed against another's archive"
+        )
         return report
 
     unpruned = sorted((s for s in manifest.shards if not s.pruned), key=lambda s: s.start_ts)
@@ -441,6 +521,11 @@ def prune_feed(
     if not verified_prefix:
         if report["refused_reason"] is None:
             report["refused_reason"] = "no shard verified within cutoff this run; refusing to prune"
+        return report
+
+    uncovered = _uncovered_live_rows(live, channel, arctic_symbol, verified_prefix)
+    if uncovered:
+        report["refused_reason"] = uncovered
         return report
 
     prune_end = pd.Timestamp(verified_prefix[-1].end_ts)

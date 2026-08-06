@@ -459,3 +459,122 @@ def test_manifest_json_round_trips_and_records_columns(tmp_path):
     assert set(raw["columns"]) >= {S.VENUE, S.SYMBOL, S.EVENT_TS, S.KNOWN_TS, S.EVENT_TS_IMPUTED}
     assert len(raw["shards"]) >= 1
     assert all("sha256" in s and len(s["sha256"]) == 64 for s in raw["shards"])
+
+
+# --- coverage: the archive must describe the store, not merely be intact ----
+#
+# Added during integrator review of this PR. Every test above establishes that
+# a *damaged* archive stops the prune. None establishes what happens when the
+# archive is undamaged but incomplete — which is the case that silently
+# destroys data, because delete_through() deletes from the beginning of time
+# rather than from the first shard's start.
+
+
+def test_prune_refuses_when_the_archive_does_not_cover_the_oldest_live_rows(tmp_path):
+    """An archive whose earliest record is gone still verifies perfectly. It
+    must not authorise deleting the rows it no longer describes.
+
+    Reachable in ordinary operation: shipping shards to object storage and
+    dropping their local records is exactly the housekeeping this tool's own
+    rolling-window purpose invites."""
+    arctic_uri = _arctic_uri(tmp_path)
+    archive_dir = tmp_path / "archive"
+    _seed_trades(arctic_uri, periods=60 * 24 * 21, start="2026-01-01T00:00:00Z")
+
+    argv = ["--cutoff", "2026-01-22", "--arctic-uri", arctic_uri, "--archive-dir", str(archive_dir)]
+    _run(argv + ["--archive"])
+
+    path = _manifest_path(archive_dir)
+    manifest = json.loads(path.read_text())
+    assert len(manifest["shards"]) >= 3, "need multiple shards to drop the earliest one"
+    dropped = manifest["shards"].pop(0)
+    (path.parent / dropped["file"]).unlink()
+    path.write_text(json.dumps(manifest, indent=2))
+    still_archived = sum(s["row_count"] for s in manifest["shards"])
+
+    before = len(_read_live(arctic_uri))
+    rc = _run(argv + ["--prune"])
+    after = len(_read_live(arctic_uri))
+
+    assert rc == 1, "an uncoverable prune must surface as a failure, not a silent no-op"
+    assert after == before, (
+        f"prune deleted {before - after} rows; the archive holds only {still_archived} "
+        f"and describes none of the earliest ones"
+    )
+
+
+def test_prune_refuses_when_a_manifest_gap_still_holds_live_rows(tmp_path):
+    """A gap between shards is normal — the archiver leaves one wherever a
+    window had no data. A gap that still contains live rows is not: it means
+    the manifest is not describing this store."""
+    arctic_uri = _arctic_uri(tmp_path)
+    archive_dir = tmp_path / "archive"
+    _seed_trades(arctic_uri, periods=60 * 24 * 21, start="2026-01-01T00:00:00Z")
+
+    argv = ["--cutoff", "2026-01-22", "--arctic-uri", arctic_uri, "--archive-dir", str(archive_dir)]
+    _run(argv + ["--archive"])
+
+    path = _manifest_path(archive_dir)
+    manifest = json.loads(path.read_text())
+    assert len(manifest["shards"]) >= 3
+    dropped = manifest["shards"].pop(1)  # a MIDDLE shard, so the prefix still starts correctly
+    (path.parent / dropped["file"]).unlink()
+    path.write_text(json.dumps(manifest, indent=2))
+
+    before = len(_read_live(arctic_uri))
+    rc = _run(argv + ["--prune"])
+    after = len(_read_live(arctic_uri))
+
+    assert rc == 1
+    assert after == before, f"prune deleted {before - after} rows across an uncovered gap"
+
+
+def test_coverage_check_does_not_block_an_honest_multi_run_prune(tmp_path):
+    """The guard must refuse only the uncovered case. A feed archived and
+    pruned across several runs — where each run's prefix legitimately starts
+    after the previously deleted region — must still prune."""
+    arctic_uri = _arctic_uri(tmp_path)
+    archive_dir = tmp_path / "archive"
+    _seed_trades(arctic_uri, periods=60 * 24 * 21, start="2026-01-01T00:00:00Z")
+
+    base = ["--arctic-uri", arctic_uri, "--archive-dir", str(archive_dir)]
+    _run(["--cutoff", "2026-01-08"] + base + ["--archive", "--prune"])
+    after_first = len(_read_live(arctic_uri))
+
+    _run(["--cutoff", "2026-01-15"] + base + ["--archive", "--prune"])
+    after_second = len(_read_live(arctic_uri))
+
+    assert after_first > 0, "first prune should leave the post-cutoff data live"
+    assert after_second < after_first, (
+        "second prune deleted nothing — the coverage guard is refusing an honest "
+        "incremental prune, not just an uncovered one"
+    )
+
+
+def test_prune_refuses_to_use_another_feeds_manifest(tmp_path):
+    """Two feeds whose names differ only by a character `_feed_dir` sanitises
+    share one manifest directory, and their time ranges coincide, so neither
+    verification nor coverage separates them. Identity has to."""
+    arctic_uri = _arctic_uri(tmp_path)
+    archive_dir = tmp_path / "archive"
+
+    for sym, seed in (("BTC/USD", 1), ("BTC_USD", 2)):
+        df = M.generate_trades(periods=200, start="2026-01-01T00:00:00Z", freq="1min",
+                               venue=VENUE, symbol=sym, seed=seed)
+        ArcticWriter(arctic_uri).write(S.CHANNEL_TRADES, df)
+
+    assert (A._feed_dir(archive_dir, S.CHANNEL_TRADES, VENUE, "BTC/USD")
+            == A._feed_dir(archive_dir, S.CHANNEL_TRADES, VENUE, "BTC_USD")), \
+        "feed directories no longer collide — this test's premise is stale"
+
+    argv = ["--cutoff", "2026-06-01", "--arctic-uri", arctic_uri, "--archive-dir", str(archive_dir)]
+    _run(argv + ["--archive"])
+
+    live = A.LiveStore(arctic_uri)
+    victim = f"{VENUE}.BTC_USD"
+    report = A.prune_feed(live, archive_dir, S.CHANNEL_TRADES, VENUE, "BTC_USD", victim,
+                          A._parse_cutoff("2026-06-01"))
+
+    assert report["pruned_through"] is None, "pruned a feed against another feed's archive"
+    assert report["rows_deleted"] == 0
+    assert "belongs to" in (report["refused_reason"] or "")
