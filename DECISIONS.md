@@ -1425,3 +1425,49 @@ The operator's resistance to spending is what forced the measurement, and the me
 the recommendation. Worth stating plainly: *"buy more capacity" is the first answer available
 without evidence, and evidence usually finds a cheaper one.* Round-4 tracks M (encoding) and N
 (verified archival, deletion gated behind proven verification) follow from this. FINAL.
+
+**D-081 · 2026-08-06 · Measured: compressed parquet costs ~11 bytes/row for book data, with exact round-trip. The 19 GB is worth keeping BECAUSE keeping it just became nearly free.**
+Operator asked whether the accumulated ~19 GB — which they correctly observed is incomplete — has
+to be kept at all. The answer changed once it was measured rather than argued.
+
+**What the 19 GB actually is.** Roughly 24h of Kraken spot BTC/ETH/SOL at depth 10, with
+documented damage: a 15-minute all-symbol gap at 07:01–07:16 (D-077), manual restarts at
+06:17/06:18 (D-076), and — the worst stretch — the D-078 crash loop from ~13:17 onward dropping a
+batch every ~30 seconds. The genuinely clean run is roughly 2026-08-05 19:33 → 2026-08-06 06:17,
+about **10.7 continuous hours at depth 10**. So: not acceptance evidence (too gappy), but real,
+unrepeatable market data at a fidelity we are no longer recording, since the box now runs depth 3.
+
+**The measurement that decides it.** Realistic book-shaped frames (walking mid, 20 levels per
+update, lognormal sizes, the actual `_COMMON` + `BOOK_SCHEMA` columns) written to parquet:
+
+```
+zstd            11.0 B/row      snappy   12.0 B/row
+zstd + categorical venue/symbol/side   11.0 B/row   (parquet already dictionary-encodes them)
+roundtrip exact: True   dtypes preserved: True
+```
+
+Against the live store's **estimated** ~410 B/row (16 GB over an estimated ~39 M rows — an
+estimate, which is why `tools/store_stats.py` exists to replace it with a measurement), that is
+roughly **35x**. Even if the estimate is off by 4x, the win is ~9x. Notably, explicit `category`
+dtypes bought nothing: parquet already dictionary-encodes low-cardinality strings, so the
+repetition this session suspected is real but is a *storage-format* problem, not a schema-design
+problem — which is a cheaper fix than changing what the recorder writes.
+
+**Therefore: archive, do not delete.** At ~11 B/row the entire 19 GB store should compress to
+roughly **0.5–1 GB** — a trivial download and trivial to keep permanently. "Do we have to keep
+it?" resolves to "keeping it costs almost nothing, so yes." Deleting irreplaceable tape to save
+half a gigabyte would be a bad trade at any budget. **Deletion remains unauthorised regardless;
+freeing the live store happens only after an archive is downloaded AND verified.**
+
+**And it dissolves the recurring-cost question (D-080).** At depth 10, 3 symbols ≈ 600 rows/sec
+≈ 570 MB/day compressed; a month ≈ 17 GB, a year ≈ 200 GB. That fits object storage's base tier
+(~$5/mo) for a year or more, and near-term fits the existing droplet with periodic roll-off — so
+the sustainable architecture is *hot ArcticDB window + compressed cold parquet*, at roughly the
+cost the operator was already paying. No tier upgrade is implied by the data rate itself.
+
+`tools/extract_window.py` implements the rescue path, built around the two constraints this
+project has already been burned by: it writes **one parquet file per 15-minute chunk** rather than
+accumulating a window in RAM (accumulating is the D-071 OOM again, and a rescue tool that kills
+the recorder is worse than none), and it **refuses to start, and aborts mid-run, below 400 MB
+free** — filling the disk with the rescue copy is precisely the failure it exists to prevent.
+Chunked write + read-back-as-dataset verified round-trip-exact including dtypes. FINAL.
