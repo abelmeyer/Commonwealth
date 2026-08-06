@@ -219,6 +219,37 @@ def test_unparseable_trades_are_counted_in_cycle_stats(tmp_path):
     assert "dropped_unparseable=1" in stats.summary(), "silent data loss is the thing we refuse"
 
 
+def test_sub_one_contract_count_is_reported_not_silently_dropped(caplog):
+    """D-066: the last silent `continue` in normalize_trades now reports.
+
+    A readable trade whose count rounds below one contract was dropped with no
+    log line at all, so a 4%-of-trades loss looked identical to a clean run.
+    The raw count has to reach the operator: it is the one fact that decides
+    whether fractional counts mean the rounding is wrong.
+    """
+    import logging
+    N._seen_shapes.clear()
+    trade = {"trade_id": "t1", "taker_side": "yes", "yes_price_dollars": 0.43, "count_fp": 0.4}
+    with caplog.at_level(logging.WARNING, logger="kalshi.normalize"):
+        rows = N.normalize_trades("KXTEST", [trade], RECEIPT)
+    assert rows == [], "a sub-one-contract trade is still not storable"
+    assert "0.4" in caplog.text, "the RAW count must reach the operator, not just the verdict"
+    assert "DROPPED" in caplog.text
+
+
+def test_sub_one_contract_report_is_latched_per_distinct_value(caplog):
+    """One warning per distinct raw count — a 347-market cycle must not spam."""
+    import logging
+    N._seen_shapes.clear()
+    trades = [
+        {"trade_id": f"t{i}", "taker_side": "yes", "yes_price_dollars": 0.43, "count_fp": 0.0}
+        for i in range(50)
+    ]
+    with caplog.at_level(logging.WARNING, logger="kalshi.normalize"):
+        N.normalize_trades("KXTEST", trades, RECEIPT)
+    assert caplog.text.count("trade-size") == 1
+
+
 # -- the venue's REAL payload shape (D-051; captured live 2026-08-04) ---------
 #
 # The D-049 diagnostic logged Kalshi's actual trade keys:
