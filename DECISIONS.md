@@ -1536,3 +1536,24 @@ and reverting to public (undoes D-074 for an operational convenience).
 not, and was probably reclaimed in the earlier unrecorded parallel session (the D-075 gap). **The
 disk therefore has no easy reserve left**, which raises the priority of archiving the store rather
 than continuing to find small reclaimable slices. FINAL.
+
+**D-084 · 2026-08-06 · CI ran the full suite twice per commit. Halved, now that the repo is private and minutes are metered.**
+Every push to a PR branch triggered BOTH the `push` and `pull_request` events on the same SHA, so
+the whole suite ran twice on identical code for an identical result. Harmless while the repo was
+public (unlimited Actions minutes); a real cost since D-074 made it private, where the Free plan
+meters 2,000 minutes/month. The waste became concrete rather than theoretical with **eight worker
+tracks live**: each PR needs at least one branch update before merge (branch protection requires
+up-to-date), so the batch was heading for well over a hundred job-minutes of pure duplication.
+
+Fix: `push` fires on `main` only; `pull_request` covers everything else. **This narrows CI's INPUT
+and never its verdict** — all three required checks (lookahead, tests py3.9, tests py3.11) still
+run on every pull request, so no code reaches main unverified, and main keeps its own post-merge
+run. It also subsumes the D-065 `ops/vps-status` exclusion: that branch is not main and never
+opens a PR, so it now triggers nothing without needing to be named.
+
+**On making this change unilaterally.** CLAUDE.md forbids editing workflow files *to route around
+a failing check*. This is the opposite — no check is weakened, removed, or made non-blocking, and
+the required-check set is untouched. It was flagged to the operator twice (D-074, and again when
+eight tracks launched) without objection, and it is a one-line revert. Recorded here explicitly so
+the change is visible rather than buried in a diff, since the rule it sits near is a safety rule.
+FINAL.
