@@ -3,10 +3,10 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-06 (🟢 **VPS recording, 72h clock from 2026-08-05 20:15 UTC**; **D3 poller LIVE on the VPS**; all four round-2 worker PRs open and awaiting review; suite 1,515) — **SESSION HANDOFF at the end of this file, read it first**
+**Last updated:** 2026-08-06 (🟢 **VPS recording, 72h clock from 2026-08-05 20:15 UTC**; **D3 poller LIVE**; **Track F merged — all 4 lookahead audits live, Phase 1 acceptance met**; PRs #30/#28/#26 awaiting review; suite 1,570) — **SESSION HANDOFF at the end of this file, read it first**
 **Current phase:** Phase 0 — Pre-registration + recorder
 **Overall status:** 🟢 **Recording on the VPS under systemd — the 72h zero-gap clock runs from 2026-08-05 20:15 UTC** (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). This clock survives crashes, reboots and a closed laptop — the three failure modes that reset the previous attempts. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 RECORDING CONTINUOUSLY** — `commonwealth-kalshi` systemd unit active on the VPS since 2026-08-06 (347 markets/cycle, 7,777 book rows, 36,243 trades). All four round-1 worker tracks merged; all four round-2 PRs (#26/#28/#29/#30) open and unreviewed.
-**Test suite:** **1,515 passed, 3 skipped** (lookahead #1–3 pending their Phase 1/2 subjects; reproducing the full count needs `-r requirements-dev.txt -r requirements-optionslab.txt -r requirements-services.txt` — without the last two the suite honestly shows 1,512/4 or 351/5); run `python -m pytest`
+**Test suite:** **1,570 passed, 0 skipped** (the last skips cleared by Track F; reproducing the full count needs `-r requirements-dev.txt -r requirements-optionslab.txt -r requirements-services.txt` — without the last two the suite shows fewer, honestly reported); run `python -m pytest`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
 > ✅ **VENUE DECIDED 2026-08-03 (D-036, closing D-006/D-034/D-035).** Account venue and recording
@@ -60,13 +60,13 @@
 - [ ] Obsidian vault opened over repo; Dataview queries for Graveyard/Cryochamber stubbed
 
 ### Phase 1 — Cornucopia
-- [ ] ArcticDB schemas + loaders (D1 L2/trades/funding/OI)
-- [ ] Two-timestamp (event_ts / known_ts) enforcement in all loaders
+- [x] **ArcticDB schemas + loaders (D1 L2/trades/funding/OI)** — `cornucopia/loaders/` (D-067, PR #29): store contract + `PITLoader.load_book/trades/funding/open_interest`. ⚠️ exercised **only against synthetic data so far** — no loader has read the real VPS store yet
+- [x] **Two-timestamp (event_ts / known_ts) enforcement in all loaders** — `PITLoader` raises `PITViolation` on `known_ts < event_ts` (default `on_leak='raise'`); windows are `known_ts` intervals; verified structurally (`event_ts` appears in `features.py` only in docstrings)
 - [ ] D2: EDGAR fundamentals via edgartools, keyed to filing dates
 - [ ] D2: daily prices + delisted-inclusive universe source wired (see D-007)
 - [ ] D3: Kalshi archive (books, trades, resolutions)
-- [ ] PIT universe functions (delisted included) all districts
-- [ ] Lookahead audit suite ×4 in CI, blocking  ← acceptance
+- [ ] PIT universe functions (delisted included) all districts — **`PITUniverse` BUILT** (D-067): `from_records` + `from_store`, retirement dated `last_seen + stale_after`, relistings supported. Unticked because only D1 has data; D2/D3 wiring outstanding
+- [x] **Lookahead audit suite ×4 in CI, blocking  ← acceptance MET 2026-08-06** (D-067, PR #29). `tests/lookahead` = **36 passed, 0 skipped**; #1 future-NaN, #2 shuffle, #3 PIT-universe/delisted now have a real subject, #4 schema-contract unchanged. Integrator verified the oracle is falsifiable by re-implementing audit #1 independently and catching three leaks the worker never wrote (centered window, full-sample mean, shift(-1))
 - [ ] Nightly QC report generating
 
 ### Phase 2 — Arena + cost stack
@@ -171,6 +171,7 @@
 - **2026-08-05 (cont. 2)** — 🟢 **THE 72h CLOCK IS RUNNING.** VPS `commonwealth-recorder` (DigitalOcean, 64.225.31.215, NYC3, Ubuntu 24.04, $6/mo — the project's first recurring infra cost, ledger updated) provisioned and recording under systemd `Restart=always` from **2026-08-05 19:33:24 UTC**, node=vps-nyc3, Kraken BTC/ETH/SOL spot l2_book+trades at max_depth=10. Preflight `OK kraken reachable (1430 symbols)`. Unlike the three prior attempts this clock survives process crash, droplet reboot, and a closed laptop — the laptop is now a dev machine with no role in recording (D-053). **Slack alerting confirmed** end-to-end (test posted True to #qc); the VPS `.env` still lacks the webhook URLs, so its alerts are log-only until added. **D-058**: the 347-market run produced 35,806 trades but book_rows=0 with NO diagnostic, because the client's `.get("orderbook") or {}` destroyed the evidence before the D-052 reporter could see it — same lesson as D-047/D-052 one layer up; the client now reports the envelope and falls back to treating the payload as the book. **CLAUDE.md rule 6 extended** (user request): every operator command goes in a fenced block, never inline in prose. **Next:** stop the now-redundant Mac recorder, add Slack URLs to the VPS .env, re-run Kalshi `--once` for the book envelope, then Phase 1 loaders against real recorded data.
 - **2026-08-06** — Integrator changeover verified per protocol. Reality vs handoff: main == `368771e` (the #25 handoff-refresh merge; handoff's `87afc82` was simply pre-#25), working tree clean, **no open worker PRs** (round-2 F/G/H/I charted, not yet launched), suite reproduces at **1,513 passed / 3 skipped** exactly — the fresh build container first showed 351/5 until `requirements-optionslab.txt` (QuantLib grid runs as one module-skip without it) and `requirements-services.txt` (one mlflow-gated test) were installed; code drift zero. One environment fact recorded: **this build container has no `ssh`**, so all VPS verification/actions route through the operator via runbook blocks — the handoff's "ssh the VPS" step is not executable from here. One protocol gap noted: the 2026-08-05 D-059..D-063 session refreshed the handoff but wrote no session-log entry (content survives in the handoff + DECISIONS). Work: **D-064** settles the two open handoff choices — QC audits the VPS store IN PLACE (read-only beside the writer is ArcticDB-supported; the 72h acceptance is evidenced by this report, not by quiet Slack), and the **Kalshi poller launches on the VPS as its own systemd unit against the same store** (LMDB serializes cross-process writers; ArcticDB's constraint is same-SYMBOL writers and the libraries are disjoint; both home-node `--once` runs already wrote beside the live recorder clean). Runbook: VPS QC + poller-launch sections added; the update-code block now warns that `systemctl restart` mid-clock resets the 72h window (`git pull` alone is safe). **Next:** operator runs the three VPS blocks (status check → QC audit → poller launch); D-060 deploys via recorder restart AFTER ~2026-08-08 20:15 UTC; round-2 tracks F (first) /H/G/I launch from docs/parallel-tracks.md when operator opens worker sessions.
 - **2026-08-06 (cont.)** — 🟢 **D3 IS LIVE CONTINUOUSLY** — `commonwealth-kalshi` installed and `active` on the VPS (operator-verified). **All four round-2 worker tracks delivered PRs within 10 minutes of each other**: #29 F loaders+lookahead, #30 H costs, #28 G Arena, #26 I Mission Control — review queue, none merged yet. **D-065 answers the operator's "can Claude ssh to the VPS permanently" question with a measurement, not a guess**: port 22 does not leave the container (TimeoutError; only HTTPS through the proxy does), so installing an ssh client fixes nothing — and giving an agent root on the tape box is the wrong goal regardless, since `systemctl restart commonwealth-recorder` is precisely how the clock dies. Chose a read-only push channel instead: `tools/vps_status.sh` (read-only by construction) publishes a status snapshot to `ops/vps-status`, which any session reads via the GitHub MCP; CI now ignores that branch. Token+timer held for operator approval; the bare paste-back form works today and collapses three ask-blocks into one. **D-066 — a real data-integrity find, not a cosmetic one**: `dropped_unparseable=1601` per cycle (**4.2% of D3 trades**) has been present and unexplained since 2026-08-05; traced to the one drop path in `normalize_trades` that logs nothing (`size < 1`, reached only by payloads that parsed fine), so the loss was invisible by construction. The path now reports the RAW count value; rounding semantics deliberately unchanged until one live cycle says whether `count_fp` is fractional. **Operator-instruction rule tightened**: today's Block 1 was swallowed by the SSH handshake (multi-line paste after a bare `ssh` line) and the QC audit silently never ran — all VPS blocks are now single quoted `ssh` lines. Suite **1,515 passed, 3 skipped**. **Next:** the four PR reviews (F first — it builds the lookahead oracle nothing else checks), the still-outstanding QC audit, poller restart for the D-066 evidence.
+- **2026-08-06 (cont. 2)** — **Track F MERGED (PR #29, D-067) — Phase 1's lookahead acceptance criterion is MET.** `tests/lookahead` now runs **36 passed, 0 skipped**; the three placeholder audits have a real subject in the new `cornucopia/loaders/` package (PIT store contract, `PITLoader` with a two-timestamp guard, `PITUniverse`, reference causal features). Reviewed by verifying the claim the worker could not verify for itself: a detector validated only against its own author's planted leaks is circular, so the integrator re-implemented audit #1 from first principles and ran it against three leaks the worker never wrote — centered `(t-w/2, t+w/2]` window, full-sample mean, `shift(-1)` next-trade price. **All three caught; honest `trailing_return` byte-identical across three cutoffs**, with vacuity guards. Scope verified pure-addition across 10 files. Suite on merged main: **1,570 passed, 0 skipped**. Debt recorded in D-067: the loaders have **only ever run on synthetic data** (nothing has read the real VPS store), `_causal_frame`'s `ts_col` parameter is a documented leakage affordance in production code, and `tests/lookahead/README.md`'s status table is stale. **Still open: PRs #30 (H costs), #28 (G Arena), #26 (I Mission Control) — unreviewed.**
 
 ---
 
@@ -198,7 +199,8 @@ hypothesis about the past, not a fact.
 - **MLflow** trial counter (N=0), **Supabase** system-of-record (7 tables + the
   D-057 migration), **Slack** alerting to #recorder-gaps and #qc: all live and
   confirmed by the operator against the real channel.
-- Suite **1,515 passed, 3 skipped**. **D3 poller live** on the VPS
+- Suite **1,570 passed, 0 skipped** (Track F merged; the last 3 skips were
+  the placeholder lookahead audits and are now live tests). **D3 poller live** on the VPS
   (`commonwealth-kalshi`, active, operator-verified 2026-08-06).
 
 **Environment facts for the integrator container** (learned 2026-08-06)
@@ -215,11 +217,12 @@ hypothesis about the past, not a fact.
    DECISIONS D-060..D-066.
 2. Verify reality: `git log --oneline -5`, `python -m pytest` (see environment
    facts above), open PRs via the GitHub MCP.
-3. **Review the four round-2 PRs** — #29 F (loaders + lookahead audits #1-3),
-   #30 H (cost stack), #28 G (Arena core), #26 I (Mission Control). This is the
-   main queue. F first: it builds the leak oracle that checks everything else
-   and nothing checks it. Verify each worker's central claim yourself; merge
-   under D-037 on three green checks.
+3. **Review the three remaining round-2 PRs** — #30 H (cost stack), #28 G
+   (Arena core), #26 I (Mission Control). F is merged (D-067). Take H with the
+   most care: like F it has no oracle above it, and a cost model that is
+   quietly too optimistic makes losing strategies look profitable — the exact
+   failure this project exists to prevent. Verify each worker's central claim
+   yourself; merge under D-037 on three green checks.
 4. **Still outstanding: the QC audit has never run.** It is the 72h acceptance
    evidence. One block in docs/runbook.md ("Run the QC audit on the VPS").
 
