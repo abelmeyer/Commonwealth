@@ -1385,3 +1385,43 @@ data exists — this session recommends but does not change it unilaterally.
 is a retention policy over irreplaceable recorded tape (D-011) and requires explicit operator
 sign-off. Archiving (copying off, deleting nothing) is the safe form, but 19G over home broadband
 is hours — not a tonight action. FINAL.
+
+**D-080 · 2026-08-06 · The sustainable answer is encoding + archival, not a bigger disk. Operator's "won't I need to spend more eventually?" answered honestly: yes for unbounded recording, no for what Phase 0 actually requires.**
+Operator pushed back on buying a larger droplet, correctly. Splitting the question in two, because
+the two halves have different answers:
+
+**(a) What Phase 0 actually needs is FINITE.** The acceptance is 72h of continuous zero-gap
+recording — a one-time window, ~31 GB at depth 3, ~18 GB at depth 1. It is not an
+infinite-recording requirement. That fits the existing $6 droplet *if* the 19 GB already on disk
+is moved off. The squeeze is the accumulated past, not the ongoing rate.
+
+**(b) Indefinite accumulation (D-011's "data you cannot buy back") is UNBOUNDED, and no
+configuration makes unbounded data fit a fixed disk.** So (b) genuinely requires either recurring
+spend or a retention policy. But the *cheap* form is not the one this session first reached for:
+- **Block storage** (bigger droplet / DO Volumes, ~$0.10/GB/mo) is the expensive wrong answer:
+  ~310 GB/month at depth 3 is ~$31/mo and compounds. This is what "just resize" leads to.
+- **Object storage** (DO Spaces ~$5/mo for 250 GB, then ~$0.02/GB) is 5x cheaper per GB and is
+  what market-data operations actually use for cold data.
+- **Compression before archiving** — L2 book data is highly repetitive and should compress
+  several-fold, cutting the object-storage bill proportionally.
+
+**The lever that may dominate all of the above, and is FREE: per-row encoding.** Every `book_l2`
+row stores `venue`, `symbol` and `side` as full strings, with 1, 3 and 2 distinct values
+respectively across the entire store. The numeric payload of a book row is 6 fields ≈34 bytes.
+If measured bytes/row is far above that, the excess is repetition, addressable at the source with
+dictionary/categorical encoding — and a 5-10x reduction there changes every number in (a) and (b)
+simultaneously. **This session did not assume the inefficiency is real; it built the instrument to
+measure it** (`tools/store_stats.py`, read-only, safe to run on a full disk) and chartered Track M
+to benchmark candidate encodings against round-trip equality.
+
+**The governing constraint on any encoding change, recorded now so no future track treats it as an
+optimisation problem:** the tape is irreplaceable. Any re-encoding must be provably lossless —
+write, read back, assert equality including dtypes and timestamp precision. A storage saving that
+silently alters a price, size or timestamp is worse than the disk bill it avoids.
+
+**Correction to this session's own earlier advice:** the "$12 tier fixes it" suggestion (before
+D-079's arithmetic) was reached for without measurement and pointed at the most expensive option.
+The operator's resistance to spending is what forced the measurement, and the measurement changed
+the recommendation. Worth stating plainly: *"buy more capacity" is the first answer available
+without evidence, and evidence usually finds a cheaper one.* Round-4 tracks M (encoding) and N
+(verified archival, deletion gated behind proven verification) follow from this. FINAL.

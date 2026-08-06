@@ -374,6 +374,80 @@ readable), anything touching `cornucopia/` (integrator-owned), tribute
 manifests (pre-registration needs the operator awake), and RULES/risk/capital
 (D-037 carve-outs).
 
+## Round 4 — storage economics (charted 2026-08-06, prompted by D-078/D-079)
+
+The disk-full incident exposed a question the build never asked: **what does
+recorded data actually cost per row, and what is the sustainable architecture
+for keeping it?** Continuous L2 recording is unbounded by nature — no fixed
+disk survives it — so the answer is either recurring spend, a retention
+policy, or better encoding. These two tracks establish which, with numbers.
+
+Both are overnight-safe: no VPS access, no credentials, no live data. They
+work against synthetic frames and the canonical schema, and they **propose**
+rather than change — the live recording schema and any retention policy are
+operator/integrator decisions (D-079), not worker ones.
+
+| Track | Model | Effort | Why |
+|---|---|---|---|
+| M storage efficiency | **frontier** | **high** | it re-encodes the irreplaceable tape; a lossy "optimisation" would be unrecoverable |
+| N archival tooling | Sonnet | high | mechanical, but it moves the one asset that cannot be re-bought |
+
+### Track M — storage efficiency: measure, then propose an encoding
+
+**Model: frontier · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-storage`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §5, DECISIONS D-011, D-078, D-079, and
+> docs/parallel-tracks.md Track M. You are a WORKER session: own ONLY a new
+> `tools/storage_bench.py` and `tests/tools/test_storage_bench.py`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/` (you IMPORT
+> `cornucopia.recorder.schemas`, you do NOT edit it), or any other package.
+>
+> The finding to test: every `book_l2` row stores `venue`, `symbol` and `side`
+> as full strings, though they hold 1, 3 and 2 distinct values across the whole
+> store. The numeric payload is ~34 bytes/row. Build a benchmark that generates
+> realistic book frames via `tools/synth_market_data.py`, writes them to a
+> TEMPORARY ArcticDB store under `tmp_path`, and measures **actual bytes/row**
+> for: (a) the current schema as-is; (b) low-cardinality string columns as
+> pandas `category` dtype; (c) `side` as bool/int8; (d) any ArcticDB encoding
+> or compression option that applies. Report a comparison table.
+>
+> **The invariant that governs this track: any encoding you propose must be
+> exactly round-trippable.** Write, read back, assert the recovered frame is
+> equal to the original including dtypes and timestamp precision — a storage
+> saving that silently changes a price, a size or a timestamp corrupts the one
+> asset this project cannot re-buy (D-011). Prove round-tripping for every
+> candidate and say in the PR body how. Do NOT change the live schema; the
+> deliverable is a measured proposal the integrator can act on.
+
+### Track N — archival tooling: roll cold data off, verified, deleting nothing
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-archive`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §5, DECISIONS D-011, D-078, D-079, and
+> docs/parallel-tracks.md Track N. You are a WORKER session: own ONLY a new
+> `tools/archive_store.py` and `tests/tools/test_archive_store.py`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or any package under `cornucopia/`.
+>
+> Build the tool that makes a rolling-window store sustainable: copy recorded
+> data older than a cutoff out of the live ArcticDB store into a portable,
+> compressed archive (parquet + manifest is the suggested shape), with a
+> checksum written for every archived unit and a `--verify` mode that re-reads
+> the archive and confirms it matches what was archived.
+>
+> **Deletion is the dangerous half and is gated accordingly**: the tool NEVER
+> deletes as a side effect. Removal from the live store happens only under an
+> explicit `--prune` flag, only for units whose archive has been verified in
+> the same run, and it refuses entirely if verification did not pass. Default
+> behaviour with no flags is a dry run that reports what WOULD be archived and
+> how much space it would free. Resumability matters — an interrupted archive
+> must be safe to re-run. Test against a temporary store under `tmp_path`;
+> never touch a real store. Prove in the PR body that `--prune` cannot remove
+> anything unverified, including when the archive is corrupted mid-run.
+
 ## Track C — integrator (the long-running session)
 
 Review/merge of every worker PR, DECISIONS/PROGRESS upkeep, the recording
