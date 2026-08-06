@@ -1099,3 +1099,74 @@ numbers vs exact hundredths — then names which reading the data supports, or s
 rather than picking one. One operator run decides the fix. Parser unchanged until then; the
 trades continue to be dropped and counted, which is the honest state rather than a silent one.
 FINAL.
+
+**D-073 · 2026-08-06 · There is no "live" read of the VPS — the proxy allowlists hosts, not ports. Status therefore publishes on CHANGE at a 2-minute poll, not on a fixed 15-minute interval.**
+Operator asked whether a session could read the VPS live rather than every 15 minutes. Measured
+rather than assumed, and the measurement changes the design.
+
+**The constraint is narrower than D-065 recorded.** D-065 concluded "port 22 does not leave the
+container, so the fix must speak HTTPS". True but incomplete: raw TCP to the droplet on 443 and 80
+*connects*, which suggested a status endpoint on the VPS might work. It does not. The agent proxy
+answers **403 to CONNECT for any host not on its allowlist** — verified against `example.com:443`
+(403) and `64.225.31.215:443` (403), with `curl` returning 000 for both and the proxy's own status
+endpoint naming the denials. So the real constraint is **host allowlisting, not port filtering**:
+GitHub is reachable because it is allowlisted; the droplet never will be, on any port, by any
+protocol. A status service on the VPS is therefore unbuildable, and the push-to-GitHub channel is
+not one option among several — it is the only one that exists.
+
+**Given that, "how often" is the only lever, and a fixed interval is the wrong shape for it.** A
+15-minute timer is stale by up to 15 minutes exactly when something is happening, and wastes 96
+pushes a day when nothing is. Options: (a) shorten to 1-2 min unconditionally — near-live but
+~720-1440 pushes/day of pure noise; (b) event-driven only — cheapest, but a silent branch is then
+ambiguous between "quiet" and "the publisher died"; (c) **poll frequently, publish only on
+material change, plus a slow liveness beat (chosen)**. The fingerprint covers unit states, restart
+counts, deployed commit, disk bucket, the latest QC verdict line, and recorder error/OOM
+signatures — deliberately NOT the wall clock or the log tails, since including the timestamp would
+make every poll a "change" and collapse (c) back into (a). Result: a restart or a failed audit is
+readable within ~2 minutes; a quiet hour costs zero pushes; and the hourly beat means silence
+always means "publisher alive, nothing happened" rather than something unknown.
+
+**The point worth keeping, because it reframes the original question:** a session only reads at
+the start of a turn, so nothing is watching between turns and "live" buys less than it sounds
+like. What actually matters is that when a session *does* look, every material event since the
+last look is present and timestamped. Publish-on-change gives exactly that; a sampled live view
+would not. The 2026-08-06 OOM is the worked example — under this design the recorder's restart
+count would have been in the branch before the operator was asked anything. FINAL.
+
+**D-074 · 2026-08-06 · The repository goes PRIVATE now. Publication is the project's END state, not its default, and "public" is currently costing more than it buys.**
+Operator asked whether to make the project private. It is currently **public** (verified via the
+GitHub API: `"private": false`), and has been since 2026-07-20.
+
+**What public currently buys: nothing.** No readers, no collaborators, no paper. SPEC §18's final
+acceptance does include "public repo + Graveyard complete", and publishing failures is genuinely
+load-bearing for the honesty thesis — but that is a deliberate *publication event* at the end,
+not a continuous live broadcast during construction. Nothing about the thesis requires the world
+to watch the scaffolding go up.
+
+**What public currently costs, concretely:** `docs/runbook.md` publishes the droplet's IP
+(64.225.31.215), its systemd unit definitions, file layout and service names; PROGRESS.md carries
+the Supabase project ref. That is free reconnaissance for anyone scanning. Worse in the near
+term: the D-065/D-073 status branch is about to publish **live operational telemetry** — service
+states, disk, and log tails — and log tails are precisely the artifact that eventually contains
+something it should not. Publishing a machine's real-time health to the open internet is a
+standing invitation, and the mitigation ("be careful what gets logged") is exactly the kind of
+discipline that fails once over a long project. From Phase 3 the repo also starts carrying tribute
+mechanisms, where publication destroys the edge the project is trying to measure.
+
+**The honest caveat: this does not unring the bell.** The IP has been public since it was
+committed and must be assumed known. Repo privacy reduces *future* exposure; it is not a
+substitute for hardening the box (SSH is already key-only — a firewall restricting 22 to the
+operator's address is the real control, and is worth doing regardless of this decision).
+
+**One real cost, surfaced rather than buried:** public repos get unlimited GitHub Actions minutes;
+private repos on the Free plan get 2,000/month. This project's CI is heavy for its size because
+**every push currently runs the suite twice** — once on the `push` event and once on
+`pull_request` for the same commit, ~6 job-minutes per push. At today's rate that alone would eat
+a meaningful share of the allowance. Fixing the double-run (restricting the `push` trigger to
+`main` so branch pushes are covered by the PR run only) roughly halves CI cost and weakens
+nothing — all three required checks still run on every PR. That change is proposed, not made:
+CLAUDE.md forbids editing workflow files to route around a failing check, and while this is a
+cost optimisation rather than an evasion, workflow edits get operator sign-off. **Pre-registration
+credibility is unaffected** — RULES.md's commitments are timestamped in git history, and if a
+public commitment is ever wanted, publishing RULES.md alone (or a hash of it) achieves that
+without exposing infrastructure. FINAL.

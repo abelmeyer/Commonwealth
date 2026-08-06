@@ -69,6 +69,27 @@ report() {
     fi
 }
 
+# MATERIAL state only — deliberately excludes the wall clock and the log tails.
+# This is what makes a SHORT timer affordable (D-073): polling every 2 minutes
+# and publishing only when one of these changes means an interesting event is
+# visible within ~2 minutes, while a quiet hour costs zero pushes. Including the
+# timestamp here would make every poll a "change" and turn the branch into a
+# heartbeat log, which is the thing a 15-minute interval was trying to avoid.
+fingerprint() {
+    for unit in commonwealth-recorder commonwealth-kalshi; do
+        systemctl is-active "$unit" 2>/dev/null || echo unknown
+        systemctl show "$unit" -p NRestarts -p ActiveEnterTimestamp --value 2>/dev/null
+    done
+    git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null
+    df -P "$REPO_DIR" 2>/dev/null | awk 'NR==2 {print $5}'
+    ls -t "$REPO_DIR"/data/qc/*.md 2>/dev/null | head -1
+    # QC verdict line, so a new FAIL publishes even if the filename repeats.
+    grep -m1 -i "^Result:" "$(ls -t "$REPO_DIR"/data/qc/*.md 2>/dev/null | head -1)" 2>/dev/null
+    # Recorder death signatures since the last poll.
+    journalctl -u commonwealth-recorder --since "-10min" 2>/dev/null |
+        grep -ciE "traceback|killed|oom|error" || true
+}
+
 OUT="$(report)"
 
 if [ "${1:-}" != "--publish" ]; then
@@ -80,6 +101,29 @@ if [ -z "${GITHUB_STATUS_TOKEN:-}" ]; then
     echo "--publish needs GITHUB_STATUS_TOKEN (see docs/vps-observability.md)" >&2
     exit 2
 fi
+
+# Skip the push when nothing material moved, unless --force or the periodic
+# liveness beat is due. The beat matters: a branch that goes quiet is ambiguous
+# between "nothing happened" and "the publisher itself died", and those must not
+# look the same to a reader.
+STAMP_DIR="$REPO_DIR/data"
+FP_FILE="$STAMP_DIR/.vps_status_fingerprint"
+BEAT_FILE="$STAMP_DIR/.vps_status_lastbeat"
+BEAT_SECONDS="${STATUS_BEAT_SECONDS:-3600}"
+mkdir -p "$STAMP_DIR"
+
+FP_NOW="$(fingerprint | md5sum | cut -d' ' -f1)"
+FP_WAS="$(cat "$FP_FILE" 2>/dev/null || echo none)"
+LAST_BEAT="$(cat "$BEAT_FILE" 2>/dev/null || echo 0)"
+NOW_EPOCH="$(date +%s)"
+BEAT_DUE=$(( NOW_EPOCH - LAST_BEAT >= BEAT_SECONDS ))
+
+if [ "${2:-}" != "--force" ] && [ "$FP_NOW" = "$FP_WAS" ] && [ "$BEAT_DUE" -eq 0 ]; then
+    echo "unchanged (fingerprint $FP_NOW) — not publishing"
+    exit 0
+fi
+printf '%s' "$FP_NOW" > "$FP_FILE"
+printf '%s' "$NOW_EPOCH" > "$BEAT_FILE"
 
 # Publish from a scratch worktree so the recording node's own checkout is never
 # touched: a status push must not be able to move the code the recorder runs.

@@ -66,8 +66,32 @@ every command in it inspects, none starts or stops anything.
   branch, which any Claude session reads over HTTPS through the GitHub MCP with
   no operator in the loop.
 
-A systemd timer runs the `--publish` form every 15 minutes, so a session that
-opens at any hour reads a status at most 15 minutes stale.
+A systemd timer polls every 2 minutes and publishes **only when material state
+changes** (D-073), with an hourly liveness beat. Quiet time costs nothing; a
+restart or a failed audit is readable within ~2 minutes.
+
+### Why there is no "live" option, measured rather than assumed
+
+The obvious upgrade is for a session to read the droplet on demand. It cannot,
+and not because of the polling interval. The agent proxy answers **403 to
+CONNECT for every host not on its allowlist** — verified 2026-08-06 against
+both `example.com:443` and the droplet itself:
+
+```
+connect_rejected  gateway answered 403 to CONNECT   example.com:443
+connect_rejected  gateway answered 403 to CONNECT   64.225.31.215:443
+```
+
+So a status endpoint served from the VPS would be unreachable no matter how it
+was built. GitHub is on the allowlist, which is why the push channel works —
+and it is the *only* channel available. Freshness is therefore bounded by how
+often the VPS pushes, which is what makes publish-on-change the right design
+rather than a compromise.
+
+Worth stating plainly: a session only reads at the start of a turn, so "live"
+would buy less than it sounds like. What matters is that when a session *does*
+look, every material event since the last look is present and timestamped —
+which publish-on-change gives, and a sampled live view would not.
 
 ### What this costs in credentials
 
