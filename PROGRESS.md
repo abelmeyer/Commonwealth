@@ -3,7 +3,7 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-05 (🟢 **VPS recording, 72h clock from 20:15 UTC**; D3 books WORKING at 7,518 rows; all round-1 tracks merged; round-2 charters F/G/H/I ready; suite 1,511) — **SESSION HANDOFF, read the last log entry first**
+**Last updated:** 2026-08-06 (🟢 **VPS recording, 72h clock from 2026-08-05 20:15 UTC**; D3 books WORKING at 7,518 rows; all round-1 tracks merged; round-2 charters F/G/H/I ready with tiers; suite 1,513) — **SESSION HANDOFF at the end of this file, read it first**
 **Current phase:** Phase 0 — Pre-registration + recorder
 **Overall status:** 🟢 **Recording on the VPS under systemd — the 72h zero-gap clock runs from 2026-08-05 20:15 UTC** (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). This clock survives crashes, reboots and a closed laptop — the three failure modes that reset the previous attempts. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 FULLY WORKING** — 347 markets, 7,518 book rows, 35,908 trades, zero unparseable diagnostics (D-059). All four round-1 worker tracks merged.
 **Test suite:** **1,511 passed, 3 skipped** (lookahead #1–3 pending their Phase 1/2 subjects; the mlflow integration test skips where mlflow isn't installed — dev env shows 94/4); run `python -m pytest` after `pip install -r requirements-dev.txt`
@@ -172,65 +172,59 @@
 
 ---
 
-## 🔴 SESSION HANDOFF — 2026-08-05 (read this first)
+
+## 🔴 SESSION HANDOFF — 2026-08-06 (read this first)
 
 **The system is running.** Nothing is on fire; the next session picks up work,
-not a rescue.
+not a rescue. **You are the integrator — your starting prompt is in
+`docs/parallel-tracks.md` under "Track C → Starting prompt for a new integrator
+session".** Verify the claims below rather than trusting them; this block is a
+hypothesis about the past, not a fact.
 
 **Live right now**
 - **D1 recording**: VPS `commonwealth-recorder` (DigitalOcean NYC3,
   64.225.31.215), systemd `Restart=always`, node=vps-nyc3, Kraken BTC/ETH/SOL
   spot l2_book+trades at max_depth=10. **72h zero-gap clock runs from
-  2026-08-05 20:15 UTC** (restarted from 19:33 to pick up the Slack webhook).
-  The laptop is a dev machine only and may sleep.
+  2026-08-05 20:15 UTC → completes ~2026-08-08 20:15 UTC.** The laptop is a dev
+  machine only and may sleep.
 - **D3 Kalshi**: `--once` fully green — 347 markets, 7,518 book rows, 35,908
-  trades, zero diagnostics. Not yet running continuously.
-- **MLflow** trial counter, **Supabase** system-of-record (7 tables + the D-057
-  migration), **Slack** alerting to #recorder-gaps and #qc: all live.
-- Suite **1,511 passed, 3 skipped**. main = `b8a35df` + this commit.
+  trades, zero diagnostics. **Not yet running continuously.**
+- **MLflow** trial counter (N=0), **Supabase** system-of-record (7 tables + the
+  D-057 migration), **Slack** alerting to #recorder-gaps and #qc: all live and
+  confirmed by the operator against the real channel.
+- Suite **1,513 passed, 3 skipped**. main = `87afc82`.
 
-**First actions for the next session**
-1. Read SPEC §§5–6, this file, and the last 5 DECISIONS entries (D-055..D-059).
-2. Check the clock survived: `ssh -i ~/.ssh/commonwealth root@64.225.31.215 'systemctl is-active commonwealth-recorder; tail -3 /opt/commonwealth/data/recorder.log'`
-3. Run the QC audit against real recorded data — this has never been done
-   against the VPS store and is how the 72h acceptance gets evidenced.
-4. Launch the Kalshi poller continuously (see docs/runbook.md).
+**First actions**
+1. Read CLAUDE.md (rules 5–8 govern every reply), SPEC §§5–6, this file, and
+   DECISIONS D-059..D-063.
+2. Verify reality: `git log --oneline -5`, `python -m pytest`, and the VPS:
+   `ssh -i ~/.ssh/commonwealth root@64.225.31.215 'systemctl is-active commonwealth-recorder; tail -3 /opt/commonwealth/data/recorder.log'`
+3. **Run the QC audit against the real VPS store** — never done; it is how the
+   72h acceptance gets evidenced, and it is the single most valuable unblocked
+   task. `run_qc.py --once` reads a local store, so this needs either running it
+   on the VPS or pulling the store down; decide and record the choice.
+4. Review and merge round-2 worker PRs as they arrive (D-037; carve-outs in the
+   integrator prompt). Verify each worker's central claim yourself.
+5. Launch the Kalshi poller continuously, ideally on the VPS (docs/runbook.md).
 
-**Open user-gated items**: none blocking. The 72h window is a waiting game.
+**Scheduled, do not do early**
+- **~2026-08-08 20:15 UTC, after the clock completes**: deploy D-060 (trades
+  get a 300s gap tolerance; book stays 30s) to the VPS via `git pull` +
+  `systemctl restart commonwealth-recorder`. Restarting sooner breaks the clock.
+  Until then, trade-gap alerts in #recorder-gaps are known false positives; any
+  **book** gap alert is real.
 
-**Round-2 worker tracks are charted and ready to launch** in
-docs/parallel-tracks.md: **F** (Phase 1 loaders + the three real lookahead
-audits — highest value, turns honest skips into real gates), **G** (Arena
-backtester core), **H** (cost stack), **I** (Mission Control, read-only).
-Each codes against the canonical schema and the synthetic generator so they
-cannot deadlock on each other.
+**Round-2 worker tracks charted and awaiting launch** (docs/parallel-tracks.md,
+each with its model/effort line per D-062): **F** loaders + the three real
+lookahead audits (frontier/high — highest value on the board), **H** cost stack
+(frontier/high), **G** Arena core (Sonnet/high), **I** Mission Control
+(Sonnet/low). They code against the canonical schema and the synthetic
+generator, so they cannot deadlock on each other.
+
+**Open user-gated items**: none blocking. D-007 equity data is deferred by the
+operator (D-063) — do NOT re-raise it until a D2/equities task is scheduled.
 
 **Known debt, carried forward**: `sr_variance` is caller-supplied because
 `trials.py` has no SR-variance query (wire at the sweep harness, Phase 2);
 EDGAR is unverified against the live SEC API; `EDGAR_IDENTITY` missing from
-`.env.example`; no `config/d2_universe.yaml`; D-007 equity data source
-(EODHD ~$22/mo recommended in docs/D-007-equity-data-analysis.md) awaits the
-user's spend decision.
-
-*Post-handoff addendum (2026-08-05, same session)*: PR #21 merged to main
-(`c80e657`). At the user's request: CLAUDE.md rule 8 added (plain-language
-context for every judgment call) and `docs/terminal-fluency.md` created
-(3-week operator learning path). Docs-only change, same PR as this line.
-
-*Second addendum*: operator confirmed Slack `#recorder-gaps` receives alerts —
-"Recorder started node=vps-nyc3" landed at the 20:15 UTC restart, so the
-alerting path is verified end to end and the clock start is corroborated by an
-independent timestamp. The same screenshot surfaced ~40 false-positive trade-gap
-alerts (**D-060**): trades now get their own 300s tolerance, book keeps 30s.
-**Not deployed to the VPS** — a restart would break the 72h clock, so this ships
-with the first `git pull` AFTER the clock completes (~2026-08-08 20:15 UTC).
-Session-switching policy written to `docs/session-hygiene.md` (**D-061**).
-
-*Third addendum*: round-2 tracks F/G/H/I now carry **model + effort lines inside
-their charter blocks** plus a round tiering table in `docs/parallel-tracks.md`
-(**D-062**, operator request — tier guidance belongs in the repo, not chat).
-F and H are frontier/high (each builds something with no oracle above it);
-G is Sonnet/high, I is Sonnet/low. **D-007 (equity data, ~$22/mo) is deferred
-by the operator** (**D-063**) — off the active queue until the first D2/equities
-task is scheduled, at which point the free-trial delisted-ticker check runs
-before any spend.
+`.env.example`; no `config/d2_universe.yaml`.
