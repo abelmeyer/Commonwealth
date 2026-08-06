@@ -1471,3 +1471,40 @@ accumulating a window in RAM (accumulating is the D-071 OOM again, and a rescue 
 the recorder is worse than none), and it **refuses to start, and aborts mid-run, below 400 MB
 free** — filling the disk with the rescue copy is precisely the failure it exists to prevent.
 Chunked write + read-back-as-dataset verified round-trip-exact including dtypes. FINAL.
+
+**D-082 · 2026-08-06 · Model-tier economics: "frontier" was over-applied. The tier test is whether an ORACLE exists, and most remaining work has one.**
+Operator reports ~65% of their weekly frontier (Fable) budget consumed and asked for Opus/Sonnet
+alternatives where the work permits. That is a good forcing question, and the honest answer is
+that this session over-specified the frontier tier at least once.
+
+**The doctrine (D-050/D-062) is right: tier by "if this is subtly wrong, what catches it?"** What
+this session got wrong is applying it to *stakes* rather than to *checkability*. High stakes with
+a mechanical oracle does not need a frontier model; the oracle catches the error. Reviewing the
+running round:
+- **Track M (storage encoding)** — designated frontier. **This was over-tiered.** Its governing
+  requirement is round-trip equality: write, read back, assert exact equality including dtypes.
+  That is a *perfect* oracle — a wrong answer cannot survive it. Opus would have sufficed.
+- **Track J (sweep harness)** — designated frontier. Defensible but probably conservative: the
+  load-bearing property ("a cell that raises still increments N") is directly test-provable.
+- **Tracks F and H** (round 2, merged) were correctly frontier: F *built* the leak oracle, so
+  nothing checked it, and H's cost model had no oracle above it — those are the genuine cases.
+
+**Round 5 is therefore chartered entirely below frontier**, and the reasoning is per-track rather
+than a blanket downgrade: **O (gauntlet) → Opus** because RULES §2 already fixes every threshold
+and Track D's tested statistics are the primitives — the judgment was pre-registered, this only
+composes it; **P (lifecycle) → Sonnet** because SPEC §9 enumerates the taxonomy exhaustively and a
+state machine is exhaustively testable; **Q (intake) → Sonnet** because `tools/lint_manifests.py`
+is an exact oracle for manifest validity.
+
+**The generalisable rule, worth keeping:** frontier capacity should be spent where the project is
+*creating* the thing that judges correctness — an oracle, a cost model, a statistic nothing checks
+— and not where it is *applying* judgment already written down in RULES or SPEC. By that test most
+remaining Phase 3-5 work is Opus-or-below, because this project has spent its first weeks writing
+down exactly the judgments that would otherwise need a frontier model at every step. The
+pre-registration discipline pays a second dividend here that was not anticipated.
+
+**Separately, the real ceiling is review capacity, not model budget.** Five worker sessions are
+live; each PR gets the full treatment (read the report, read the diff, run the suite, independently
+verify the central claim — D-067/D-068/D-069 show what that costs). Beyond roughly 6-8 open PRs
+the integrator becomes the bottleneck and merge latency, not build throughput, sets the pace.
+Recommended to the operator as a soft ceiling rather than a hard rule. FINAL.

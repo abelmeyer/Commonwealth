@@ -448,6 +448,109 @@ operator/integrator decisions (D-079), not worker ones.
 > never touch a real store. Prove in the PR body that `--prune` cannot remove
 > anything unverified, including when the archive is corrupted mid-run.
 
+## Round 5 — the Phase 3/4 backbone (charted 2026-08-06)
+
+`gamemaker/` holds the four statistics (purged CV, DSR, PBO, plateau) but
+**nothing that turns them into a verdict**, and there is no lifecycle code at
+all. Those two gaps sit directly between the project and its first tribute.
+All three tracks here are composition against already-written specifications
+with already-tested primitives — which is precisely why **none of them needs
+the frontier tier** (see the tiering note below).
+
+| Track | Model | Effort | Why this tier |
+|---|---|---|---|
+| O gauntlet → verdict | **Opus** | high | thresholds are pre-registered in RULES §2 and the statistics are Track D's tested primitives — the judgment was already made, this composes it |
+| P lifecycle | Sonnet | high | SPEC §9 enumerates the taxonomy exhaustively; a state machine is exhaustively testable |
+| Q tribute intake | Sonnet | medium | `tools/lint_manifests.py` is an exact oracle for what a valid manifest is |
+
+### Track O — the Gamemaker gauntlet: statistics → verdict
+
+**Model: Opus · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-gauntlet`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §8, **RULES.md §2 (binding thresholds)**, DECISIONS
+> D-054/D-057, and docs/parallel-tracks.md Track O. You are a WORKER session:
+> own ONLY a new `gamemaker/gauntlet.py` (+ `gamemaker/verdict.py` if it helps)
+> and `tests/gamemaker/test_gauntlet.py`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, the existing `gamemaker/*.py`
+> statistics (you IMPORT them), `cornucopia/`, `arena/`, or `costs/`.
+>
+> Build the pipeline that takes a tribute's sweep output (returns series +
+> parameter grid + trial count) and runs SPEC §8 steps **2–6 only**: purged CV,
+> DSR, PBO, regime splits, sensitivity plateau. Emit a structured `Verdict`
+> carrying per-gate PASS / CONDITIONAL / FAIL with the numbers that produced it
+> and the RULES §2 threshold each was compared against — a verdict that cannot
+> be audited back to its inputs is not a verdict.
+>
+> **Three hard boundaries.** (1) **You may not build, read, or reference the
+> locked holdout** (SPEC §8 step 8, RULES §1) — it is read exactly once at
+> graduation and touching it early destroys the pre-registration; the gauntlet
+> stops at step 6 and returns "holdout not run". (2) Thresholds come from
+> RULES §2 as written — if a threshold seems wrong, say so in the PR body and
+> implement it as written anyway; RULES is binding and amending it is not a
+> worker action. (3) Steps 1 and 7 (LLM audit, Prosecutor) are NOT in scope.
+>
+> Test with synthetic returns of known character: a genuinely good strategy
+> must pass, and **pure noise must fail** — the Track D result (undeflated PSR
+> 0.9996 → deflated DSR 0.67 → fail) is the behaviour to reproduce end-to-end
+> through the gauntlet. Say in the PR body how you proved noise cannot pass.
+
+### Track P — lifecycle: kill taxonomy, Cryochamber, the Warden's predicates
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-lifecycle`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §9, RULES §5, and docs/parallel-tracks.md Track P. You
+> are a WORKER session: own ONLY a new top-level `lifecycle/` package and
+> `tests/lifecycle/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
+> `cornucopia/`, `gamemaker/`, `arena/`, or `costs/`.
+>
+> Implement SPEC §9 as an explicit state machine: statuses and the legal
+> transitions between them, the **permanent-death taxonomy** (leakage
+> confirmed, no mechanism, failed holdout, PBO > 0.5, irreproducible →
+> Graveyard, never revivable) versus **conditional death** (costs exceed edge,
+> wrong regime, capacity, insufficient data, structural → Cryochamber with a
+> stored predicate). Add predicate evaluation — the Warden's nightly job —
+> as a pure function over injected Cornucopia/Observatory readings, plus
+> revival accounting: revival **increments the trial counter** (raising
+> everyone's DSR bar including its own) and requires the full gauntlet on data
+> that includes the death period.
+>
+> **The invariant to enforce structurally, not by convention: Graveyard is
+> terminal.** No transition out of it may exist in the machine — assert that
+> in a test that enumerates every state pair. **Out of scope and forbidden:**
+> anything touching allocation, position sizing, or capital (D-037 carve-out),
+> and any live-trading flag. Bench shadow-trading may be modelled as a status
+> but must not execute anything. Synthetic fixtures only.
+
+### Track Q — tribute intake: manifest → validated, registered record
+
+**Model: Sonnet · Effort: medium** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-intake`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §7, DECISIONS D-041/D-056/D-070, and
+> docs/parallel-tracks.md Track Q. You are a WORKER session: own ONLY a new
+> top-level `intake/` package and `tests/intake/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `tools/lint_manifests.py` (you
+> IMPORT it), `mission_control/`, or any `cornucopia/` package.
+>
+> Build the path from a markdown+YAML tribute manifest to a registered record
+> in the Supabase system-of-record: parse, validate via the existing linter,
+> assign a tribute id, and write the row. **Build and test against a FAKE
+> Supabase client only** (pattern: `tests/mission_control/fakes.py`) — never
+> connect to the live database, and never modify the schema; if a column you
+> need does not exist, say so in the PR body rather than inventing a migration.
+>
+> **The invariant from CLAUDE.md that this track exists to enforce: a tribute
+> without a mechanism paragraph is REJECTED at intake, no exceptions.** Prove
+> with a test that a manifest lacking one cannot be registered by any path
+> through your code, and that rejection is loud (raises with the reason, never
+> a silent skip). Registration must be idempotent — re-running intake on the
+> same manifest must not create a duplicate record.
+
 ## Track C — integrator (the long-running session)
 
 Review/merge of every worker PR, DECISIONS/PROGRESS upkeep, the recording
