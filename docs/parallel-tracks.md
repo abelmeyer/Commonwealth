@@ -271,6 +271,109 @@ is visible in the diff.
 > tests. Layout should work on a phone screen (D-045). Open a PR when green;
 > full report IN THE PR BODY.
 
+## Round 3 — validation + the sweep harness (charted 2026-08-06, overnight-safe)
+
+Round 2 built the machinery; round 3 makes it earn trust. **Every round-2
+package has only ever run on synthetic data, and every cost number is a
+documented GUESS.** These tracks run with zero operator interaction: they need
+no VPS, no credentials, no network beyond GitHub, and they code against merged
+main (all eight prior tracks are in). Non-overlapping file scopes; launch any
+subset in parallel. The integrator reviews and merges as PRs land.
+
+### Round 3 tiering (J/K/L)
+
+Applying D-050/D-062 (the tier question is "if this is subtly wrong, what
+catches it?"):
+
+| Track | Model | Effort | Why |
+|---|---|---|---|
+| J sweep harness | **frontier** | **high** | it feeds the trial counter; an undercounted N silently inflates every DSR |
+| K Arena validation | Sonnet | high | the shuffle audit is an exact oracle over it, but the wiring is load-bearing |
+| L Realtime + polish | Sonnet | low | read-only UI increment; invariants visible in the diff |
+
+Sequencing under scarce frontier capacity: J alone needs the frontier model;
+K and L run any time on Sonnet.
+
+### Track J — Phase 2 sweep harness: every cell is a trial
+
+**Model: frontier · Effort: high** — set `/model` before pasting. This track
+touches the statistic the whole project's honesty rests on: N, the number of
+trials ever attempted. A harness that under-logs N inflates every future DSR.
+
+> First run: `git checkout -b claude/track-sweep`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §§6-8, RULES §2, DECISIONS D-039 and D-054..D-070, and
+> docs/parallel-tracks.md Track J. You are a WORKER session: own ONLY a new
+> top-level `sweep/` package and `tests/sweep/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/` (you IMPORT
+> `cornucopia.trials`, never edit it), `arena/`, `costs/`, or `gamemaker/`.
+> Build the parameter-sweep harness: take a strategy factory + a parameter
+> grid, run each cell through `arena.Engine` with the real `costs` model, and
+> log EVERY cell to MLflow via `cornucopia.trials` — including failed, aborted
+> and abandoned cells; a cell that errors is still a trial (RULES §7). Expose
+> the per-cell results in the shape `gamemaker` expects (returns series +
+> metadata) so DSR/PBO can consume a sweep without glue. Grid hygiene: cells
+> are declared up front, the harness refuses to add cells mid-run, and the
+> PLANNED grid size is logged before the first cell runs — pre-registration
+> applied to sweeps. Use a fake MLflow client in tests (pattern:
+> tests/cornucopia/test_trials.py); prove with a test that a cell which
+> RAISES still increments the trial count, and say in the PR body how you
+> proved N cannot be under-counted. No live data; synthetic frames only. Open
+> a PR when green; full report IN THE PR BODY.
+
+### Track K — Arena validation: the planted-leak acceptance + real wiring
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-arena-validation`. Never commit or
+> push to main.
+>
+> Read CLAUDE.md, SPEC §6, DECISIONS D-067..D-069, and docs/parallel-tracks.md
+> Track K. You are a WORKER session: own ONLY `arena/` (it is merged and
+> unowned; D-069 notes the debt you will fix), `tests/arena/`, and a new
+> `tests/lookahead/test_shuffle_arena.py`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/`, `costs/` (import
+> it, never edit it), or the existing lookahead tests. Deliver: (1) validate
+> `Order.side` in `__post_init__` — coerce the strings "buy"/"sell" or raise
+> at construction; the current failure is `'str' object has no attribute
+> 'sign'` deep inside the engine (D-069). (2) Production wiring: a documented
+> path from `costs.aggregate.cost` into `arena.Engine` (the SPEC §6
+> signature), with a test that the wired engine and a hand-computed fill
+> agree. (3) Reference Arena strategies (momentum + mean-reversion) as
+> genuine `Strategy` callables. (4) The Phase 2 acceptance: an Arena strategy
+> with a PLANTED LEAK (reads the label) run through the engine must be caught
+> by the shuffle audit, and the honest strategies must pass it — this
+> completes what Track F demonstrated on the reference pipeline. A leak test
+> that cannot fail is worse than none: prove both directions and say in the
+> PR body how. Synthetic data only. Open a PR when green; report IN THE PR
+> BODY.
+
+### Track L — Mission Control: Realtime + the D-070 follow-ups
+
+**Model: Sonnet · Effort: low** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-mc-realtime`. Never commit or push
+> to main.
+>
+> Read CLAUDE.md, SPEC §15-16, DECISIONS D-070, and docs/parallel-tracks.md
+> Track L. You are a WORKER session: own ONLY `mission_control/` and
+> `tests/mission_control/`; never edit PROGRESS/DECISIONS/SPEC/RULES/
+> CLAUDE.md or any other package. Deliver: (1) Supabase Realtime
+> subscriptions so the dashboard updates without polling (SPEC §16), built
+> against a fake realtime client in tests — never a live database. (2) The
+> read-only invariant EXTENDED to the realtime path: the source-scan guard
+> test must cover the new module(s), and prove the guard still bites by
+> temporarily planting a write in a test fixture. (3) A `ledger` running-total
+> sparkline and status-badge polish, phone-first per D-045. The one invariant
+> that matters is D-019/D-030/D-045: this surface may NEVER write. Open a PR
+> when green; report IN THE PR BODY.
+
+**NOT chartered on purpose:** anything needing the VPS or real recorded data
+(calibration, fill-sim validation — integrator work once the store is
+readable), anything touching `cornucopia/` (integrator-owned), tribute
+manifests (pre-registration needs the operator awake), and RULES/risk/capital
+(D-037 carve-outs).
+
 ## Track C — integrator (the long-running session)
 
 Review/merge of every worker PR, DECISIONS/PROGRESS upkeep, the recording

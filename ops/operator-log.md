@@ -52,3 +52,7 @@ happen, as far as every other session and every future session is concerned.
 | 2026-08-06 07:54 | Block 2 — QC audit, 2h window | ✅ **FIRST QC REPORT EVER PRODUCED.** exit=1, `QC FAIL: 694 feeds audited, 6 missing, 694 with findings`. Ran in 34s. Adaptive chunking + progress logging both working | integrator-7lqpni |
 | 2026-08-06 ~07:55 | 24h QC run (backgrounded) | ⏳ started by operator; overwrites `data/qc/2026-08-06.md` | integrator-7lqpni |
 | 2026-08-06 08:0x | Delete merged worker branches | ❌ `403` — this session's token cannot delete refs; branches left in place | integrator-7lqpni |
+| 2026-08-06 07:54 | 24h QC run (adaptive build, backgrounded) | ✅ completed; report at data/qc/2026-08-06.md; gap detail pasted and analyzed (D-077) | integrator-7lqpni |
+| 2026-08-06 08:2x | Gap-detail paste | ✅ leading edges = pre-recording (explained). ❌ REAL D1 gap 07:01–07:16 all symbols both channels → **clock restarts from 07:16:05**. ⚠️ Kalshi feeds silent 07:07→07:54, poller possibly down (D-077) | integrator-7lqpni |
+| 2026-08-06 08:2x | Repo visibility | ✅ operator flipped Commonwealth to PRIVATE (D-074 executed) | operator |
+| 2026-08-06 08:2x | Count probe first run | ❌ ModuleNotFoundError (missing sys.path bootstrap — script bug, fixed same hour) | integrator-7lqpni |

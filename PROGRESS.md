@@ -3,9 +3,9 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-06 (🔴 **72h clock RESET to 2026-08-06 06:18 UTC** (recorder restarted, cause unknown); **D3 poller LIVE**; **all four round-2 tracks MERGED**; ⚠️ **QC audit still has NEVER produced a report**; suite 1,723) — **SESSION HANDOFF at the end of this file, read it first**
+**Last updated:** 2026-08-06 (🔴 **72h clock RESET AGAIN — runs from 2026-08-06 07:16 UTC** (D-077: real 15-min D1 gap 07:01–07:16 inside the previous clock); **D3 poller LIVE**; **all four round-2 tracks MERGED**; QC audit WORKING (first reports 2026-08-06); suite 1,726) — **SESSION HANDOFF at the end of this file, read it first**
 **Current phase:** Phase 0 — Pre-registration + recorder
-**Overall status:** 🟠 **Recording on the VPS under systemd, but the 72h zero-gap clock RESET — it now runs from 2026-08-06 06:18:08 UTC** (was 2026-08-05 20:15; `ActiveEnterTimestamp` is 10h younger than the old clock start, `NRestarts=0` so systemd did not auto-restart it — a manual restart or reboot, cause NOT established, D-075) (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). The clock survives crashes, reboots and a closed laptop; what it does not survive is a manual restart, which is what happened. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 RECORDING CONTINUOUSLY** — `commonwealth-kalshi` systemd unit active on the VPS since 2026-08-06 (347 markets/cycle, 7,777 book rows, 36,243 trades). All eight worker tracks (round 1 + round 2) merged. ⚠️ **The QC audit has still never produced a report** — its first VPS run was OOM-killed (D-071); the streaming fix then HUNG on ~700 tiny D3 feeds (D-075); the adaptive build is merged but still unrun, so the 72h acceptance has no evidence artifact yet.
+**Overall status:** 🟠 **Recording on the VPS, but the 72h clock has now broken twice today: manual restarts at 06:17/06:18 (D-076), then a REAL 15-minute all-symbol gap 07:01–07:16 UTC (D-077, suspected CPU starvation by the runaway pre-adaptive QC scan). Clock runs from 2026-08-06 07:16:05 UTC → completes ~2026-08-09 07:16 UTC.** ⚠️ Kalshi feeds silent from ~07:08 in the same report — poller liveness unverified (D-077) (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). The clock survives crashes, reboots and a closed laptop; what it does not survive is a manual restart, which is what happened. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 RECORDING CONTINUOUSLY** — `commonwealth-kalshi` systemd unit active on the VPS since 2026-08-06 (347 markets/cycle, 7,777 book rows, 36,243 trades). All eight worker tracks (round 1 + round 2) merged. ✅ **The QC audit WORKS** — after the OOM (D-071), the stall (D-075) and the venue-case bug (D-076), the adaptive build produced the first real 2h and 24h reports on 2026-08-06; the 24h gap detail is analyzed in D-077.
 **Test suite:** **1,723 passed, 1 skipped** (the one skip is the streamlit-gated dashboard test; reproducing the full count needs `-r requirements-dev.txt -r requirements-optionslab.txt -r requirements-services.txt -r requirements-missioncontrol.txt` — without them the suite shows fewer, honestly reported); run `python -m pytest`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
@@ -50,9 +50,9 @@
 - [x] **Kraken account created** (2026-08-03; Intermediate verification + app-2FA per setup steps; NO deposit, NO API keys — those wait for Phase 4 with withdrawal-disabled key ceremony)
 - [x] **cryptofeed recorder running (home node)** — STARTED 2026-08-03 ~00:16 local (Kraken spot; post event-loop fix; user-reported holding). 72h zero-gap window under evaluation from the recorded data
 - [x] **VPS provisioned as the PRIMARY recorder** (D-053) — DigitalOcean `commonwealth-recorder`, 64.225.31.215, NYC3, Ubuntu 24.04, $6/mo. Runbook in `docs/runbook.md`
-- [x] **cryptofeed recorder running (VPS, systemd `Restart=always`)** — ⚠️ **clock RESET 2026-08-06 06:18:08 UTC** (D-075; was 2026-08-05 20:15:09 UTC) (restarted from 19:33 to pick up the Slack webhook); preflight `OK kraken reachable (1430 symbols)`; `added kraken: 3 symbols, channels=['l2_book','trades'], max_depth=10`
+- [x] **cryptofeed recorder running (VPS, systemd `Restart=always`)** — ⚠️ **clock runs from 2026-08-06 07:16:05 UTC** (D-076/D-077; two resets on 08-06) (restarted from 19:33 to pick up the Slack webhook); preflight `OK kraken reachable (1430 symbols)`; `added kraken: 3 symbols, channels=['l2_book','trades'], max_depth=10`
 - [x] **Kalshi poller running CONTINUOUSLY** — LAUNCHED 2026-08-06 on the VPS as systemd unit `commonwealth-kalshi` (`Restart=always`, D-064). Operator-verified: `--once` green there (347 markets, book_rows=7777, trade_rows=36243, failures=0), then `systemctl is-active` → `active` with `starting poller node=vps-nyc3` in `data/kalshi.log`. Two follow-ups, neither blocking: `KALSHI_SLACK_WEBHOOK_URL` is absent from the VPS `.env` (alerts log-only), and D-066's `dropped_unparseable=1601`/cycle diagnostic needs a poller restart to report
-- [ ] 72h continuous recording, zero unexplained gaps, **primary node** (D-053, SPEC v1.5)  ← acceptance — **restarted 2026-08-06 06:18 UTC, completes ~2026-08-09 06:18 UTC**; still no QC report ever produced (D-071/D-075)
+- [ ] 72h continuous recording, zero unexplained gaps, **primary node** (D-053, SPEC v1.5)  ← acceptance — **restarted twice 2026-08-06 (06:18 manual restarts D-076; 07:16 real gap D-077); runs from 07:16:05 UTC, completes ~2026-08-09 07:16 UTC**. QC audit now working and is the evidence instrument
 - [x] **MLflow server up (trial counter live from day 0)** — 2026-08-04 on the home node: `check_mlflow.py` returns OK server / OK experiment `tribute-trials` / OK counter, **global N = 0** (D-039)
 - [ ] Prefect scheduler up (recorder health + nightly QC jobs) — **BUILT 2026-08-03 (D-042):** `python run_qc.py` serves both loops; `--once` self-test works today
 - [x] **Supabase project created; initial migrations applied** — 2026-08-04: user re-scoped the connector to **lucien organization**; project `commonwealth` created (us-east-2, $0/mo, ref `zxtsuiolexdwiyazgqne`), migration v1 applied, `list_tables` shows all 7 tables RLS-enabled, advisors report only the expected INFO 'RLS enabled no policy' (deny-all by design, D-041/D-044)
@@ -217,6 +217,12 @@ unvalidated.
    operator log whichever way it goes.
 4. Then: point the loaders at the real store; run `costs.calibrate` on recorded
    Kraken frames to replace guessed parameters with measurements.
+
+**Round-3 worker tracks charted 2026-08-06 (docs/parallel-tracks.md): J sweep
+harness (frontier/high), K Arena validation incl. the planted-leak acceptance
+(Sonnet/high), L Mission Control Realtime (Sonnet/low).** All overnight-safe:
+no VPS, no credentials, disjoint scopes. The integrator has scheduled hourly
+self-wakeups to review/merge their PRs overnight (see ops/operator-log.md).
 
 **Open operator items**: QC re-run; `uptime -s` to establish the restart cause;
 the D-072 count probe; the D-065 status token (approved, not installed); the
