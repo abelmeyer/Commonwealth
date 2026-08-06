@@ -240,6 +240,7 @@ token (optional). D-007 stays deferred (D-063).
 **Known debt, carried forward**: nothing validated against real data (above);
 `sr_variance` caller-supplied pending an SR-variance query in `trials.py`;
 `Order.side` unvalidated (D-069); `_causal_frame`'s `ts_col` leakage affordance
-(D-067); `tests/lookahead/README.md` status table stale; EDGAR unverified
-against the live SEC API; `EDGAR_IDENTITY` missing from `.env.example`; no
-`config/d2_universe.yaml`; Mission Control Realtime not wired (D-070).
+(D-067); EDGAR unverified against the live SEC API; no `config/d2_universe.yaml`;
+Mission Control Realtime not wired (D-070).
+  *(Cleared 2026-08-06: the lookahead README status table and the missing
+  `EDGAR_IDENTITY` placeholder.)*
