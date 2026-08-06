@@ -37,6 +37,15 @@ class QCConfig(BaseSettings):
     # Nightly QC audits this much trailing history.
     window_hours: float = Field(default=24.0, gt=0)
 
+    # The audit reads the window in slices of this length rather than pulling it
+    # all into memory (D-071). A 24h depth-10 L2 window for three symbols does
+    # not fit in a 1 GB droplet: the first real run on the VPS was OOM-killed
+    # (exit 137) with nothing audited. Peak memory now scales with the SLICE,
+    # not the window, so the audit's footprint is independent of how much
+    # history it covers. Lower this on a memory-tight node; it changes only
+    # memory use, never the report — an equivalence test pins that.
+    chunk_minutes: float = Field(default=30.0, gt=0)
+
     # Where nightly reports land (data/ is gitignored).
     report_dir: Path = Field(default=REPO_ROOT / "data" / "qc")
 

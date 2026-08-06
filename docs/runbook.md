@@ -397,3 +397,63 @@ WantedBy=timers.target
 UNITEOF
 systemctl daemon-reload && systemctl enable --now commonwealth-status.timer && systemctl list-timers commonwealth-status.timer --no-pager'
 ```
+
+## ⚠️ Did the OOM kill the recorder? (D-071)
+
+Run this FIRST after any OOM event. `ActiveEnterTimestamp` is when the recorder
+process last started: if it is later than the 72h clock's start
+(2026-08-05 20:15 UTC), systemd restarted it and **the clock reset to that
+time**. The `journalctl` line names which process the kernel actually killed.
+Run on the home node.
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'systemctl show commonwealth-recorder -p ActiveEnterTimestamp -p NRestarts --value; journalctl -k --since "-6h" | grep -i "killed process" | tail -5; free -m'
+```
+
+`NRestarts=0` and an `ActiveEnterTimestamp` of 2026-08-05 20:15 UTC means the
+recorder never died and the clock is intact.
+
+## Add swap (D-071) — the OOM mitigation that does NOT touch the recorder
+
+The droplet has 1 GB of RAM and no swap, so any memory spike kills the largest
+process. Adding swap is safe mid-clock: it starts no service, stops no service,
+and the recorder never notices. Do this before re-running the QC audit. Run on
+the home node.
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && grep -q "/swapfile" /etc/fstab || echo "/swapfile none swap sw 0 0" >> /etc/fstab; free -m'
+```
+
+Expect a non-zero `Swap:` row. **Do not resize the droplet instead** — a resize
+reboots the box, which restarts the recorder and resets the 72h clock. Resizing
+is fine after ~2026-08-08 20:15 UTC.
+
+## Re-run the QC audit (streaming build, D-071)
+
+The audit now reads the window in slices, so its memory use is independent of
+how much history it covers. `QC_CHUNK_MINUTES` lowers the slice further if 30
+minutes is still too much. Run on the home node.
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && QC_CHUNK_MINUTES=10 .venv/bin/python run_qc.py --once; echo "exit=$?"; ls -t data/qc | head -1'
+```
+
+`exit=0` is a clean audit; any other value means findings, and the report names
+them. Then print the report:
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cat "/opt/commonwealth/data/qc/$(ls -t /opt/commonwealth/data/qc | head -1)"'
+```
+
+## Settle what Kalshi's `count_fp` means (D-072)
+
+Decides whether 4% of D3 trades are genuine dust or whether every recorded
+trade size is 100× too small. Read-only — GETs public market data, writes
+nothing. Run on the home node.
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && .venv/bin/python tools/kalshi_count_probe.py'
+```
+
+Paste the whole output. It ends with a READING line naming (A), (B), or
+INCONCLUSIVE; the parser stays unchanged until it does.

@@ -34,7 +34,10 @@ def run_once(config: QCConfig, now: Optional[pd.Timestamp] = None) -> QCReport:
     now = now if now is not None else pd.Timestamp.now(tz="UTC")
     window_start = now - pd.Timedelta(hours=config.window_hours)
     reader = ArcticReader(config.arctic_uri)
-    report = qc_report(reader, _expected(config), config.tolerances(), window_start, now)
+    report = qc_report(
+        reader, _expected(config), config.tolerances(), window_start, now,
+        chunk=pd.Timedelta(minutes=config.chunk_minutes),
+    )
 
     config.report_dir.mkdir(parents=True, exist_ok=True)
     path = config.report_dir / f"{now:%Y-%m-%d}.md"

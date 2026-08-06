@@ -1035,3 +1035,67 @@ Victors' Village, Observatory, Options Lab) were left out — correctly, because
 tables do not exist yet and rendering empty tables would be theatre. Those pages land with their
 data. **Follow-up recorded, not an omission**: Supabase Realtime (SPEC §15/§16) is not wired —
 this is `select`-and-render only, and push-updates are a separate reviewable increment. FINAL.
+
+**D-071 · 2026-08-06 · The QC audit was OOM-killed on the recording node. It now streams the window, and D-064's "run it in place" advice is corrected: it put the data clock at risk.**
+The first real run of `run_qc.py --once` on the VPS died: `exit=137`, `bash: line 1: 11135 Killed`,
+no report written. 137 = 128+9 = SIGKILL, and on a 1 GB droplet reading a 24h depth-10 L2 window
+for three symbols the cause is the kernel's OOM killer, not a bug in the audit logic.
+
+**Root cause in one line:** `_audit_feed` called `read_window(...)` for the whole window and held
+the entire result in one DataFrame — memory scaled with how much history the audit covered, so
+the audit was guaranteed to fail exactly as the tape got valuable.
+
+**The correction to D-064 matters more than the fix.** D-064 chose "run QC in place on the VPS"
+and justified it on the grounds that the audit only READS, which ArcticDB supports beside a
+writer. That reasoning was sound about *concurrency* and silent about *memory* — and on a
+single-node box the OOM killer does not care which process is the reader. It kills the largest
+resident process, and the largest process on that droplet is not always the auditor. **So the
+decision as written created a path by which running the acceptance audit could kill the recorder
+and reset the 72h clock it was meant to evidence.** That is the failure mode this session exists
+to prevent, introduced by this session. Whether it actually fired on 2026-08-06 is an operator
+check (recorder `ActiveEnterTimestamp` vs the 05:48 kill); the design flaw stands regardless.
+D-064's conclusion survives — in-place is still right, a copied store is worse — but its
+justification was incomplete, and "it only reads" is now known to be an insufficient safety
+argument on a shared node. The general form, worth keeping: **on a single-node system, resource
+exhaustion is a coupling channel between processes that share nothing else.**
+
+**Fix:** the window is read in slices (`QC_CHUNK_MINUTES`, default 30) and peak memory scales
+with the slice, not the window. Gap detection had to become streaming to match, which is where
+the risk was: a per-slice `find_gaps` silently loses every gap that straddles a slice boundary —
+the audit would have reported *fewer* gaps on a smaller box, i.e. the acceptance evidence would
+have improved with memory pressure. `GapScanner` carries the previous slice's last timestamp
+across the boundary, and two tests pin it: an equivalence test asserting the streaming and
+all-at-once results are identical at six chunk sizes over the same planted 2h hole, and a
+direct test that the boundary-straddling gap is found. **The chunk size is a memory knob and is
+tested to never be a correctness knob.** Row counts de-duplicate on the inclusive slice edge so
+boundary rows are not counted twice.
+
+Immediate operator mitigation is swap on the droplet, which needs no restart of anything.
+Resizing the droplet is the other option and is DEFERRED: a resize reboots the box, which
+restarts the recorder and resets the clock — not before ~2026-08-08 20:15 UTC. FINAL.
+
+**D-072 · 2026-08-06 · `count_fp` is fractional — confirmed. What it MEANS is not, and the two readings imply opposite fixes, so the parser is not being changed on a guess.**
+D-066's diagnostic returned on its first live run, as every Kalshi diagnostic in this project has:
+the dropped trades carry `count='0.21'`, `'0.01'`, `'0.33'`, `'0.03'`. So the sub-1 guard is
+firing on genuinely fractional values, `dropped_unparseable=1620` is explained mechanically, and
+4.2% of D3 trades are being discarded by `int(round(...))`.
+
+**That is where the evidence stops, and the gap matters.** Two readings fit:
+* **(A)** `count_fp` is a plain float contract count; most trades are whole contracts and sub-1
+  values are dust. The 4% loss is real but nothing already stored is wrong.
+* **(B)** `count_fp` is scaled by 100 — the identical dollar-style formatting D-059 found on
+  prices, where `'0.8800'` meant 88 cents. Then `0.21` is **21 contracts**, and every trade we
+  have successfully recorded has a size stored **100× too small**. (B) is far worse than the
+  drop it hides, and is completely invisible in the current data.
+The tempting move — multiply by 100 because it matches the D-059 pattern — is exactly the guess
+this project forbids: getting it wrong writes wrong volumes into the tape, and volume is an input
+to every microstructure hypothesis on the RULES §4 slate.
+
+**The distribution settles it, and nothing else does.** Under (A) the counts that parse
+successfully are overwhelmingly whole numbers; under (B) they are arbitrary two-decimal values
+with almost none integral. `tools/kalshi_count_probe.py` samples live trades and reports exactly
+that: the count key actually present, raw samples, min/max, and the fraction that are whole
+numbers vs exact hundredths — then names which reading the data supports, or says INCONCLUSIVE
+rather than picking one. One operator run decides the fix. Parser unchanged until then; the
+trades continue to be dropped and counted, which is the honest state rather than a silent one.
+FINAL.

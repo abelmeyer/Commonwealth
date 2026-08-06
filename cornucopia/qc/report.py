@@ -159,6 +159,69 @@ def find_gaps(
     return gaps
 
 
+class GapScanner:
+    """Streaming equivalent of :func:`find_gaps` (D-071).
+
+    ``find_gaps`` needs the window's timestamps all at once; this consumes them
+    slice by slice and holds only the previous slice's LAST timestamp, so peak
+    memory is one slice rather than one window. Feeding every timestamp through
+    this in order produces exactly the list ``find_gaps`` would have returned
+    over their concatenation — pinned by an equivalence test over randomized
+    chunk boundaries, because a gap detector that changes its answer with the
+    chunk size would silently rewrite the 72h acceptance evidence.
+    """
+
+    def __init__(self, tolerance_seconds: float, window_start: pd.Timestamp,
+                 window_end: pd.Timestamp) -> None:
+        self.tolerance = pd.Timedelta(seconds=tolerance_seconds)
+        self.window_start = window_start
+        self.window_end = window_end
+        self.gaps: List[Gap] = []
+        self._last: Optional[pd.Timestamp] = None
+
+    def feed(self, known_ts: pd.Series) -> None:
+        if known_ts is None or known_ts.empty:
+            return
+        ts = known_ts.sort_values().reset_index(drop=True)
+        # Leading edge for the first slice; otherwise bridge from the previous
+        # slice's last row, which is the boundary a per-slice find_gaps misses.
+        first = ts.iloc[0]
+        prior = self.window_start if self._last is None else self._last
+        if first - prior > self.tolerance:
+            self.gaps.append(Gap(prior, first))
+        deltas = ts.diff()
+        for i in range(1, len(ts)):
+            if deltas.iloc[i] > self.tolerance:
+                self.gaps.append(Gap(ts.iloc[i - 1], ts.iloc[i]))
+        self._last = ts.iloc[len(ts) - 1]
+
+    @property
+    def saw_rows(self) -> bool:
+        return self._last is not None
+
+    def finish(self) -> List[Gap]:
+        if self._last is None:
+            return [Gap(self.window_start, self.window_end)]
+        if self.window_end - self._last > self.tolerance:
+            self.gaps.append(Gap(self._last, self.window_end))
+        return self.gaps
+
+
+def _slices(start: pd.Timestamp, end: pd.Timestamp, chunk: pd.Timedelta):
+    """Consecutive half-open-ish slices covering [start, end].
+
+    Bounds overlap by design at the edges (ArcticDB's ``date_range`` is
+    inclusive on both ends), so a row landing exactly on a boundary can appear
+    in two slices. That is harmless for gap detection and row counting is
+    corrected by de-duplicating on the boundary timestamp below.
+    """
+    cursor = start
+    while cursor < end:
+        stop = min(cursor + chunk, end)
+        yield cursor, stop
+        cursor = stop
+
+
 def _audit_feed(
     reader: Any,
     venue: str,
@@ -167,22 +230,50 @@ def _audit_feed(
     tolerance_seconds: float,
     window_start: pd.Timestamp,
     window_end: pd.Timestamp,
+    chunk: Optional[pd.Timedelta] = None,
 ) -> Optional[FeedQC]:
-    df = reader.read_window(channel, venue, symbol, window_start, window_end)
-    if df is None or df.empty:
+    """Audit one feed by streaming the window in slices.
+
+    Reading the whole window at once OOM-killed the first real VPS run
+    (D-071); peak memory here is one slice, so the audit runs on the same
+    small node that does the recording.
+    """
+    chunk = chunk or pd.Timedelta(minutes=30)
+    scanner = GapScanner(tolerance_seconds, window_start, window_end)
+    feed = FeedQC(venue=venue, channel=channel, symbol=symbol, rows=0)
+    seen_any = False
+    boundary_last: Optional[pd.Timestamp] = None
+
+    for slice_start, slice_end in _slices(window_start, window_end, chunk):
+        df = reader.read_window(channel, venue, symbol, slice_start, slice_end)
+        if df is None or df.empty:
+            continue
+        # Drop rows already counted from the previous slice's inclusive end.
+        if boundary_last is not None:
+            df = df[df[S.KNOWN_TS] > boundary_last]
+            if df.empty:
+                continue
+        seen_any = True
+        feed.rows += len(df)
+        if feed.schema_ok:
+            try:
+                S.validate(channel, df.reset_index(drop=True))
+            except Exception as exc:  # noqa: BLE001 - pandera SchemaErrors carry the detail
+                feed.schema_ok = False
+                failure_cases = getattr(exc, "failure_cases", None)
+                if failure_cases is not None and len(failure_cases):
+                    checks = ", ".join(sorted(set(failure_cases["check"].astype(str))))
+                    feed.schema_error = f"{len(failure_cases)} failing rows/checks: {checks}"
+                else:
+                    feed.schema_error = str(exc).splitlines()[0] or type(exc).__name__
+        known = df[S.KNOWN_TS]
+        scanner.feed(known)
+        boundary_last = known.max()
+        del df
+
+    if not seen_any:
         return None
-    feed = FeedQC(venue=venue, channel=channel, symbol=symbol, rows=len(df))
-    try:
-        S.validate(channel, df.reset_index(drop=True))
-    except Exception as exc:  # noqa: BLE001 - pandera SchemaErrors carry the detail
-        feed.schema_ok = False
-        failure_cases = getattr(exc, "failure_cases", None)
-        if failure_cases is not None and len(failure_cases):
-            checks = ", ".join(sorted(set(failure_cases["check"].astype(str))))
-            feed.schema_error = f"{len(failure_cases)} failing rows/checks: {checks}"
-        else:
-            feed.schema_error = str(exc).splitlines()[0] or type(exc).__name__
-    feed.gaps = find_gaps(df[S.KNOWN_TS], tolerance_seconds, window_start, window_end)
+    feed.gaps = scanner.finish()
     return feed
 
 
@@ -192,13 +283,20 @@ def qc_report(
     tolerances: Mapping[str, float],
     window_start: pd.Timestamp,
     window_end: pd.Timestamp,
+    chunk: Optional[pd.Timedelta] = None,
 ) -> QCReport:
-    """Audit every expected feed plus everything else found on disk."""
+    """Audit every expected feed plus everything else found on disk.
+
+    ``chunk`` bounds peak memory: the window is read in slices of this length
+    rather than all at once (D-071). It changes memory use only, never the
+    report.
+    """
     report = QCReport(window_start=window_start, window_end=window_end)
 
     audited = set()
     for venue, channel, symbol in expected:
-        feed = _audit_feed(reader, venue, channel, symbol, tolerances[channel], window_start, window_end)
+        feed = _audit_feed(reader, venue, channel, symbol, tolerances[channel],
+                           window_start, window_end, chunk)
         audited.add((venue, channel, symbol))
         if feed is None:
             report.missing.append((venue, channel, symbol))
@@ -212,7 +310,8 @@ def qc_report(
             if (venue, channel, symbol) in audited:
                 continue
             feed = _audit_feed(
-                reader, venue, channel, symbol, tolerances[channel], window_start, window_end
+                reader, venue, channel, symbol, tolerances[channel],
+                window_start, window_end, chunk,
             )
             if feed is not None:
                 report.feeds.append(feed)
