@@ -779,3 +779,37 @@ At that point the free-trial verification (pull a known delisted ticker, confirm
 comes back) runs BEFORE any money is spent, per the same try-it-rather-than-believe-the-docs
 discipline that settled D-032 and D-038/D-049. Until that trigger fires, D-007 stays OPEN in
 DECISIONS but is removed from the operator's active queue. FINAL.
+
+**D-064 · 2026-08-06 · QC audits the VPS store in place; the Kalshi poller joins the VPS as a second systemd unit on the same store. Neither touches the recorder process, so the 72h clock is untouched.**
+Two open choices from the 2026-08-05 handoff, settled together because they share one underlying
+question: what may safely coexist with the live recorder on the VPS while the zero-gap clock runs?
+
+**QC location.** `run_qc.py --once` reads a local ArcticDB store, and the real store now lives on
+the VPS. Options: (a) run it on the VPS in place; (b) copy the store down and audit the copy.
+Chose (a). The store is gigabytes and growing; a copy is stale the moment it lands, and an
+acceptance evidenced against a copy invites a "but was the copy complete?" argument. The audit
+only READS — ArcticDB supports concurrent reads beside a writer — so in-place is safe mid-clock.
+The 72h acceptance is evidenced by this report (gap scan including window edges), not by the
+absence of Slack alerts; while the pre-D-060 build is still running, trade-gap findings ≤300s in
+the report are the known false positives and book gaps >30s are real.
+
+**Poller placement.** `KalshiPollerConfig` defaults to the recorder's own store (a considered
+design: one data root to back up). The hazard to rule out was a second WRITER process on the same
+LMDB store beside the recorder mid-clock. Ruled out on three grounds: (1) LMDB serializes write
+transactions across processes by design — writers cannot corrupt each other, only wait; (2)
+ArcticDB's documented constraint is no concurrent writers to the SAME symbol — the recorder
+(kraken libraries) and the poller (`kalshi_book`/`kalshi_trades`) write disjoint libraries, so the
+constraint is satisfied structurally; (3) empirically, both home-node `--once` runs (2026-08-04/05)
+wrote beside the live home recorder without a single append error. Options considered: (a) same
+store (chosen); (b) a separate store via `KALSHI_ARCTIC_URI` — rejected because it splits the
+one-data-root backup story and hides D3 from the QC audit's single-store view; (c) defer the launch
+until the clock completes — rejected because it loses real D3 data daily to avoid a risk that
+grounds (1)-(3) show is not present. The poller runs as its own unit (`commonwealth-kalshi`),
+`Restart=always`, so starting/stopping it never signals the recorder process.
+
+**Standing constraint reaffirmed:** nothing restarts `commonwealth-recorder` before the clock
+completes (~2026-08-08 20:15 UTC). `git pull` on the VPS is safe any time (a running process keeps
+its loaded code) and is in fact required for both blocks above; the runbook's update block now
+carries this warning explicitly, since it previously paired `git pull` with an unconditional
+restart. D-060 deploys via that restart AFTER the clock, unchanged. Runbook sections added for
+both operator procedures (this is the durable copy; chat blocks reference it). FINAL.

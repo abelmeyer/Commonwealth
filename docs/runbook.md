@@ -215,11 +215,88 @@ tail -20 /opt/commonwealth/data/recorder.log
 df -h /
 ```
 
-Update to the latest code:
+Update to the latest code — **NOT while a zero-gap clock is running.** The
+restart kills the recorder process, which resets the 72h acceptance window.
+While a clock is live, `git pull` alone is always safe (the running process
+keeps its already-loaded code); save the restart for after the clock completes.
 
 ```bash
 cd /opt/commonwealth
 git pull
 systemctl restart commonwealth-recorder
 systemctl is-active commonwealth-recorder
+```
+
+## Run the QC audit on the VPS (D-064)
+
+`run_qc.py --once` audits the last 24h of the store in place: gap scan
+(including window edges), pandera schema audit, row counts. It only READS the
+store — concurrent reads beside the live recorder are supported by ArcticDB —
+so it is safe to run any time, including mid-clock. Exit code 0 means the
+audit found nothing; the report lands in `data/qc/YYYY-MM-DD.md` either way.
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215
+cd /opt/commonwealth
+git pull
+.venv/bin/python run_qc.py --once
+echo "exit=$?"
+cat "data/qc/$(ls -t data/qc | head -1)"
+```
+
+Paste back the `exit=` line and the report. This is how the 72h acceptance is
+evidenced — the claim "zero unexplained gaps" is read from this report, not
+from the absence of Slack alerts. While the pre-D-060 recorder build is still
+running, **trade**-gap findings up to 300s are expected false positives
+(D-060); any **book** gap over 30s is real.
+
+## Launch the D3 Kalshi poller on the VPS (D-064)
+
+The poller shares the recorder's ArcticDB store (its own `kalshi_book` /
+`kalshi_trades` libraries — no symbol overlap with the recorder, which is the
+condition ArcticDB requires for concurrent multi-process writes). It runs as
+its own systemd unit, so starting it never touches the recorder process or
+the 72h clock. All deps are already in the VPS venv (`requirements.txt`).
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215
+cd /opt/commonwealth
+git pull
+grep -q KALSHI_NODE_ID .env || echo "KALSHI_NODE_ID=vps-nyc3" >> .env
+.venv/bin/python run_kalshi_poller.py --once
+```
+
+Expect the summary line: `markets=` (~347), `book_rows=` and `trade_rows=`
+both non-zero, `failures=0`. If that is green, install the long-lived unit:
+
+```bash
+cat > /etc/systemd/system/commonwealth-kalshi.service <<'UNITEOF'
+[Unit]
+Description=Commonwealth D3 Kalshi poller
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/commonwealth
+ExecStart=/opt/commonwealth/.venv/bin/python run_kalshi_poller.py
+Restart=always
+RestartSec=10
+StandardOutput=append:/opt/commonwealth/data/kalshi.log
+StandardError=append:/opt/commonwealth/data/kalshi.log
+
+[Install]
+WantedBy=multi-user.target
+UNITEOF
+systemctl daemon-reload
+systemctl enable --now commonwealth-kalshi
+sleep 8
+systemctl is-active commonwealth-kalshi
+tail -5 /opt/commonwealth/data/kalshi.log
+```
+
+Expect `active` and a first-cycle summary in the log. Day-to-day it joins the
+recorder checks:
+
+```bash
+systemctl status commonwealth-kalshi --no-pager
+tail -10 /opt/commonwealth/data/kalshi.log
 ```
