@@ -1,0 +1,16 @@
+# Mission Control — Tier-1 Streamlit dashboard (SPEC §15, Track I).
+#
+# mission_control/ is a standalone package, never imported by cornucopia/ or
+# any other package, so it gets its own requirements file rather than
+# extending requirements-core.txt (D-031's layering principle, same pattern as
+# requirements-edgar.txt and requirements-optionslab.txt). streamlit and
+# supabase are both absent from requirements-core.txt and requirements-dev.txt
+# — mission_control/data.py imports supabase-py lazily inside build_client(),
+# never at module load, so the test suite runs on requirements-core alone and
+# CI's install is untouched. A node that actually runs the dashboard installs
+# this file.
+
+-r requirements-core.txt
+
+streamlit>=1.37,<2
+supabase>=2.6,<3
