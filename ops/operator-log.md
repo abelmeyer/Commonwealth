@@ -56,3 +56,6 @@ happen, as far as every other session and every future session is concerned.
 | 2026-08-06 08:2x | Gap-detail paste | ✅ leading edges = pre-recording (explained). ❌ REAL D1 gap 07:01–07:16 all symbols both channels → **clock restarts from 07:16:05**. ⚠️ Kalshi feeds silent 07:07→07:54, poller possibly down (D-077) | integrator-7lqpni |
 | 2026-08-06 08:2x | Repo visibility | ✅ operator flipped Commonwealth to PRIVATE (D-074 executed) | operator |
 | 2026-08-06 08:2x | Count probe first run | ❌ ModuleNotFoundError (missing sys.path bootstrap — script bug, fixed same hour) | integrator-7lqpni |
+| 2026-08-06 20:07 | Depth 10 → 3 + recorder restart | ✅ `RECORDER_BOOK_MAX_DEPTH=3`, recorder writing clean. ⚠️ disk still 98% (556M free) — swapoff was never run | operator |
+| 2026-08-06 20:0x | Swapoff block | ⏳ NOT YET RUN — 2.1G still reclaimable, this is the fastest headroom available | operator |
+| 2026-08-06 ~20:3x | Round 4 launched: Tracks M + N | ✅ operator running J/K/L/M/N — five worker sessions in parallel | operator |

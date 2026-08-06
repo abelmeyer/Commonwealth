@@ -106,6 +106,15 @@ Compare with the ssh alternative, whose credential is a key granting root on
 the box holding the tape. The blast radius of the token leaking is "someone can
 push commits to a repo whose main branch is protected and requires green CI".
 
+**Set to no expiration** (operator choice, 2026-08-06). That means it does not
+self-revoke — the operator asked to be told explicitly if this channel is ever
+no longer needed, so they can revoke it themselves (GitHub → Settings →
+Developer settings → Personal access tokens → Fine-grained tokens → this
+token → Delete). **Any session that removes `--publish` usage, retires
+`tools/vps_status.sh`, decommissions the VPS, or otherwise makes this channel
+unnecessary MUST say so explicitly to the operator** — this is a standing
+obligation, not a one-time note. Until then the token stays live by design.
+
 ### Branch hygiene
 
 `ops/vps-status` is a snapshot branch, not history: the publisher force-pushes
