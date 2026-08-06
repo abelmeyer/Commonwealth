@@ -28,6 +28,13 @@ capacity. Phases are sequential by design, so parallelism comes from
    conservative option, proceeds, and flags it in the PR body for the
    integrator to turn into a DECISIONS entry. The user's only jobs are
    launching the session and approving tool permissions.
+7. **Every charter carries its own model + effort line, in this file** (user
+   request, 2026-08-05). A track's tier is not chat-only advice that scrolls
+   away — it is written into the charter block itself so it travels with the
+   paste, and into the round's tiering table so the reasoning survives. When a
+   new round of tracks is opened, adding the tiering row is part of opening it,
+   not a follow-up. The operator sets the model in the new session's `/model`
+   before pasting the charter.
 
 ## How the integrator manages the fleet
 
@@ -55,6 +62,26 @@ CLAUDE.md's tiering applied per track.
 | E Tooling | Haiku/Sonnet | low | Fully specified by SPEC §7; linting is mechanical |
 
 Spend the week's frontier credits on **D**. Everything else is Sonnet or below.
+
+### Round 2 tiering (F/G/H/I)
+
+Same doctrine, applied to the second round. The question for each track is
+**"if this is subtly wrong, what catches it?"** — if the answer is a test, a
+schema, or a reference implementation, a cheaper model is safe; if the answer
+is "nothing, it becomes the thing everything else is checked against", it needs
+the frontier model.
+
+| Track | Model | Effort | Why |
+|---|---|---|---|
+| **F** Loaders + real lookahead audits | **frontier** | **high** | This track *builds the oracle*. Everything downstream is checked by the lookahead gate; nothing checks the gate itself. A leak test that cannot fail is worse than the honest skip it replaces — it converts an admitted hole into false confidence. Highest-stakes track of the round. |
+| **G** Arena backtester core | Sonnet | high | The design is already fixed (SPEC §6, D-005) and the oracle is real: synthetic data with known-answer equity curves, plus the lookahead gate on every commit. Implementation against a specified interface — but load-bearing enough to deserve high effort. |
+| **H** Cost stack | **frontier** | **high** | SPEC calls it the highest-signal component and it is the second thing with no oracle above it: a cost model that is too optimistic makes bad strategies look profitable, which is the exact failure the whole project exists to prevent. Queue-position and impact modelling are judgment under literature, not lookup. |
+| **I** Mission Control | Sonnet | low | Read-only Streamlit over a schema that already exists, tested against a fake client. The one invariant that matters (no write path) is visible in the diff. |
+
+**If frontier capacity is tight, run F alone first**, then H. G and I can run at
+any time against Sonnet without competing for the same budget — that ordering
+also matches value: F turns three placeholder tests into real gates, which is
+the single highest-value item on the board.
 
 ---
 
@@ -143,6 +170,10 @@ another in-flight track's module. The integrator wires them together after.
 The highest-value round-2 track: `tests/lookahead/` audits #1–3 are honest
 skips today because their subject did not exist. This gives them one.
 
+**Model: frontier · Effort: high** — set `/model` before pasting. This track
+builds the oracle everything else is judged by; nothing downstream catches its
+mistakes.
+
 > First run: `git checkout -b claude/track-loaders`. Never commit or push to main.
 >
 > Read CLAUDE.md, SPEC §5, RULES.md §2, and docs/parallel-tracks.md Track F.
@@ -167,6 +198,10 @@ skips today because their subject did not exist. This gives them one.
 
 ### Track G — Phase 2 Arena: event-driven backtester core
 
+**Model: Sonnet · Effort: high** — set `/model` before pasting. The design is
+fixed by SPEC §6 and the synthetic generator is an exact oracle, but the engine
+is load-bearing enough to warrant high effort.
+
 > First run: `git checkout -b claude/track-arena`. Never commit or push to main.
 >
 > Read CLAUDE.md, SPEC §6, DECISIONS D-005, and docs/parallel-tracks.md Track G.
@@ -185,6 +220,10 @@ skips today because their subject did not exist. This gives them one.
 > green; full report IN THE PR BODY.
 
 ### Track H — Phase 2 cost stack (SPEC calls this the highest-signal component)
+
+**Model: frontier · Effort: high** — set `/model` before pasting. A cost model
+that is quietly too optimistic makes losing strategies look profitable, and no
+test downstream can tell the difference.
 
 > First run: `git checkout -b claude/track-costs`. Never commit or push to main.
 >
@@ -206,6 +245,10 @@ skips today because their subject did not exist. This gives them one.
 > (our own live fills, §12). Open a PR when green; full report IN THE PR BODY.
 
 ### Track I — Mission Control skeleton (D-045 Tier B, read-only)
+
+**Model: Sonnet · Effort: low** — set `/model` before pasting. Read-only UI over
+an existing schema, tested against a fake client; the one invariant that matters
+is visible in the diff.
 
 > First run: `git checkout -b claude/track-mission-control`. Never commit or push to main.
 >
