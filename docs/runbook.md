@@ -386,16 +386,35 @@ ExecStart=/bin/bash /opt/commonwealth/tools/vps_status.sh --publish
 UNITEOF
 cat > /etc/systemd/system/commonwealth-status.timer <<UNITEOF
 [Unit]
-Description=Publish Commonwealth VPS status every 15 minutes
+Description=Publish Commonwealth VPS status (polls 2min, pushes on change)
 
 [Timer]
 OnBootSec=5min
-OnUnitActiveSec=15min
+OnUnitActiveSec=2min
 
 [Install]
 WantedBy=timers.target
 UNITEOF
 systemctl daemon-reload && systemctl enable --now commonwealth-status.timer && systemctl list-timers commonwealth-status.timer --no-pager'
+```
+
+### Cadence (D-073)
+
+The timer above polls every **2 minutes** and publishes only when *material*
+state changes — unit states, restart counts, deployed commit, disk bucket, the
+latest QC verdict, or recorder error/OOM signatures in the last 10 minutes. A
+quiet hour therefore costs **zero** pushes, while a recorder restart or a failed
+audit is readable within ~2 minutes.
+
+A liveness beat publishes hourly regardless (`STATUS_BEAT_SECONDS`, default
+3600). Without it, a silent branch would be ambiguous between "nothing
+happened" and "the publisher itself is dead" — and those must never look the
+same to a reader.
+
+To force a publish now, ignoring the fingerprint:
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && set -a && . ./.env && set +a && bash tools/vps_status.sh --publish --force'
 ```
 
 ## ⚠️ Did the OOM kill the recorder? (D-071)
