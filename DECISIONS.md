@@ -939,3 +939,99 @@ synthetic data** — no loader has yet touched the actual VPS store, so "the loa
 "against `tools/synth_market_data.py`". Reading real recorded Kraken data is the next honest
 test. (3) `tests/lookahead/README.md`'s status table still calls audits #1-#3 pending; the worker
 correctly left it alone as integrator-owned. FINAL.
+
+**D-068 · 2026-08-06 · Track H merged: the cost stack implements RULES §3 rather than amending it, and it was checked for optimism specifically.**
+PR #30 builds `costs/` — PIT book reconstruction, taker book-walk, FIFO maker queue, square-root
+impact, Kraken/Kalshi fees, funding accrual, markouts, and the SPEC §6 `cost(asset, size, urgency,
+tod) -> (bps_expected, bps_std)` surface. D-062 tiered it frontier/high because nothing checks it
+from above and its failure mode is the one the project exists to prevent: **a cost model that is
+quietly too optimistic makes losing strategies look profitable.**
+
+**Carve-out check first.** The cost stack sits next to RULES §3, which is pre-registered and NOT
+mine to amend. Read §3 line by line against the implementation: entry-tier public fees (25/40 bps
+Kraken — matches), funding at venue cadence (sums recorded events, no hardcoded 8h — matches),
+slippage from recorded-L2 simulation never a flat assumption (walks the book — matches), Kalshi's
+published schedule (implemented), impact via √-law with Y from literature recalibrated ONLY from
+our own live fills via dated amendment (Y is a constant and `calibrate.py` **pointedly ships no
+Y-from-data function**, so the rule cannot be drifted around in code — better than matching).
+Y=1.0 sits *above* the worker's own cited band (Tóth ≈0.5, Zarinelli 0.4–0.8); that is not
+"initialized from literature" literally, but §3 permits making costs MORE conservative at any
+time, and this is that direction. **No amendment needed, so no carve-out — this implements §3.**
+
+**Verified against optimism rather than for correctness in general**, using the public interface
+and not the worker's fixtures: entry-tier fees exact; fees monotone non-increasing in volume and
+maker ≤ taker at every tier; Kalshi 100 contracts @ 50¢ = $1.75 exactly, fee maximal at 50¢, and
+rounding is UP (never in our favour); impact strictly positive with exact √-scaling (4× notional
+→ 2.000000× impact). Then the trap that matters: **a 42-cell size × urgency sweep must never
+return a negative cost**, because one negative cell is a strategy that profits from friction.
+Minimum was +25.24 bps. The pure-maker leg is +27.4 bps rather than a credit precisely because
+the default adverse-selection assumption equals the half-spread, deliberately zeroing the maker's
+spread edge until real markouts replace it. Cost rises with size and is monotone in urgency.
+
+**Ratified: funding accrues on `event_ts`, and this is not a two-timestamp exception.** The
+module selects funding events by `event_ts` because funding is a realized cash flow charged at
+the venue's clock — the exchange debits the account whether or not our feed had delivered the
+message. Using `known_ts` would misstate actual PnL. The two-timestamp rule governs *decision
+features*; this is *accounting of an outcome*, the same category as a fill, and no decision may
+be conditioned on a funding rate before its `known_ts` — a constraint that lives with feature
+code. Recorded here rather than left in a docstring because it is the first sanctioned `event_ts`
+read in the codebase and a future reader will otherwise flag it as a violation. It is also inert
+today: Kraken spot has no funding, so this only binds from the Phase 4 derivatives connector.
+
+Every guess carries a `GUESS` docstring naming its replacement (impact Y, impact uncertainty,
+maker adverse default, flat time-of-day profile which refuses to invent an intraday shape, and
+the placeholder spread/σ/ADV values for BTC/ETH/SOL). **Debt: `DEFAULT_ASSET_PARAMS` are
+plausible magnitudes, not measurements** — `costs.calibrate` exists to replace them from recorded
+Kraken frames and has never been run against the real store. No cost number in this package is
+yet grounded in our own data. FINAL.
+
+**D-069 · 2026-08-06 · Track G merged: the Arena engine cannot see the future, verified by proving the converse too.**
+PR #28 builds `arena/` — event stream merged strictly on `known_ts`, a per-asset reference-price
+tracker, a cash+position ledger with correct realized-PnL on partial closes and flips, and a
+single-pass pull-based engine that hands the strategy an `EventContext` of exactly four fields.
+The cost model is injected, matching Track H's SPEC §6 signature exactly, so the Arena consumes
+costs and never implements them.
+
+The worker's central claim is that `event_ts` is causally inert: scramble it, hold `known_ts`
+fixed, and output is identical. **That claim is worth nothing on its own** — it would also hold
+for an engine that ignored time entirely, or produced a flat line. So the verification ran the
+claim and its converse, with a momentum strategy the worker never wrote: scrambling `event_ts`
+left the equity curve byte-identical (✓), perturbing `known_ts` **changed** the output (✓ — so
+the ordering genuinely drives the loop), and the curve was non-degenerate across 300 points (✓).
+Only all three together establish that `event_ts` has zero causal power over a loop that is
+actually doing something.
+
+The structural defence is the better half of the design: `EventContext` exposes `event`,
+`known_ts`, `mid_prices`, `portfolio` and nothing else, so there is no *mechanism* by which a
+strategy could reach the future, independent of whether anyone remembers to check — and a test
+asserts that field set exactly, so adding a leaky field fails CI.
+
+**Debt found in review, minor and non-blocking:** `Order` validates `size` and `urgency` but not
+`side`, so passing the plain string `"buy"` instead of `Side.BUY` constructs cleanly and then
+fails deep inside `Engine._execute` with `'str' object has no attribute 'sign'`. Found by hitting
+it. Validate in `__post_init__` (coerce or raise) when the strategy layer lands, so the error
+surfaces at the call site. Also carried: fills are immediate market executions only — the maker
+queue model lives in `costs/` and is meant to be layered in via the injected cost model, not
+reimplemented in the engine. FINAL.
+
+**D-070 · 2026-08-06 · Track I merged: Mission Control's read-only invariant is enforced by a guard that was proven to bite.**
+PR #26 adds `mission_control/` — a Streamlit Tier-1 dashboard (SPEC §15, D-045 Tier B) reading
+tributes, verdicts, lifecycle, Graveyard, Cryochamber and the Ledger from the Supabase
+system-of-record. Phone-first layout per D-045; `streamlit`/`supabase-py` isolated in
+`requirements-missioncontrol.txt` with a lazy import so CI's install is untouched (the D-031/D-040
+pattern); credentials from env only.
+
+The one invariant that matters here is D-019/D-030/D-045: **this surface may never write.** The
+worker enforced it with a source scan that fails CI if a write-capable call name appears. A guard
+is only as good as its ability to fail, so review did not accept it on inspection: an
+`insert(...).execute()` was injected into `data.py` and the suite re-run — the guard test failed
+as designed, and the file was restored. Independently scanned the whole package (not just the
+scanned file) for write-capable calls: the only hits are docstrings and `order("updated_at")`,
+a column name that merely contains the substring. Full suite green at 1,527/4 on the branch.
+
+**Scope ratified as built**: the charter's explicit deliverable list (roster/verdicts/lifecycle/
+Graveyard/Cryochamber/Ledger) was built and SPEC §15's remaining pages (Arena leaderboard,
+Victors' Village, Observatory, Options Lab) were left out — correctly, because their backing
+tables do not exist yet and rendering empty tables would be theatre. Those pages land with their
+data. **Follow-up recorded, not an omission**: Supabase Realtime (SPEC §15/§16) is not wired —
+this is `select`-and-render only, and push-updates are a separate reviewable increment. FINAL.
