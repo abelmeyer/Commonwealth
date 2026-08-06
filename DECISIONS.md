@@ -1303,3 +1303,41 @@ every other tools/ script carries** — `ModuleNotFoundError` on first operator 
 same line the neighbouring tools use. The lesson is about review, not paths: the script was
 syntax-checked and import-checked from the repo root, which is precisely the environment that
 masks the bug. FINAL.
+
+**D-078 · 2026-08-06 · The VPS ran out of disk. The recorder is in an active write-failure crash loop RIGHT NOW — the second real break of this clock in one day, and the more severe one.**
+`df -h /` on the recording node: `24G 24G 0 100%`. The recorder log shows a repeating cycle since
+at least 13:17 UTC: `Arctic write FAILED — batch dropped: lmdb::runtime_error(mdb_txn_commit:
+Input/output error)`, then `No space left on device` on the retry, then `starting recorder` (a
+fresh process, ~30s later), then the same failure again. Every cycle drops a batch of L2/trade
+data permanently — this is not a stall, it is active, per-cycle data loss.
+
+**Cause, and why it was not caught earlier:** the ArcticDB store legitimately holds `19G` of real
+recorded data — that is the asset, not a leak, growing at roughly 1 GB/hour since the clock
+restarted (2026-08-06 07:16). The droplet's disk is 25 GB. At that growth rate the store alone was
+always going to fill a 25 GB disk within roughly a day of continuous recording; nothing in this
+project's build-out sized the disk against the data rate before now. The D-071 swapfile (2.1G,
+added as OOM mitigation) consumed further headroom it did not have room to spare.
+
+**Immediate mitigation, NOT a fix:** the swapfile is reclaimed (`swapoff` + `rm /swapfile`),
+recovering ~2GB and stopping the active crash loop — verified by the recorder writing cleanly
+again after. This buys roughly 2 hours at the observed growth rate before the disk fills again. It
+deliberately reintroduces the D-071 OOM exposure; accepted because active disk-full write loss
+happening every 30 seconds is a worse and more certain harm than a possible future OOM, and the QC
+memory bug that caused the original OOM (D-071) is already fixed — the adaptive audit no longer
+loads whole windows into memory, so the OOM's root cause is gone even without swap.
+
+**The real fix requires operator action off this session**: the droplet's disk must grow, via a
+DigitalOcean resize (click path in the operator reply). A DO disk resize requires powering off the
+droplet, which restarts the recorder and resets the clock — normally forbidden mid-window
+(D-060/D-064 runbook rule), but that rule exists to protect a HEALTHY clock from an unnecessary
+restart. This clock is not healthy: it is actively dropping data every 30 seconds regardless of
+what we do next. A deliberate, understood restart now, with the actual capacity problem fixed, is
+strictly better than continuing an uncontrolled crash loop until the next OOM or another disk-full
+event forces the same outcome anyway. **The clock resets again on the resize reboot; this is
+accepted as the lesser of two bad options, not treated as a third silent break.**
+
+Root-cause prevention for the next disk (not yet built): either a bigger disk sized against the
+measured ~1GB/hour growth rate, or a retention/rotation policy on the ArcticDB store — the latter
+is a real design decision (what may ever be deleted from the recorded tape) and is NOT to be
+decided unilaterally by an integrator session; it needs explicit operator sign-off given RULES'
+holdout and data-integrity commitments. FINAL.
