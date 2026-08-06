@@ -1303,3 +1303,257 @@ every other tools/ script carries** — `ModuleNotFoundError` on first operator 
 same line the neighbouring tools use. The lesson is about review, not paths: the script was
 syntax-checked and import-checked from the repo root, which is precisely the environment that
 masks the bug. FINAL.
+
+**D-078 · 2026-08-06 · The VPS ran out of disk. The recorder is in an active write-failure crash loop RIGHT NOW — the second real break of this clock in one day, and the more severe one.**
+`df -h /` on the recording node: `24G 24G 0 100%`. The recorder log shows a repeating cycle since
+at least 13:17 UTC: `Arctic write FAILED — batch dropped: lmdb::runtime_error(mdb_txn_commit:
+Input/output error)`, then `No space left on device` on the retry, then `starting recorder` (a
+fresh process, ~30s later), then the same failure again. Every cycle drops a batch of L2/trade
+data permanently — this is not a stall, it is active, per-cycle data loss.
+
+**Cause, and why it was not caught earlier:** the ArcticDB store legitimately holds `19G` of real
+recorded data — that is the asset, not a leak, growing at roughly 1 GB/hour since the clock
+restarted (2026-08-06 07:16). The droplet's disk is 25 GB. At that growth rate the store alone was
+always going to fill a 25 GB disk within roughly a day of continuous recording; nothing in this
+project's build-out sized the disk against the data rate before now. The D-071 swapfile (2.1G,
+added as OOM mitigation) consumed further headroom it did not have room to spare.
+
+**Immediate mitigation, NOT a fix:** the swapfile is reclaimed (`swapoff` + `rm /swapfile`),
+recovering ~2GB and stopping the active crash loop — verified by the recorder writing cleanly
+again after. This buys roughly 2 hours at the observed growth rate before the disk fills again. It
+deliberately reintroduces the D-071 OOM exposure; accepted because active disk-full write loss
+happening every 30 seconds is a worse and more certain harm than a possible future OOM, and the QC
+memory bug that caused the original OOM (D-071) is already fixed — the adaptive audit no longer
+loads whole windows into memory, so the OOM's root cause is gone even without swap.
+
+**The real fix requires operator action off this session**: the droplet's disk must grow, via a
+DigitalOcean resize (click path in the operator reply). A DO disk resize requires powering off the
+droplet, which restarts the recorder and resets the clock — normally forbidden mid-window
+(D-060/D-064 runbook rule), but that rule exists to protect a HEALTHY clock from an unnecessary
+restart. This clock is not healthy: it is actively dropping data every 30 seconds regardless of
+what we do next. A deliberate, understood restart now, with the actual capacity problem fixed, is
+strictly better than continuing an uncontrolled crash loop until the next OOM or another disk-full
+event forces the same outcome anyway. **The clock resets again on the resize reboot; this is
+accepted as the lesser of two bad options, not treated as a third silent break.**
+
+Root-cause prevention for the next disk (not yet built): either a bigger disk sized against the
+measured ~1GB/hour growth rate, or a retention/rotation policy on the ArcticDB store — the latter
+is a real design decision (what may ever be deleted from the recorded tape) and is NOT to be
+decided unilaterally by an integrator session; it needs explicit operator sign-off given RULES'
+holdout and data-integrity commitments. FINAL.
+
+**D-079 · 2026-08-06 · The disk problem is 84% one config value, not a hardware shortfall. Measured breakdown and the arithmetic that follows from it.**
+`du -sh` on the store, before deciding anything about spending:
+
+```
+16G   book_l2        2.3G  trades        1.3G  kalshi_book
+27M   kalshi_trades  52K   open_interest 52K   funding
+```
+
+**`book_l2` is 84% of the store.** Everything else combined is ~3.6G. The recorder has been up
+roughly 18h for ~19G total, so ≈1.05 GB/hour, of which **book ≈0.89 GB/hr** and everything else
+≈0.16 GB/hr combined. `RECORDER_BOOK_MAX_DEPTH=10` stores 10 price levels per side per update, so
+depth is close to a linear dial on the dominant term (slightly better than linear, since changes
+outside the tracked depth stop generating deltas at all).
+
+Projected totals for a clean 72h window, existing 19G archived or otherwise off the disk (~23G
+usable on the current $6 droplet):
+
+| depth | est. rate | 72h total | fits 23G? |
+|---|---|---|---|
+| 10 (current) | 1.05 GB/hr | ~76 G | no |
+| 5 | ~0.61 GB/hr | ~44 G | no |
+| 3 | ~0.43 GB/hr | ~31 G | no |
+| 1 | ~0.25 GB/hr | ~18 G | yes, tight |
+
+**Three honest conclusions.** (1) A single modest resize does NOT confidently cover 72h at depth
+10 — the earlier "$12 tier fixes it" suggestion was made without this arithmetic and was wrong to
+imply sufficiency. (2) On the CURRENT disk, only depth 1 (top-of-book) survives a clean 72h, and
+that costs real research fidelity. (3) Depth reduction alone, with the existing 19G still on disk
+(~5G free), buys a NIGHT — roughly 10h at depth 3 — which is the actual immediate need, and lets
+the permanent decision be made tomorrow against a MEASURED rate at the new depth instead of an
+extrapolation from one data point.
+
+**Research cost of the dial, stated so it is not silently traded away:** the RULES §4 slate's
+microstructure hypotheses (H2 order-flow imbalance and queue-position work) are conventionally
+computed on top-of-book through top-5; depth 10 is generous. **Depth 5 is a defensible research
+configuration. Depth 3 begins to constrain queue-position work. Depth 1 forecloses it.** That
+tradeoff is the operator's to make, not an integrator's, because it permanently determines what
+data exists — this session recommends but does not change it unilaterally.
+
+**Deliberately NOT decided here:** whether any of the existing 19G may be deleted or pruned. That
+is a retention policy over irreplaceable recorded tape (D-011) and requires explicit operator
+sign-off. Archiving (copying off, deleting nothing) is the safe form, but 19G over home broadband
+is hours — not a tonight action. FINAL.
+
+**D-080 · 2026-08-06 · The sustainable answer is encoding + archival, not a bigger disk. Operator's "won't I need to spend more eventually?" answered honestly: yes for unbounded recording, no for what Phase 0 actually requires.**
+Operator pushed back on buying a larger droplet, correctly. Splitting the question in two, because
+the two halves have different answers:
+
+**(a) What Phase 0 actually needs is FINITE.** The acceptance is 72h of continuous zero-gap
+recording — a one-time window, ~31 GB at depth 3, ~18 GB at depth 1. It is not an
+infinite-recording requirement. That fits the existing $6 droplet *if* the 19 GB already on disk
+is moved off. The squeeze is the accumulated past, not the ongoing rate.
+
+**(b) Indefinite accumulation (D-011's "data you cannot buy back") is UNBOUNDED, and no
+configuration makes unbounded data fit a fixed disk.** So (b) genuinely requires either recurring
+spend or a retention policy. But the *cheap* form is not the one this session first reached for:
+- **Block storage** (bigger droplet / DO Volumes, ~$0.10/GB/mo) is the expensive wrong answer:
+  ~310 GB/month at depth 3 is ~$31/mo and compounds. This is what "just resize" leads to.
+- **Object storage** (DO Spaces ~$5/mo for 250 GB, then ~$0.02/GB) is 5x cheaper per GB and is
+  what market-data operations actually use for cold data.
+- **Compression before archiving** — L2 book data is highly repetitive and should compress
+  several-fold, cutting the object-storage bill proportionally.
+
+**The lever that may dominate all of the above, and is FREE: per-row encoding.** Every `book_l2`
+row stores `venue`, `symbol` and `side` as full strings, with 1, 3 and 2 distinct values
+respectively across the entire store. The numeric payload of a book row is 6 fields ≈34 bytes.
+If measured bytes/row is far above that, the excess is repetition, addressable at the source with
+dictionary/categorical encoding — and a 5-10x reduction there changes every number in (a) and (b)
+simultaneously. **This session did not assume the inefficiency is real; it built the instrument to
+measure it** (`tools/store_stats.py`, read-only, safe to run on a full disk) and chartered Track M
+to benchmark candidate encodings against round-trip equality.
+
+**The governing constraint on any encoding change, recorded now so no future track treats it as an
+optimisation problem:** the tape is irreplaceable. Any re-encoding must be provably lossless —
+write, read back, assert equality including dtypes and timestamp precision. A storage saving that
+silently alters a price, size or timestamp is worse than the disk bill it avoids.
+
+**Correction to this session's own earlier advice:** the "$12 tier fixes it" suggestion (before
+D-079's arithmetic) was reached for without measurement and pointed at the most expensive option.
+The operator's resistance to spending is what forced the measurement, and the measurement changed
+the recommendation. Worth stating plainly: *"buy more capacity" is the first answer available
+without evidence, and evidence usually finds a cheaper one.* Round-4 tracks M (encoding) and N
+(verified archival, deletion gated behind proven verification) follow from this. FINAL.
+
+**D-081 · 2026-08-06 · Measured: compressed parquet costs ~11 bytes/row for book data, with exact round-trip. The 19 GB is worth keeping BECAUSE keeping it just became nearly free.**
+Operator asked whether the accumulated ~19 GB — which they correctly observed is incomplete — has
+to be kept at all. The answer changed once it was measured rather than argued.
+
+**What the 19 GB actually is.** Roughly 24h of Kraken spot BTC/ETH/SOL at depth 10, with
+documented damage: a 15-minute all-symbol gap at 07:01–07:16 (D-077), manual restarts at
+06:17/06:18 (D-076), and — the worst stretch — the D-078 crash loop from ~13:17 onward dropping a
+batch every ~30 seconds. The genuinely clean run is roughly 2026-08-05 19:33 → 2026-08-06 06:17,
+about **10.7 continuous hours at depth 10**. So: not acceptance evidence (too gappy), but real,
+unrepeatable market data at a fidelity we are no longer recording, since the box now runs depth 3.
+
+**The measurement that decides it.** Realistic book-shaped frames (walking mid, 20 levels per
+update, lognormal sizes, the actual `_COMMON` + `BOOK_SCHEMA` columns) written to parquet:
+
+```
+zstd            11.0 B/row      snappy   12.0 B/row
+zstd + categorical venue/symbol/side   11.0 B/row   (parquet already dictionary-encodes them)
+roundtrip exact: True   dtypes preserved: True
+```
+
+Against the live store's **estimated** ~410 B/row (16 GB over an estimated ~39 M rows — an
+estimate, which is why `tools/store_stats.py` exists to replace it with a measurement), that is
+roughly **35x**. Even if the estimate is off by 4x, the win is ~9x. Notably, explicit `category`
+dtypes bought nothing: parquet already dictionary-encodes low-cardinality strings, so the
+repetition this session suspected is real but is a *storage-format* problem, not a schema-design
+problem — which is a cheaper fix than changing what the recorder writes.
+
+**Therefore: archive, do not delete.** At ~11 B/row the entire 19 GB store should compress to
+roughly **0.5–1 GB** — a trivial download and trivial to keep permanently. "Do we have to keep
+it?" resolves to "keeping it costs almost nothing, so yes." Deleting irreplaceable tape to save
+half a gigabyte would be a bad trade at any budget. **Deletion remains unauthorised regardless;
+freeing the live store happens only after an archive is downloaded AND verified.**
+
+**And it dissolves the recurring-cost question (D-080).** At depth 10, 3 symbols ≈ 600 rows/sec
+≈ 570 MB/day compressed; a month ≈ 17 GB, a year ≈ 200 GB. That fits object storage's base tier
+(~$5/mo) for a year or more, and near-term fits the existing droplet with periodic roll-off — so
+the sustainable architecture is *hot ArcticDB window + compressed cold parquet*, at roughly the
+cost the operator was already paying. No tier upgrade is implied by the data rate itself.
+
+`tools/extract_window.py` implements the rescue path, built around the two constraints this
+project has already been burned by: it writes **one parquet file per 15-minute chunk** rather than
+accumulating a window in RAM (accumulating is the D-071 OOM again, and a rescue tool that kills
+the recorder is worse than none), and it **refuses to start, and aborts mid-run, below 400 MB
+free** — filling the disk with the rescue copy is precisely the failure it exists to prevent.
+Chunked write + read-back-as-dataset verified round-trip-exact including dtypes. FINAL.
+
+**D-082 · 2026-08-06 · Model-tier economics: "frontier" was over-applied. The tier test is whether an ORACLE exists, and most remaining work has one.**
+Operator reports ~65% of their weekly frontier (Fable) budget consumed and asked for Opus/Sonnet
+alternatives where the work permits. That is a good forcing question, and the honest answer is
+that this session over-specified the frontier tier at least once.
+
+**The doctrine (D-050/D-062) is right: tier by "if this is subtly wrong, what catches it?"** What
+this session got wrong is applying it to *stakes* rather than to *checkability*. High stakes with
+a mechanical oracle does not need a frontier model; the oracle catches the error. Reviewing the
+running round:
+- **Track M (storage encoding)** — designated frontier. **This was over-tiered.** Its governing
+  requirement is round-trip equality: write, read back, assert exact equality including dtypes.
+  That is a *perfect* oracle — a wrong answer cannot survive it. Opus would have sufficed.
+- **Track J (sweep harness)** — designated frontier. Defensible but probably conservative: the
+  load-bearing property ("a cell that raises still increments N") is directly test-provable.
+- **Tracks F and H** (round 2, merged) were correctly frontier: F *built* the leak oracle, so
+  nothing checked it, and H's cost model had no oracle above it — those are the genuine cases.
+
+**Round 5 is therefore chartered entirely below frontier**, and the reasoning is per-track rather
+than a blanket downgrade: **O (gauntlet) → Opus** because RULES §2 already fixes every threshold
+and Track D's tested statistics are the primitives — the judgment was pre-registered, this only
+composes it; **P (lifecycle) → Sonnet** because SPEC §9 enumerates the taxonomy exhaustively and a
+state machine is exhaustively testable; **Q (intake) → Sonnet** because `tools/lint_manifests.py`
+is an exact oracle for manifest validity.
+
+**The generalisable rule, worth keeping:** frontier capacity should be spent where the project is
+*creating* the thing that judges correctness — an oracle, a cost model, a statistic nothing checks
+— and not where it is *applying* judgment already written down in RULES or SPEC. By that test most
+remaining Phase 3-5 work is Opus-or-below, because this project has spent its first weeks writing
+down exactly the judgments that would otherwise need a frontier model at every step. The
+pre-registration discipline pays a second dividend here that was not anticipated.
+
+**Separately, the real ceiling is review capacity, not model budget.** Five worker sessions are
+live; each PR gets the full treatment (read the report, read the diff, run the suite, independently
+verify the central claim — D-067/D-068/D-069 show what that costs). Beyond roughly 6-8 open PRs
+the integrator becomes the bottleneck and merge latency, not build throughput, sets the pace.
+Recommended to the operator as a soft ceiling rather than a hard rule. FINAL.
+
+**D-083 · 2026-08-06 · Making the repo private cut the VPS off from code updates. A recommended change was not traced to its dependents.**
+`git pull` on the recording node now fails: `could not read Username for 'https://github.com'`.
+The droplet was bootstrapped with `git clone https://github.com/abelmeyer/Commonwealth.git`, which
+required no credential while the repo was public. D-074 recommended going private on its security
+merits — correctly — but **did not trace which systems read from the repo**, and the VPS is one.
+The result is that every operator block containing `git pull` has been silently failing since the
+visibility flip, including the ones delivering `tools/store_stats.py` and
+`tools/extract_window.py` to the box that needs them.
+
+Nothing was lost — the failure is loud and the recorder does not depend on pulling — but the
+lesson is the same one D-064 taught in a different register: **a change is not evaluated until its
+dependents are enumerated.** D-074 weighed the change against attackers and against GitHub Actions
+minutes, and stopped there. The VPS, the only other consumer of this repository, was not on the
+list. The fix is credentials, not reverting: a private repo remains the right call.
+
+**Fix chosen:** reuse the fine-grained PAT already created and already present in the VPS `.env`
+(`GITHUB_STATUS_TOKEN`, contents:write on this repo only, D-065). It grants read as well as write,
+so no second credential is needed and no new secret enters the system. The remote URL is rewritten
+to embed it, sourced from `.env` so the token is never echoed to a terminal or into shell history.
+Rejected alternatives: a deploy key (a second credential to manage for no additional capability),
+and reverting to public (undoes D-074 for an operational convenience).
+
+**Also discovered in the same exchange:** the swapfile is already gone — `swapoff` reports
+`No such file or directory`. The 2.1 GB this session repeatedly offered as available headroom is
+not, and was probably reclaimed in the earlier unrecorded parallel session (the D-075 gap). **The
+disk therefore has no easy reserve left**, which raises the priority of archiving the store rather
+than continuing to find small reclaimable slices. FINAL.
+
+**D-084 · 2026-08-06 · CI ran the full suite twice per commit. Halved, now that the repo is private and minutes are metered.**
+Every push to a PR branch triggered BOTH the `push` and `pull_request` events on the same SHA, so
+the whole suite ran twice on identical code for an identical result. Harmless while the repo was
+public (unlimited Actions minutes); a real cost since D-074 made it private, where the Free plan
+meters 2,000 minutes/month. The waste became concrete rather than theoretical with **eight worker
+tracks live**: each PR needs at least one branch update before merge (branch protection requires
+up-to-date), so the batch was heading for well over a hundred job-minutes of pure duplication.
+
+Fix: `push` fires on `main` only; `pull_request` covers everything else. **This narrows CI's INPUT
+and never its verdict** — all three required checks (lookahead, tests py3.9, tests py3.11) still
+run on every pull request, so no code reaches main unverified, and main keeps its own post-merge
+run. It also subsumes the D-065 `ops/vps-status` exclusion: that branch is not main and never
+opens a PR, so it now triggers nothing without needing to be named.
+
+**On making this change unilaterally.** CLAUDE.md forbids editing workflow files *to route around
+a failing check*. This is the opposite — no check is weakened, removed, or made non-blocking, and
+the required-check set is untouched. It was flagged to the operator twice (D-074, and again when
+eight tracks launched) without objection, and it is a one-line revert. Recorded here explicitly so
+the change is visible rather than buried in a diff, since the rule it sits near is a safety rule.
+FINAL.
