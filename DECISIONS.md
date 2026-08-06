@@ -1629,3 +1629,132 @@ be read precisely: *gross leakage is caught; moderate leakage is not*. Recorded 
 session mistakes a green shuffle audit for proof of no leakage. Raising N_SHUFFLES is the cheap
 lever if the floor is judged too high — an operator/integrator call, not a worker one, since
 tightening the threshold trades sensitivity against false positives on honest strategies. FINAL.
+
+**D-087 · 2026-08-06 · PR #46 (Track P, archive/prune) HELD: verification is not coverage, and `--prune` as written destroys unarchived data.**
+The tool is well built — resumable, atomic shard writes, checksummed manifest, fresh
+verification inside `--prune` rather than trusting a prior run's record. Two of its claims
+survived deliberate attack and are worth recording as confirmed strengths: the shard boundary is
+**exact** even when many rows share one `known_ts` (5 book levels at each timestamp, cutoff landing
+on one of them → exactly the 15 archived rows deleted, first survivor the next timestamp), and a
+corrupted or missing shard genuinely stops the prefix.
+
+**The defect is in the gap between two statements that look alike.** `delete_through` deletes
+`(None, prune_end)` — from the beginning of time. The prefix logic proves the shards it can *see*
+are intact; it never proves they *cover* what is about to be deleted. Reproduced end-to-end against
+a real ArcticDB store: archive 21 days, drop the earliest shard record and its file, then prune —
+
+```
+rows still described by archive : 20,159
+rows deleted by prune           : 30,240   ->  10,081 rows destroyed, held in no copy
+```
+
+Every surviving shard verified. Checksums matched, schemas validated, contiguity held. The tool
+reported success. This is not a contrived state: shipping shards to object storage and dropping
+their local records is exactly the housekeeping D-080 prescribes for this store.
+
+A second path reaches the same place. `_feed_dir` collapses `/` to `_`, so two distinct feeds can
+share one manifest and therefore one watermark; the second archives nothing (the watermark says it
+is done) while the first's shards vouch for deleting it. Their time ranges coincide, so neither
+verification nor coverage separates them — today only the iteration order of `_iter_live_feeds`
+prevents the loss, which is luck.
+
+Fix written and verified (23/23 green, arcticdb installed locally): a **coverage** guard (the
+prefix must start at or before the oldest live row, and any gap between shards must contain no live
+rows) and an **identity** guard (a manifest may only vouch for the feed it was written for). Held
+rather than merged-then-fixed because the window between the two is a window in which someone can
+run `--prune`, and the loss is irreversible. Requested on the PR; the fix lands on the integrator
+branch immediately after the merge if the worker session is gone. **OPEN.**
+
+**D-088 · 2026-08-06 · The lookahead gate is blind to any test that needs a native dependency, and PR #46 is the proof.**
+`tests/tools/test_archive_store.py` opens with `pytest.importorskip("arcticdb")`; CI installs
+`requirements-dev.txt` only, which deliberately has no arcticdb (D-031). So **all 461 lines of the
+tests guarding the one code path in this project that deletes irreplaceable data skip in CI.** The
+three required checks would have gone green over a tool that destroys data. Only installing
+arcticdb by hand and running them locally surfaced D-087.
+
+This is not an argument for putting arcticdb in CI — D-031's reasoning still holds, and the gate
+should stay fast and immune to wheel availability. It is an argument that **"CI green" and "tested"
+have quietly diverged for a growing subset of the tree**, and nothing currently reports which
+subset. Track M (PR #45) shows the discipline that fixes it at the file level: it splits pure tests
+from arcticdb-requiring ones behind a `requires_arcticdb` marker so the pure ones still run in CI,
+rather than skipping the whole module. That should be the house pattern.
+
+Concrete follow-up, unowned as of tonight: a CI step that prints the count and names of skipped
+tests and fails if the skip count rises without a recorded reason. `-rs` already prints reasons;
+nothing reads them. Until that exists, **any PR whose tests are skip-gated gets its suite run by
+hand at review time** — this is now integrator practice, not a suggestion. **OPEN.**
+
+**D-089 · 2026-08-06 · Tracks L, M, N and O verified and cleared for merge; the merge itself is blocked on CI capacity, not on the code.**
+Four reviews, each attacking the claim the worker could most plausibly have got wrong rather than
+re-reading what they already tested.
+
+- **Track N / PR #44 (`lifecycle/`)** — the risk was the *double*. The revival tests drive a
+  hand-written registry stand-in, and a drifted stand-in would leave the trial counter — sacred
+  per RULES §2, since under-counting inflates every later DSR — completely unverified while every
+  test passed. Re-ran `revive()` against the **real** `cornucopia.trials.TrialRegistry` over the
+  canonical fake MLflow client: N increments, the run is tagged `kind="revival"`, and a revival
+  whose window omits the death period is refused **before** registering, so it burns no trial and
+  creates no run. Ordering is right. Graveyard confirmed terminal by breadth-first search over the
+  whole machine, not just its direct edges. The state table matches SPEC §9 prose transition for
+  transition. One genuine SPEC gap, not a code defect: **a benched tribute has no path to death** —
+  `bench` leads only back to `victor`, so a strategy that shadow-trades badly forever stays
+  benched. SPEC §9 does not describe an exit. Flagged for the operator; implementing one would be
+  inventing methodology, which a worker correctly did not do.
+- **Track M / PR #45 (`tools/storage_bench.py`)** — round-trip equality is a perfect oracle, so this
+  was verified by running it. See D-090 for the finding, which is more valuable than the review.
+- **Track L / PR #41 (Mission Control realtime)** — subscribe-only confirmed; proving the read-only
+  scan bites on a planted write is the right standard. One gap: the scan guards `data.py` and
+  `realtime.py` but not `app.py`, `config.py` or `__init__.py` — and `app.py`, holding the UI and
+  the client, is where a write would most plausibly be added. All five are clean today, so the
+  invariant holds by authorship rather than by test for three of them. Suggested globbing the
+  package. Not blocking.
+- **Track O / PR #47 (gauntlet pipeline)** — suite green locally; full review pending.
+
+**None of these can merge tonight.** GitHub Actions is queuing jobs without assigning runners:
+observed repeatedly, jobs sit ~15 minutes with `runner_id: 0` and are then cancelled, and the run
+surfaces as `conclusion: failure` though **no test ever ran**. Two runs that looked red on #42 and
+#43 were this, not real failures. D-037 conditions merging on three green required checks; the
+honest read is that the gate is unavailable rather than failing, and routing around it is
+explicitly forbidden. So the queue holds. Worth noting the same symptom began after the repo went
+private (D-074), where Actions minutes are metered — that is a hypothesis, not a finding, and the
+operator can settle it in one look at the billing page. **OPEN.**
+
+**D-090 · 2026-08-06 · The book_l2 string-overhead hypothesis is WRONG, and the real lever is flush size — with a measured 65% recovery available on a fragmented store.**
+D-080 and `tools/store_stats.py` were built on a plausible suspicion: every `book_l2` row carries
+`venue`, `symbol` and `side` as full strings over 1, 3 and 2 distinct values, so dictionary encoding
+should be a large win. Track M measured it instead of assuming, on 120,000 real ArcticDB rows, and
+the suspicion does not survive:
+
+```
+venue+symbol+side deleted outright :  -1.1%   <- the CEILING for any string encoding
+symbol -> 1M distinct values       : +74.1%   <- proves the string pool already works
+```
+
+**Deleting those three columns entirely saves 1.1%.** ArcticDB's string pool is already doing the
+job dictionary encoding would do. Every schema-level candidate is noise by comparison: `side` as
+int8 saves 0.2%, dropping the duplicated `known_ts` column 6.6%, both together 6.8%, and the only
+double-digit option (`category`) costs appendability outright — ArcticDB refuses to append to a
+symbol with categorical columns, which for an append-only recorder is disqualifying. Every variant
+round-tripped exactly, values, dtypes and nanosecond precision.
+
+What actually moves the number is **how many rows the recorder flushes at once**:
+
+```
+append batch    B/row
+         200    49.70
+       1,000    18.72
+       5,000    15.40
+      20,000    14.25
+```
+
+and, decisively, `compact_data` on a store built from 200-row batches: **49.70 → 17.41 B/row, −65%,
+round-trip exact afterwards.** Fragmentation, not encoding, is where the bytes went.
+
+This reframes the disk crisis (D-078/D-079/D-080). The store may be substantially recoverable
+*without deleting anything and without changing the schema* — and the D3/Kalshi side, ~700 tiny
+feeds each flushing small batches (D-075), is exactly the shape that fragments worst. Two caveats
+before anyone acts: the live store's actual B/row is still **unmeasured** (`tools/store_stats.py`
+has not been run on the VPS), and compaction rewrites segments, so it must not run against symbols
+the recorder is actively writing — protecting the data clock outranks reclaiming the space. Measure
+first, then decide. The decision this replaces — "buy more storage" — is the same one D-080 already
+caught once. **OPEN.**
