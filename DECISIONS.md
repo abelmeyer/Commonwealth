@@ -779,3 +779,163 @@ At that point the free-trial verification (pull a known delisted ticker, confirm
 comes back) runs BEFORE any money is spent, per the same try-it-rather-than-believe-the-docs
 discipline that settled D-032 and D-038/D-049. Until that trigger fires, D-007 stays OPEN in
 DECISIONS but is removed from the operator's active queue. FINAL.
+
+**D-064 · 2026-08-06 · QC audits the VPS store in place; the Kalshi poller joins the VPS as a second systemd unit on the same store. Neither touches the recorder process, so the 72h clock is untouched.**
+Two open choices from the 2026-08-05 handoff, settled together because they share one underlying
+question: what may safely coexist with the live recorder on the VPS while the zero-gap clock runs?
+
+**QC location.** `run_qc.py --once` reads a local ArcticDB store, and the real store now lives on
+the VPS. Options: (a) run it on the VPS in place; (b) copy the store down and audit the copy.
+Chose (a). The store is gigabytes and growing; a copy is stale the moment it lands, and an
+acceptance evidenced against a copy invites a "but was the copy complete?" argument. The audit
+only READS — ArcticDB supports concurrent reads beside a writer — so in-place is safe mid-clock.
+The 72h acceptance is evidenced by this report (gap scan including window edges), not by the
+absence of Slack alerts; while the pre-D-060 build is still running, trade-gap findings ≤300s in
+the report are the known false positives and book gaps >30s are real.
+
+**Poller placement.** `KalshiPollerConfig` defaults to the recorder's own store (a considered
+design: one data root to back up). The hazard to rule out was a second WRITER process on the same
+LMDB store beside the recorder mid-clock. Ruled out on three grounds: (1) LMDB serializes write
+transactions across processes by design — writers cannot corrupt each other, only wait; (2)
+ArcticDB's documented constraint is no concurrent writers to the SAME symbol — the recorder
+(kraken libraries) and the poller (`kalshi_book`/`kalshi_trades`) write disjoint libraries, so the
+constraint is satisfied structurally; (3) empirically, both home-node `--once` runs (2026-08-04/05)
+wrote beside the live home recorder without a single append error. Options considered: (a) same
+store (chosen); (b) a separate store via `KALSHI_ARCTIC_URI` — rejected because it splits the
+one-data-root backup story and hides D3 from the QC audit's single-store view; (c) defer the launch
+until the clock completes — rejected because it loses real D3 data daily to avoid a risk that
+grounds (1)-(3) show is not present. The poller runs as its own unit (`commonwealth-kalshi`),
+`Restart=always`, so starting/stopping it never signals the recorder process.
+
+**Standing constraint reaffirmed:** nothing restarts `commonwealth-recorder` before the clock
+completes (~2026-08-08 20:15 UTC). `git pull` on the VPS is safe any time (a running process keeps
+its loaded code) and is in fact required for both blocks above; the runbook's update block now
+carries this warning explicitly, since it previously paired `git pull` with an unconditional
+restart. D-060 deploys via that restart AFTER the clock, unchanged. Runbook sections added for
+both operator procedures (this is the durable copy; chat blocks reference it). FINAL.
+
+**D-065 · 2026-08-06 · The integrator cannot ssh to the VPS and should not be given the ability. VPS state reaches Claude by a read-only push over HTTPS instead.**
+Operator asked whether the "this session has no ssh" limitation is permanently fixable.
+
+**The finding, measured rather than assumed.** The obvious diagnosis — the container lacks the
+`ssh` binary — is wrong. From inside the container: `64.225.31.215:22` → TimeoutError;
+`github.com:443` → OK; `HTTPS_PROXY` set to a loopback port. **Raw TCP on port 22 does not leave
+the container at all.** Installing an ssh client produces the same timeout with a nicer error.
+Two consequences: any fix must speak HTTPS, and the direction must be VPS-pushes-out, because
+nothing in the container can open a connection inward.
+
+**Why the ssh goal is wrong even if the policy were widened.** The environment's network policy
+could in principle be relaxed and a key injected as a secret. Rejected. The integrator's first
+duty is protecting the data clock, and the most effective way to break a 72h zero-gap window is
+`systemctl restart commonwealth-recorder` — which is exactly the power root-over-ssh confers,
+along with deleting the store, the one asset that cannot be re-bought. Options considered:
+(a) widen the policy + inject a root key — maximum capability, and hands an automated actor the
+precise button that has already cost this project three clocks; (b) a restricted user with a
+forced-command key running only a read-only script — most of the safety, but still inbound access
+plus a key to manage, and it needs the same policy change that (a) does; (c) **push-based
+read-only status over HTTPS (chosen)** — the VPS publishes a status snapshot to a branch of this
+repo, which any session reads through the GitHub MCP with no operator in the loop.
+(c) delivers essentially all of the practical benefit — unit states, disk, log tails, the QC
+report, visible without asking — while being structurally incapable of stopping a recorder. This
+is the same asymmetry SPEC §12 and D-019/D-030 already apply to every other LLM component in the
+system: observation is free, action goes through a human. **Read everything, touch nothing.**
+
+**Credential comparison, which is what makes the choice easy.** (c)'s secret is a fine-grained
+GitHub PAT — contents:write, this repository only, resident on the VPS, never in a Claude
+session. Its worst case if leaked is "someone can push to a repo whose main branch is protected
+and requires three green checks". (a)'s secret is a key granting root on the box holding the tape.
+
+**Shipped now:** `tools/vps_status.sh` (read-only by construction — every command inspects, none
+starts or stops anything), a `branches-ignore` for `ops/vps-status` so a 15-minute status push
+does not burn Actions minutes or plant permanent bot builds in the history (this narrows CI's
+INPUT, never its verdict — no code reaches main without the three required checks), and the
+runbook/`docs/vps-observability.md` writeups. **Held for the operator:** the token and the timer,
+because minting a credential is theirs to approve. The script's bare paste-back form works today
+with no setup and already replaces three ask-blocks with one. NOTE: the script is syntax-checked
+here but has never executed — this container cannot reach the VPS, which is the whole point; its
+first real run is the operator's.
+
+**Second, unrelated finding from the same session, now also fixed in the runbook: operator
+command blocks that cross into a remote host must be a SINGLE `ssh` line with the remote commands
+quoted inside it.** Today's Block 1 was `ssh` on line 1 followed by six loose lines; the local
+terminal echoed those six while the SSH handshake was still completing and they were swallowed
+before a remote shell existed. The QC audit never ran and **nothing in the output said so** — it
+read as a clean session. The quoted form is atomic: the commands travel as one argument and
+either all run remotely or the connection fails loudly. This is the third distinct way a
+multi-line paste has failed on this operator's machine (zsh `#` comments, D-047's wrong-terminal
+paste, now handshake-swallow), and all three share a root cause worth stating once: **a block
+that can partially execute will eventually partially execute, and partial execution is silent.**
+FINAL.
+
+**D-066 · 2026-08-06 · The last silent drop in the Kalshi normalizer: ~1,600 trades per cycle vanished on a `size < 1` guard with no diagnostic.**
+The first VPS poller run reported `markets=347 book_rows=7777 trade_rows=36243 dropped_no_id=0
+dropped_unparseable=1601 failures=0` — and that 1,601, which is **4.2% of trades polled**, has
+been present and unexplained since 2026-08-05 (1,599 then). It was read as clean because
+`failures=0` and no warning appeared.
+
+Traced it in the code rather than guessing: `normalize_trades` has five drop paths. Four call
+`_note_trade_shape`, which is latched per distinct shape and would have logged. The fifth —
+`if size < 1: continue`, reached only by a payload that parsed **successfully** — logs nothing at
+all. Since the run produced zero shape warnings, every one of the 1,601 went through that silent
+path. (The remaining `if not trade_id` path is unreachable from the poller, which pre-filters on
+the same predicate.)
+
+**Why this is not cosmetic.** `count_fp` belongs to the same "fp" rename family that already
+turned prices from integer cents into dollar strings (D-059). If those counts are fractional,
+`int(round(float(count)))` maps everything under 0.5 to zero and the rounding is the bug — 4% of
+D3 trade data silently discarded. If they are honest zeros, nothing is wrong. **One fact decides
+it: the raw value.** So the fix reports rather than guesses — the path now emits a latched
+warning carrying the raw count (`count=0.4 rounds to 0 contracts … DROPPED`), one line per
+distinct value so a 347-market cycle cannot spam. Rounding semantics are deliberately NOT changed
+yet; changing them without the evidence risks writing wrong sizes into the tape, and every prior
+D3 diagnostic (D-051, D-058, D-059) has resolved in exactly one live round trip.
+
+This is the fourth instance of one pattern in this subsystem — D-047 (dropped write futures),
+D-052 (shared warn latch), D-058 (`or {}` in the client), D-059 (renamed sides), now D-066 — and
+the restatement is earned: **every `continue`, every `or {}`, every bare default in a
+normalization path is a silent data-loss channel until it is made to report.** The poller restart
+that picks this up is safe mid-clock: it is a different process from the recorder and cannot
+touch the 72h window. FINAL.
+
+**D-067 · 2026-08-06 · Track F merged: the leak oracle is live, and it was verified against leaks its author never wrote.**
+PR #29 turns the three placeholder lookahead audits into real tests over a new `cornucopia/loaders/`
+package (PIT store contract, `PITLoader` with a two-timestamp guard, `PITUniverse`, and reference
+causal features as the audit subjects). D-062 tiered this track frontier/high for one reason: it
+BUILDS the oracle that checks everything downstream, and nothing checks the oracle. A leak test
+that cannot fail converts an admitted hole into false confidence — strictly worse than the honest
+skip it replaces.
+
+**So the review did not accept the worker's own planted-violation tests as proof.** A detector
+validated only against leaks its author also designed is circular: it may discriminate on the
+author's imagination rather than on leakage. The integrator re-implemented audit #1 from first
+principles (erase every row with `known_ts > t`, recompute, require byte-identical values at
+`t' <= t`) and ran it against three leaks the worker never saw: a centered `(t-w/2, t+w/2]`
+window, a full-sample mean, and a `shift(-1)` next-trade price. Result: the honest
+`trailing_return` stayed byte-identical across three cutoffs, and **all three novel leaks were
+caught**, with vacuity guards asserting real rows were erased and real values compared. The
+detector discriminates on leakage. Merged on that basis plus three green checks.
+
+Verified independently, not taken on report: `tests/lookahead` 36 passed / **0 skipped** (the
+skips are genuinely gone, not reworded); full suite 1,570 passed / 0 skipped on merged main;
+diff is pure addition across 10 files with nothing outside charter scope; `event_ts` appears in
+`features.py` only in docstrings and in `pit.py` only inside the violation guard, so the
+two-timestamp rule holds structurally rather than by convention.
+
+**Ratified as faithful implementation choices** (the worker's five candidates, all pinned by
+tests): ArcticStore delegating to the QC `ArcticReader` rather than reimplementing disk access;
+`on_leak="raise"` by default with an explicit `leak_tolerance` for documented venue clock skew;
+`from_store` retirement dated `last_seen + stale_after` rather than `last_seen`, which is the
+honest choice — the earliest moment we could have CONCLUDED a feed was gone, not the hindsight
+moment it fell silent; a scipy-free Spearman IC to keep the CI install lean (D-031); and the
+reference features living in the loaders package as audit subjects, with Track G expected to
+import the PIT primitives rather than duplicate them.
+
+**Integration debt recorded, not blocking:** (1) `_causal_frame` takes a `ts_col` parameter whose
+only production use is `known_ts` — it exists so tests can demonstrate an `event_ts`-keyed leak.
+It is a documented affordance for leakage in production code; the audit catches misuse, which is
+the point, but a future strategy author passing `ts_col=S.EVENT_TS` is a real path and worth
+closing when the Arena's strategy layer lands. (2) **Everything here has only ever run on
+synthetic data** — no loader has yet touched the actual VPS store, so "the loaders work" means
+"against `tools/synth_market_data.py`". Reading real recorded Kraken data is the next honest
+test. (3) `tests/lookahead/README.md`'s status table still calls audits #1-#3 pending; the worker
+correctly left it alone as integrator-owned. FINAL.
