@@ -18,6 +18,7 @@ cadence, but the absence of a specific market is not a finding.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any, List, Mapping, Optional, Tuple
 
@@ -35,6 +36,8 @@ _UNIVERSE_CHANNELS = {key: value[0] for key, value in _CHANNEL_MAP.items()}
 _OBSERVED_ONLY_CHANNELS = (S.CHANNEL_KALSHI_BOOK, S.CHANNEL_KALSHI_TRADES)
 
 FeedId = Tuple[str, str, str]  # (venue, channel, symbol)
+
+log = logging.getLogger("qc")
 
 
 @dataclass(frozen=True)
@@ -246,14 +249,30 @@ def _audit_feed(
     window_start: pd.Timestamp,
     window_end: pd.Timestamp,
     chunk: Optional[pd.Timedelta] = None,
+    chunk_threshold_rows: int = 250_000,
 ) -> Optional[FeedQC]:
-    """Audit one feed by streaming the window in slices.
+    """Audit one feed, slicing the window only when the feed is large enough to need it.
 
     Reading the whole window at once OOM-killed the first real VPS run
     (D-071); peak memory here is one slice, so the audit runs on the same
     small node that does the recording.
     """
     chunk = chunk or pd.Timedelta(minutes=30)
+
+    # Slice only feeds big enough to need it (D-075). Chunking exists to bound
+    # MEMORY; applied to a small feed it only multiplies I/O. The D3 store holds
+    # ~700 Kalshi markets of a few hundred rows each, so slicing everything
+    # turned one audit into ~100k windowed reads and the run never finished.
+    rows_total = None
+    counter = getattr(reader, "row_count", None)
+    if callable(counter):
+        try:
+            rows_total = counter(channel, venue, symbol)
+        except Exception:  # noqa: BLE001 - unknown size means "assume large"
+            rows_total = None
+    if rows_total is not None and rows_total <= chunk_threshold_rows:
+        chunk = window_end - window_start + pd.Timedelta(seconds=1)  # one slice
+
     scanner = GapScanner(tolerance_seconds, window_start, window_end)
     feed = FeedQC(venue=venue, channel=channel, symbol=symbol, rows=0)
     seen_any = False
@@ -310,6 +329,7 @@ def qc_report(
 
     audited = set()
     for venue, channel, symbol in expected:
+        log.info("auditing expected feed %s %s %s", venue, channel, symbol)
         feed = _audit_feed(reader, venue, channel, symbol, tolerances[channel],
                            window_start, window_end, chunk)
         audited.add((venue, channel, symbol))
@@ -321,15 +341,22 @@ def qc_report(
     # Observed-only channels (D3) and any unexpected-but-present feeds: audit
     # what exists, expect nothing.
     for channel in S.SCHEMAS:
-        for venue, symbol in reader.list_feeds(channel):
-            if (venue, channel, symbol) in audited:
-                continue
+        observed = [f for f in reader.list_feeds(channel) if (f[0], channel, f[1]) not in audited]
+        if observed:
+            # D3 discovers ~700 Kalshi markets dynamically. A run that prints
+            # nothing for minutes is indistinguishable from a hang — which is
+            # exactly how the 2026-08-06 run was read (D-075).
+            log.info("auditing %d observed-only %s feeds", len(observed), channel)
+        for i, (venue, symbol) in enumerate(observed, start=1):
             feed = _audit_feed(
                 reader, venue, channel, symbol, tolerances[channel],
                 window_start, window_end, chunk,
             )
             if feed is not None:
                 report.feeds.append(feed)
+            if i % 50 == 0:
+                log.info("  %s: %d/%d feeds audited", channel, i, len(observed))
+    log.info("audit complete: %s", report.summary())
     return report
 
 

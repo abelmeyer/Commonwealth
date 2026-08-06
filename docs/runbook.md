@@ -453,15 +453,41 @@ The audit now reads the window in slices, so its memory use is independent of
 how much history it covers. `QC_CHUNK_MINUTES` lowers the slice further if 30
 minutes is still too much. Run on the home node.
 
+**Start with a SHORT window.** The audit has failed twice (OOM, then a stall on
+~700 tiny D3 feeds), so prove the pipeline on 2 hours before asking it for 24.
+A 2h window is also a real gap check — it just covers less ground.
+
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && QC_CHUNK_MINUTES=10 .venv/bin/python run_qc.py --once; echo "exit=$?"; ls -t data/qc | head -1'
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && QC_WINDOW_HOURS=2 .venv/bin/python run_qc.py --once; echo "exit=$?"; ls -t data/qc | head -1'
 ```
+
+It now prints progress as it goes (`auditing expected feed …`, `auditing N
+observed-only kalshi_book feeds`, then every 50). **Silence means a problem;
+output means it is working.** Once a 2h run completes, the full window is:
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && nohup .venv/bin/python run_qc.py --once > data/qc_run.log 2>&1 & sleep 120; tail -5 data/qc_run.log'
+```
+
+That one backgrounds the run so a long audit does not hold your terminal; check
+back with `tail -20 /opt/commonwealth/data/qc_run.log`.
 
 `exit=0` is a clean audit; any other value means findings, and the report names
 them. Then print the report:
 
 ```bash
 ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cat "/opt/commonwealth/data/qc/$(ls -t /opt/commonwealth/data/qc | head -1)"'
+```
+
+## What restarted the recorder? (D-075)
+
+`NRestarts=0` with a fresh `ActiveEnterTimestamp` means systemd did not restart
+it — so either the droplet rebooted or someone ran `systemctl restart`. This
+distinguishes them: if boot time is close to the recorder's start time, it was a
+reboot. Run on the home node.
+
+```bash
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'uptime -s; systemctl show commonwealth-recorder -p ActiveEnterTimestamp --value; journalctl -u commonwealth-recorder --since "2026-08-06 05:30" --until "2026-08-06 06:30" --no-pager | head -20'
 ```
 
 ## Settle what Kalshi's `count_fp` means (D-072)

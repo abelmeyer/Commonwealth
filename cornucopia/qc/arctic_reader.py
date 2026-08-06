@@ -67,6 +67,26 @@ class ArcticReader:
             return None
         return _restore_utc(lib.read(arctic_symbol, date_range=(start, end)).data)
 
+    def row_count(self, channel: str, venue: str, symbol: str) -> Optional[int]:
+        """Total stored rows for a feed, WITHOUT reading them (D-075).
+
+        Metadata only — ArcticDB keeps the row count in the symbol description,
+        so this costs one small read regardless of how big the feed is. The
+        audit uses it to decide whether a feed is worth slicing: chunking a
+        700-row Kalshi market into 144 windowed reads is 144x the I/O for no
+        memory benefit, and there are ~700 such markets.
+        """
+        lib = self._lib(channel)
+        if lib is None:
+            return None
+        arctic_symbol = f"{venue}.{symbol}"
+        if not lib.has_symbol(arctic_symbol):
+            return None
+        try:
+            return int(lib.get_description(arctic_symbol).row_count)
+        except Exception:  # noqa: BLE001 - unknown size just means "assume large"
+            return None
+
     def last_known_ts(self, channel: str, venue: str, symbol: str) -> Optional[pd.Timestamp]:
         lib = self._lib(channel)
         if lib is None:
