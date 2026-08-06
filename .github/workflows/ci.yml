@@ -12,18 +12,19 @@
 name: CI
 
 on:
+  # `push` on MAIN ONLY, `pull_request` for everything else (D-084). Previously
+  # push fired on every branch, so each commit to a PR branch ran the full suite
+  # TWICE on the same SHA — once for push, once for pull_request. That doubled
+  # cost bought nothing: identical code, identical result. It also stopped being
+  # free when the repo went private (D-074), where Actions minutes are metered.
+  #
+  # This narrows CI's INPUT, never its verdict. The three required checks
+  # (lookahead, tests py3.9, tests py3.11) still run on every pull request, so
+  # no code reaches main unverified; main keeps its own post-merge run. It also
+  # subsumes the old ops/vps-status exclusion — that branch is not main and
+  # never opens a PR, so it simply no longer triggers anything.
   push:
-    # branches-ignore alone means "every branch except these" — GitHub rejects a
-    # workflow that sets both `branches` and `branches-ignore` on one event, so
-    # this replaces the previous `branches: ['**']` rather than joining it.
-    #
-    # ops/vps-status carries a machine-written status snapshot pushed by the
-    # recording node every 15 minutes (D-065). It contains no code, is never
-    # merged, and is force-pushed each time — running the suite on it would
-    # burn Actions minutes hourly and put a permanent bot build in the history.
-    # This narrows CI's INPUT, never its verdict: no code path reaches main
-    # without the three required checks.
-    branches-ignore: ['ops/vps-status']
+    branches: [main]
   pull_request:
     branches: [main]
 
