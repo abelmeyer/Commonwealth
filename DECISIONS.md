@@ -1341,3 +1341,47 @@ measured ~1GB/hour growth rate, or a retention/rotation policy on the ArcticDB s
 is a real design decision (what may ever be deleted from the recorded tape) and is NOT to be
 decided unilaterally by an integrator session; it needs explicit operator sign-off given RULES'
 holdout and data-integrity commitments. FINAL.
+
+**D-079 · 2026-08-06 · The disk problem is 84% one config value, not a hardware shortfall. Measured breakdown and the arithmetic that follows from it.**
+`du -sh` on the store, before deciding anything about spending:
+
+```
+16G   book_l2        2.3G  trades        1.3G  kalshi_book
+27M   kalshi_trades  52K   open_interest 52K   funding
+```
+
+**`book_l2` is 84% of the store.** Everything else combined is ~3.6G. The recorder has been up
+roughly 18h for ~19G total, so ≈1.05 GB/hour, of which **book ≈0.89 GB/hr** and everything else
+≈0.16 GB/hr combined. `RECORDER_BOOK_MAX_DEPTH=10` stores 10 price levels per side per update, so
+depth is close to a linear dial on the dominant term (slightly better than linear, since changes
+outside the tracked depth stop generating deltas at all).
+
+Projected totals for a clean 72h window, existing 19G archived or otherwise off the disk (~23G
+usable on the current $6 droplet):
+
+| depth | est. rate | 72h total | fits 23G? |
+|---|---|---|---|
+| 10 (current) | 1.05 GB/hr | ~76 G | no |
+| 5 | ~0.61 GB/hr | ~44 G | no |
+| 3 | ~0.43 GB/hr | ~31 G | no |
+| 1 | ~0.25 GB/hr | ~18 G | yes, tight |
+
+**Three honest conclusions.** (1) A single modest resize does NOT confidently cover 72h at depth
+10 — the earlier "$12 tier fixes it" suggestion was made without this arithmetic and was wrong to
+imply sufficiency. (2) On the CURRENT disk, only depth 1 (top-of-book) survives a clean 72h, and
+that costs real research fidelity. (3) Depth reduction alone, with the existing 19G still on disk
+(~5G free), buys a NIGHT — roughly 10h at depth 3 — which is the actual immediate need, and lets
+the permanent decision be made tomorrow against a MEASURED rate at the new depth instead of an
+extrapolation from one data point.
+
+**Research cost of the dial, stated so it is not silently traded away:** the RULES §4 slate's
+microstructure hypotheses (H2 order-flow imbalance and queue-position work) are conventionally
+computed on top-of-book through top-5; depth 10 is generous. **Depth 5 is a defensible research
+configuration. Depth 3 begins to constrain queue-position work. Depth 1 forecloses it.** That
+tradeoff is the operator's to make, not an integrator's, because it permanently determines what
+data exists — this session recommends but does not change it unilaterally.
+
+**Deliberately NOT decided here:** whether any of the existing 19G may be deleted or pruned. That
+is a retention policy over irreplaceable recorded tape (D-011) and requires explicit operator
+sign-off. Archiving (copying off, deleting nothing) is the safe form, but 19G over home broadband
+is hours — not a tonight action. FINAL.
