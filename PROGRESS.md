@@ -3,10 +3,10 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-06 (🟢 **VPS recording, 72h clock from 2026-08-05 20:15 UTC**; **D3 poller LIVE**; **all four round-2 tracks MERGED**; ⚠️ **QC audit OOM-killed on the VPS — streaming fix merged, unrun**; suite 1,719) — **SESSION HANDOFF at the end of this file, read it first**
+**Last updated:** 2026-08-06 (🔴 **72h clock RESET to 2026-08-06 06:18 UTC** (recorder restarted, cause unknown); **D3 poller LIVE**; **all four round-2 tracks MERGED**; ⚠️ **QC audit still has NEVER produced a report**; suite 1,723) — **SESSION HANDOFF at the end of this file, read it first**
 **Current phase:** Phase 0 — Pre-registration + recorder
-**Overall status:** 🟢 **Recording on the VPS under systemd — the 72h zero-gap clock runs from 2026-08-05 20:15 UTC** (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). This clock survives crashes, reboots and a closed laptop — the three failure modes that reset the previous attempts. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 RECORDING CONTINUOUSLY** — `commonwealth-kalshi` systemd unit active on the VPS since 2026-08-06 (347 markets/cycle, 7,777 book rows, 36,243 trades). All eight worker tracks (round 1 + round 2) merged. ⚠️ **The QC audit has still never produced a report** — its first VPS run was OOM-killed (D-071); the streaming fix is merged but not yet run there, so the 72h acceptance has no evidence artifact yet.
-**Test suite:** **1,719 passed, 1 skipped** (the one skip is the streamlit-gated dashboard test; reproducing the full count needs `-r requirements-dev.txt -r requirements-optionslab.txt -r requirements-services.txt -r requirements-missioncontrol.txt` — without them the suite shows fewer, honestly reported); run `python -m pytest`
+**Overall status:** 🟠 **Recording on the VPS under systemd, but the 72h zero-gap clock RESET — it now runs from 2026-08-06 06:18:08 UTC** (was 2026-08-05 20:15; `ActiveEnterTimestamp` is 10h younger than the old clock start, `NRestarts=0` so systemd did not auto-restart it — a manual restart or reboot, cause NOT established, D-075) (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). The clock survives crashes, reboots and a closed laptop; what it does not survive is a manual restart, which is what happened. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 RECORDING CONTINUOUSLY** — `commonwealth-kalshi` systemd unit active on the VPS since 2026-08-06 (347 markets/cycle, 7,777 book rows, 36,243 trades). All eight worker tracks (round 1 + round 2) merged. ⚠️ **The QC audit has still never produced a report** — its first VPS run was OOM-killed (D-071); the streaming fix then HUNG on ~700 tiny D3 feeds (D-075); the adaptive build is merged but still unrun, so the 72h acceptance has no evidence artifact yet.
+**Test suite:** **1,723 passed, 1 skipped** (the one skip is the streamlit-gated dashboard test; reproducing the full count needs `-r requirements-dev.txt -r requirements-optionslab.txt -r requirements-services.txt -r requirements-missioncontrol.txt` — without them the suite shows fewer, honestly reported); run `python -m pytest`
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
 > ✅ **VENUE DECIDED 2026-08-03 (D-036, closing D-006/D-034/D-035).** Account venue and recording
@@ -50,9 +50,9 @@
 - [x] **Kraken account created** (2026-08-03; Intermediate verification + app-2FA per setup steps; NO deposit, NO API keys — those wait for Phase 4 with withdrawal-disabled key ceremony)
 - [x] **cryptofeed recorder running (home node)** — STARTED 2026-08-03 ~00:16 local (Kraken spot; post event-loop fix; user-reported holding). 72h zero-gap window under evaluation from the recorded data
 - [x] **VPS provisioned as the PRIMARY recorder** (D-053) — DigitalOcean `commonwealth-recorder`, 64.225.31.215, NYC3, Ubuntu 24.04, $6/mo. Runbook in `docs/runbook.md`
-- [x] **cryptofeed recorder running (VPS, systemd `Restart=always`)** — clock runs from **2026-08-05 20:15:09 UTC** (restarted from 19:33 to pick up the Slack webhook); preflight `OK kraken reachable (1430 symbols)`; `added kraken: 3 symbols, channels=['l2_book','trades'], max_depth=10`
+- [x] **cryptofeed recorder running (VPS, systemd `Restart=always`)** — ⚠️ **clock RESET 2026-08-06 06:18:08 UTC** (D-075; was 2026-08-05 20:15:09 UTC) (restarted from 19:33 to pick up the Slack webhook); preflight `OK kraken reachable (1430 symbols)`; `added kraken: 3 symbols, channels=['l2_book','trades'], max_depth=10`
 - [x] **Kalshi poller running CONTINUOUSLY** — LAUNCHED 2026-08-06 on the VPS as systemd unit `commonwealth-kalshi` (`Restart=always`, D-064). Operator-verified: `--once` green there (347 markets, book_rows=7777, trade_rows=36243, failures=0), then `systemctl is-active` → `active` with `starting poller node=vps-nyc3` in `data/kalshi.log`. Two follow-ups, neither blocking: `KALSHI_SLACK_WEBHOOK_URL` is absent from the VPS `.env` (alerts log-only), and D-066's `dropped_unparseable=1601`/cycle diagnostic needs a poller restart to report
-- [ ] 72h continuous recording, zero unexplained gaps, **primary node** (D-053, SPEC v1.5)  ← acceptance
+- [ ] 72h continuous recording, zero unexplained gaps, **primary node** (D-053, SPEC v1.5)  ← acceptance — **restarted 2026-08-06 06:18 UTC, completes ~2026-08-09 06:18 UTC**; still no QC report ever produced (D-071/D-075)
 - [x] **MLflow server up (trial counter live from day 0)** — 2026-08-04 on the home node: `check_mlflow.py` returns OK server / OK experiment `tribute-trials` / OK counter, **global N = 0** (D-039)
 - [ ] Prefect scheduler up (recorder health + nightly QC jobs) — **BUILT 2026-08-03 (D-042):** `python run_qc.py` serves both loops; `--once` self-test works today
 - [x] **Supabase project created; initial migrations applied** — 2026-08-04: user re-scoped the connector to **lucien organization**; project `commonwealth` created (us-east-2, $0/mo, ref `zxtsuiolexdwiyazgqne`), migration v1 applied, `list_tables` shows all 7 tables RLS-enabled, advisors report only the expected INFO 'RLS enabled no policy' (deny-all by design, D-041/D-044)
@@ -176,76 +176,58 @@
 - **2026-08-06 (cont. 3)** — 🟢 **ALL FOUR ROUND-2 TRACKS MERGED — the entire Phase 2 cost stack and Arena core landed in one night.** #30 Track H (D-068), #28 Track G (D-069), #26 Track I (D-070). Suite on merged main: **1,716 passed, 1 skipped** (the skip is the streamlit-gated dashboard test). Each was reviewed by testing the claim the worker structurally could not test for itself. **H (costs)** — the carve-out check came first: RULES §3 is pre-registered and not mine to amend, so it was read line-by-line against the code and H *implements* it rather than changing it (entry-tier fees, venue-cadence funding, L2-simulated slippage, √-impact with Y from literature). Then checked for optimism specifically, since a too-generous cost model is exactly how losing strategies look profitable: a 42-cell size×urgency sweep must never return a negative cost (min **+25.24 bps**), the pure-maker leg stays positive because adverse selection defaults to the half-spread and zeroes the maker's edge, Kalshi 100 @ 50¢ = $1.75 exactly and rounds **up**, impact scales exactly √ (4× notional → 2.000000×). Ratified funding accruing on `event_ts` as outcome accounting, not a two-timestamp exception — inert today since Kraken spot has no funding. **G (Arena)** — verified `event_ts` is causally inert *and the converse*, that perturbing `known_ts` changes output, without which "inert" would be trivially true; used a momentum strategy the worker never wrote. Found minor debt: `Order` validates size/urgency but not `side`, so a plain string constructs fine then fails deep in the engine. **I (Mission Control)** — the read-only invariant is the only thing that matters, so an `insert()` was injected into `data.py` to confirm the guard test actually fails, then reverted. **The honest caveat across all four: nothing here has touched real recorded data.** Every cost parameter is a documented GUESS, `costs.calibrate` has never run against the VPS store, and the loaders have only seen the synthetic generator. **Next:** the QC audit (still never run), the D-066 poller evidence, and pointing the loaders at the real store once the 72h clock completes.
 - **2026-08-06 (cont. 4)** — Operator ran both blocks; one worked, one exposed a design flaw of mine. **QC audit FAILED: `exit=137`, `Killed`, no report** — the OOM killer on a 1 GB droplet. Root cause: `_audit_feed` read the whole 24h window into one DataFrame, so audit memory scaled with the history audited and was guaranteed to fail exactly as the tape got valuable. **D-071 also corrects D-064**: that decision justified running QC on the recording node because the audit "only READS", which is true about concurrency and silent about memory — the OOM killer picks the largest resident process, not the reader, so the acceptance audit could kill the recorder and reset the clock it exists to evidence. Conclusion survives, justification did not; the general lesson is that **on a single node, resource exhaustion couples processes that share nothing else.** Fix: the window is read in slices (`QC_CHUNK_MINUTES`, default 30) so peak memory tracks the slice, not the window. The subtle part was gap detection — a naive per-slice scan silently loses gaps straddling a boundary, meaning the acceptance evidence would have *improved* under memory pressure; `GapScanner` bridges boundaries and two tests pin it (equivalence at six chunk sizes, plus the boundary gap directly). **D-066 answered on its first live run**: dropped counts are `'0.21'`, `'0.01'`, `'0.33'`, `'0.03'` — genuinely fractional, so `int(round(...))` explains all 1,620. **But D-072 records what that does NOT settle**: either these are dust (4% lost, nothing stored wrong) or `count_fp` is scaled by 100 like D-059's prices, in which case every recorded trade size is 100× too small and invisible. Multiplying by 100 because it fits the pattern is the guess this project forbids, so `tools/kalshi_count_probe.py` samples the live distribution and names the reading instead. **Operator approved the D-065 status token.** Suite **1,719 passed, 1 skipped**. **Next:** confirm the recorder survived the OOM (clock intact or not), swap + re-run QC, run the count probe, install the status timer.
 - **2026-08-06 (cont. 5)** — Two operator questions, both answered by measurement. **Can a session read the VPS live? No — and D-065's stated reason was too narrow.** Raw TCP to the droplet on 443/80 *connects*, which suggested a status endpoint might work; it does not. The proxy answers **403 to CONNECT for any host not on its allowlist** (verified against `example.com:443` and the droplet), so the constraint is **host allowlisting, not port filtering** — the droplet is unreachable on any port by any protocol, and push-to-GitHub is not one option among several but the only one that exists. **D-073** therefore reshapes the cadence: poll every 2 minutes, publish only when *material* state changes (unit states, restart counts, deployed commit, disk bucket, QC verdict, recorder error/OOM signatures — deliberately not the wall clock, which would make every poll a "change"), plus an hourly liveness beat so silence means "publisher alive, nothing happened" rather than something unknown. A restart is readable in ~2 min; a quiet hour costs zero pushes. **D-074: the repo is PUBLIC (verified) and should go private.** Public currently buys nothing — no readers, no paper — while publishing the droplet IP, systemd layout and Supabase ref, and the status branch is about to publish live telemetry including log tails. SPEC §18's "public repo" is an end-state publication event, not a live broadcast during construction; from Phase 3 the repo carries tribute mechanisms, where publication destroys the edge being measured. Caveat recorded: the IP has been public since 2026-08-05 and must be assumed known — a firewall on port 22 is the real control, not repo privacy. **One real cost surfaced:** private repos get 2,000 free Actions minutes/month, and this CI runs the suite **twice per push** (the `push` and `pull_request` events both fire on the same commit, ~6 job-min/push). Restricting the `push` trigger to `main` halves it and weakens nothing — proposed, not made, because workflow edits get operator sign-off. **Next:** unchanged operator queue (OOM check, swap, QC, count probe, status token) plus the private-repo flip and the CI double-run fix.
+- **2026-08-06 (cont. 6)** — 🔴 **THE 72h CLOCK RESET.** Operator ran the OOM post-mortem: `NRestarts=0` but `ActiveEnterTimestamp=2026-08-06 06:18:08 UTC` — the recorder process is 10h younger than the clock it was evidencing, so the zero-gap window restarts from 06:18 and completes ~2026-08-09 06:18 UTC. **The OOM did not cause it**: the kernel killed PID 11135, which the earlier terminal identifies as `run_qc.py`, and NRestarts=0 proves systemd never auto-restarted. A zero counter with a fresh timestamp means a manual restart or a reboot — not ordered by this session, and this session made every commit on main tonight, so a parallel session is the likely source. **Cause recorded as unknown rather than guessed**; `uptime -s` distinguishes reboot from manual restart. Swap (2 GB) is now active. **The QC audit still has never produced a report** — the streaming build hung: D-071 sliced every feed to bound memory, but D3 has ~700 Kalshi market feeds of a few hundred rows each, and slicing those at 10 minutes over 24h is ~100,000 reads (D-075). Fixed by making chunking **conditional on feed size** (cheap `row_count()` probe; ≤250k rows reads once; unknown size assumes large) with an equivalence test pinning that the fast and sliced paths agree — speed must not be a correctness knob any more than memory was. Also added progress logging: the run was not merely slow, it was **silent**, the fourth time this project has confused a quiet process with a working one (D-047/D-052/D-058/D-066). **`ops/operator-log.md` created** at operator request: parallel sessions share nothing but this repo, so every completed block now gets one append-only line (successes, failures AND hangs) the moment its result returns — CLAUDE.md rule 7 amended. This session had re-asked for four blocks the operator had already run elsewhere; there was no way to know. **Next:** re-run QC on the adaptive build (short window first), establish what restarted the recorder, then leave the new clock alone until 2026-08-09.
 
 ---
 
 
 ## 🔴 SESSION HANDOFF — 2026-08-06 (late, read this first)
 
-**Nothing is on fire.** The recorder is running, all four round-2 tracks are
-merged, and the queue is operator-gated rather than blocked on code. **You are
-the integrator — your starting prompt is in `docs/parallel-tracks.md` under
-"Track C".** Verify what follows rather than trusting it.
+**Read `ops/operator-log.md` before asking the operator to run anything.**
+Parallel sessions share nothing but this repo; that file is the only record of
+what has actually been run on the machine. Append to it the moment a result
+comes back (CLAUDE.md rule 7, D-075).
 
-**Live right now**
-- **D1 recording**: VPS `commonwealth-recorder`, systemd `Restart=always`,
-  Kraken BTC/ETH/SOL spot l2_book+trades, max_depth=10. **72h zero-gap clock
-  runs from 2026-08-05 20:15 UTC → completes ~2026-08-08 20:15 UTC.**
-  **NOTHING restarts that unit before the clock completes** — `git pull` on the
-  VPS is safe, `systemctl restart commonwealth-recorder` is not.
-- **D3 Kalshi**: `commonwealth-kalshi` systemd unit, active since 2026-08-06.
-- **MLflow** (N=0), **Supabase**, **Slack** to #recorder-gaps/#qc: all live.
-- Suite **1,719 passed, 1 skipped**. All four lookahead audits are real tests.
-- ⚠️ **The QC audit has still never produced a report** — the first attempt was
-  OOM-killed (D-071). Streaming fix is merged but unrun on the VPS.
+**State**
+- **72h clock RESET to 2026-08-06 06:18:08 UTC** → completes ~2026-08-09 06:18
+  UTC. `NRestarts=0` with a fresh `ActiveEnterTimestamp` = manual restart or
+  reboot; **cause not established** (`uptime -s` distinguishes them). NOT the
+  OOM — that killed the QC process, not the recorder.
+- **Nothing restarts `commonwealth-recorder` before 2026-08-09.** `git pull` is
+  safe; `systemctl restart` is not. D-060 deploys after the clock.
+- **D3 poller** live. **Swap** 2 GB active. MLflow / Supabase / Slack live.
+- Suite **1,723 passed, 1 skipped**. All eight worker tracks merged.
 
-**What landed tonight** — D-064 through D-070. Four worker tracks merged after
-verifying each one's central claim independently (the reviews are worth reading
-in DECISIONS: each worker could prove its code ran, but none could prove its own
-guard was capable of failing, which is the thing that actually mattered in all
-four cases).
+**⚠️ The QC audit has never once produced a report.** Two failures so far:
+OOM-killed (D-071), then hung on ~700 tiny Kalshi feeds (D-075). The adaptive
+build is merged and unrun. This is still the 72h acceptance evidence and still
+the highest-value operator task. Start with a SHORT window
+(`QC_WINDOW_HOURS=2`) to prove the pipeline before asking for 24h.
 
-**⚠️ The one caveat that governs everything above: no code in this repo has
-touched real recorded data.** The loaders, the cost model, the Arena and the
-audits have only ever run against `tools/synth_market_data.py`. Every cost
-parameter is a documented GUESS. `costs.calibrate` exists to replace them from
-recorded Kraken frames and has never been run. Treat "Phase 2 is built" as
-"Phase 2 is built and unvalidated".
+**⚠️ Nothing in this repo has touched real recorded data.** Loaders, cost
+model, Arena, audits: all synthetic only. Every cost parameter is a documented
+GUESS and `costs.calibrate` has never run. "Phase 2 is built" means built and
+unvalidated.
 
 **First actions**
-1. Read CLAUDE.md (rules 5–8 govern every reply), SPEC §§5–6, this file, and
-   DECISIONS D-064..D-070.
+1. Read CLAUDE.md (rules 5–8), `ops/operator-log.md`, this file, DECISIONS
+   D-064..D-075.
 2. Verify: `git log --oneline -5`, `python -m pytest`, open PRs via GitHub MCP.
-3. **Collect the operator verdicts still outstanding** (blocks in
-   docs/runbook.md): whether the recorder survived the 2026-08-06 OOM event
-   (`NRestarts`/`ActiveEnterTimestamp` — this decides whether the 72h clock is
-   intact); swap + the re-run QC audit on the streaming build; and
-   `tools/kalshi_count_probe.py`, which decides D-072.
-4. Then the highest-value unblocked work: **point the loaders at the real VPS
-   store** and run `costs.calibrate` on recorded Kraken frames, replacing the
-   guessed spread/σ/ADV parameters with measurements.
+3. Re-run the QC audit (short window first) and record the outcome in the
+   operator log whichever way it goes.
+4. Then: point the loaders at the real store; run `costs.calibrate` on recorded
+   Kraken frames to replace guessed parameters with measurements.
 
-**Scheduled, do not do early**
-- **~2026-08-08 20:15 UTC, after the clock completes**: deploy D-060 to the VPS
-  (`git pull` + `systemctl restart commonwealth-recorder`), then re-run the QC
-  audit over the full window — that report is the Phase 0 acceptance artifact.
-  Until then, trade-gap alerts are known false positives; book gaps are real.
+**Open operator items**: QC re-run; `uptime -s` to establish the restart cause;
+the D-072 count probe; the D-065 status token (approved, not installed); the
+private-repo flip (D-074, approved in principle); yes/no on halving the CI
+double-run. D-007 stays deferred (D-063).
 
-**Environment facts for this container**
-- No `ssh` binary **and port 22 is blocked by the network policy** (measured,
-  D-065) — all VPS actions go through the operator. `tools/vps_status.sh`
-  collapses the asks into one block; wiring its `--publish` timer (operator
-  approval pending) would remove the operator from the loop entirely.
-- Reproducing the full suite count needs `requirements-dev` +
-  `-optionslab` + `-services` + `-missioncontrol` installed.
+**Environment**: no `ssh`, and the proxy 403s CONNECT to every non-allowlisted
+host (D-073) — all VPS actions go through the operator. Full suite needs
+`requirements-dev` + `-optionslab` + `-services` + `-missioncontrol`.
 
-**Open user-gated items**: the two runbook blocks above, and the D-065 status
-token (optional). D-007 stays deferred (D-063).
-
-**Known debt, carried forward**: nothing validated against real data (above);
-`sr_variance` caller-supplied pending an SR-variance query in `trials.py`;
-`Order.side` unvalidated (D-069); `_causal_frame`'s `ts_col` leakage affordance
-(D-067); EDGAR unverified against the live SEC API; no `config/d2_universe.yaml`;
-Mission Control Realtime not wired (D-070).
-  *(Cleared 2026-08-06: the lookahead README status table and the missing
-  `EDGAR_IDENTITY` placeholder.)*
+**Known debt**: nothing validated against real data (above); `sr_variance`
+caller-supplied (D-067); `Order.side` unvalidated (D-069); `_causal_frame`'s
+`ts_col` leakage affordance (D-067); EDGAR unverified against the live SEC API;
+no `config/d2_universe.yaml`; Mission Control Realtime not wired (D-070).

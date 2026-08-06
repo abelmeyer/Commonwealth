@@ -1,0 +1,50 @@
+---
+title: Operator action log
+status: append-only
+related: [D-061, D-075]
+---
+
+# Operator action log
+
+**Every operator command block that completes gets one line here, by whichever
+session asked for it, at the moment the result comes back.**
+
+## Why this file exists (D-075)
+
+Parallel Claude sessions share **nothing** except this repository. A session
+cannot see another session's chat, cannot see what the operator ran there, and
+cannot see results pasted into it. On 2026-08-06 that cost a full round trip:
+the operator had already run four command blocks in another session, and this
+session — having no way to know — asked for them again. The operator's reaction
+("Is this not in your memory?") is the right question with an uncomfortable
+answer: **no, and it never can be, unless it is written here.**
+
+This is D-061's principle applied to operator actions rather than decisions:
+the repo is the memory. A result that lives only in a chat window did not
+happen, as far as every other session and every future session is concerned.
+
+## Rules
+
+- Append; never edit or reorder existing lines. Conflicts are then trivial.
+- Log it when the result **comes back**, not when the block is sent.
+- One line: UTC timestamp · block name · outcome · session.
+- Log failures and hangs too. "Block C hung, killed after 20 min" is exactly
+  the fact the next session needs and the one most likely to go unrecorded.
+- Facts that change project state still go to PROGRESS.md / DECISIONS.md as
+  well. This file is the ledger of *what was run*, not a replacement for the
+  record of *what it means*.
+
+## Log
+
+| UTC | Block | Outcome | Session |
+|---|---|---|---|
+| 2026-08-06 02:39 | Kalshi `--once` on VPS | ✅ 347 markets, book 7777, trades 36243, failures 0 | integrator-7lqpni |
+| 2026-08-06 02:40 | Install `commonwealth-kalshi` unit | ✅ active; poller started node=vps-nyc3 | integrator-7lqpni |
+| 2026-08-06 05:48 | QC audit `--once` (pre-streaming build) | ❌ **OOM-killed**, exit 137, no report (D-071) | integrator-7lqpni |
+| 2026-08-06 05:49 | Kalshi poller restart for D-066 evidence | ✅ counts are fractional: 0.21, 0.01, 0.33, 0.03 (D-072) | integrator-7lqpni |
+| 2026-08-06 06:18 | **Recorder became active** — cause not established | ⚠️ **72h clock reset** from 2026-08-05 20:15 to this time | unknown / parallel |
+| 2026-08-06 06:31 | Block A — OOM post-mortem | ✅ NRestarts=0; OOM killed PID 11135 (the QC process, not the recorder) | integrator-7lqpni |
+| 2026-08-06 06:32 | Block B — add 2 GB swap | ✅ `Swap: 2047` active | integrator-7lqpni |
+| 2026-08-06 06:34 | Block B rerun | ⚠️ `fallocate failed: Text file busy` — expected, swap already present; harmless | integrator-7lqpni |
+| 2026-08-06 06:32+ | Block C — QC audit (streaming build) | ❌ **hung, never finished** — ~700 Kalshi feeds × 144 slices (D-075) | integrator-7lqpni |
+| (unrecorded) | Blocks A/B/D/E in an earlier session | ⚠️ operator reports these ran; results were never written to the repo, so no session can see them | other |

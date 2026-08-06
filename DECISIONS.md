@@ -1170,3 +1170,48 @@ cost optimisation rather than an evasion, workflow edits get operator sign-off. 
 credibility is unaffected** — RULES.md's commitments are timestamped in git history, and if a
 public commitment is ever wanted, publishing RULES.md alone (or a hash of it) achieves that
 without exposing infrastructure. FINAL.
+
+**D-075 · 2026-08-06 · The 72h clock is BROKEN (recorder restarted at 06:18:08 UTC). The streaming QC audit stalls on ~700 tiny D3 feeds. And parallel-session actions now get logged to the repo, because nothing else can carry them.**
+Three findings from one operator paste, in descending order of cost.
+
+**(1) The clock reset, and it was not the OOM.** `systemctl show` returns `NRestarts=0` and
+`ActiveEnterTimestamp=Thu 2026-08-06 06:18:08 UTC`. The 72h window began 2026-08-05 20:15:09 UTC,
+so the recorder process is ~10 hours younger than the clock it was supposed to be evidencing:
+**the zero-gap window restarts from 06:18:08 UTC and now completes ~2026-08-09 06:18 UTC.**
+Notably the OOM did *not* do this — the kernel log names PID 11135, which the earlier terminal
+output identifies as `run_qc.py`, and `NRestarts=0` proves systemd never auto-restarted anything.
+A zero restart counter with a fresh timestamp means either a manual `systemctl restart` or a
+reboot. Neither was ordered by this session, and this session is the only one that committed to
+main tonight — so the most likely cause is a command run from a parallel session, which is
+exactly the coordination gap finding (3) addresses. **The cause is not established and is
+recorded as unknown rather than guessed**; `uptime -s` distinguishes reboot from manual restart
+and is the next operator check. The D-071 hazard (QC killing the recorder) is *not* what fired,
+so that correction stands on its design merits rather than on this incident.
+
+**(2) The QC fix traded one pathology for another.** D-071 sliced every feed's window to bound
+memory. Correct for D1 — three symbols × two channels of depth-10 L2, millions of rows each — and
+actively harmful for D3, where the poller discovers ~347 Kalshi markets and writes each as its own
+ArcticDB symbol across two channels. ~700 feeds of a few hundred rows each, sliced at 10 minutes
+over 24 hours, is ~144 windowed reads per feed and **~100,000 reads per audit**. The run produced
+one startup line and then nothing for as long as the operator was willing to wait. Two fixes, and
+the second matters as much as the first: (a) **chunking is now conditional on feed size** — a
+cheap `row_count()` metadata read decides, feeds at or below 250k rows are read once, unknown size
+assumes large so the safe direction is memory; an equivalence test pins that the fast path and the
+sliced path return identical verdicts, because speed must not be a correctness knob any more than
+memory was. (b) **The audit now logs progress** — expected feeds individually, observed-only feeds
+in blocks of 50, and a completion summary. The run was not just slow, it was *silent*, and this
+project has now learned four separate times (D-047, D-052, D-058, D-066) that a silent process is
+indistinguishable from a working one. An audit that prints nothing for ten minutes will be killed
+by a reasonable operator every time.
+
+**(3) Parallel sessions share nothing but this repository, so operator actions now go in it.**
+The operator reported having already run four command blocks in another session and asked, fairly,
+why this session did not know. It could not: separate sessions have separate contexts, and results
+pasted into one are invisible to every other. This session therefore re-asked for work already
+done — pure waste, and worse, it means the *state of the machine* was known to nobody.
+`ops/operator-log.md` is the fix: append-only, one line per completed block (UTC · block · outcome
+· session), written when the result returns rather than at session end. Failures and hangs are
+explicitly in scope — "Block C hung" is the single most useful line for the next session and the
+one most likely to be skipped. CLAUDE.md rule 7 now carries it as a standing obligation. This is
+D-061's "the repo is the memory" extended from decisions to actions; the gap was that D-061
+covered what we *decided* and said nothing about what we *did*. FINAL.

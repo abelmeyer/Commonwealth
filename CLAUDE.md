@@ -53,6 +53,12 @@ BINDING. Read both before doing anything.
    glossaries — is written to `docs/` (runbook.md, parallel-tracks.md) and referenced from
    the reply, never left only in chat where it scrolls away. Chat is for the decision of the
    moment; the repo is the memory.
+   **EVERY completed operator block gets one line in `ops/operator-log.md`, written the moment
+   the result comes back** (user request, 2026-08-06; D-075). Parallel sessions share nothing
+   but this repo: on 2026-08-06 the operator had already run four blocks in another session,
+   and this one re-asked for all four because there was no way to know. Log successes,
+   failures AND hangs — "Block C hung, killed after 20 min" is precisely the fact the next
+   session needs and the one most likely to go unrecorded. Append only; never edit past lines.
 8. PLAIN-LANGUAGE CONTEXT (user request, 2026-08-05): the operator is learning this domain
    while operating it. Every judgment call surfaced to the user leads with the plain-English
    version — what the choice actually is, why it matters, and what the alternative would

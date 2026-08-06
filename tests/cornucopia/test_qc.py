@@ -310,3 +310,86 @@ def test_chunked_qc_report_equals_unchunked():
             f"chunk={minutes}m changed row counts — boundary rows double-counted"
         )
         assert [len(f.gaps) for f in sliced.feeds] == [len(f.gaps) for f in whole.feeds]
+
+
+# -- adaptive chunking (D-075): slice big feeds, never slice small ones -------
+#
+# The 2026-08-06 run never finished. Chunking bounds MEMORY, but applied to the
+# ~700 tiny Kalshi market feeds it multiplied a cheap audit into ~100k windowed
+# reads. Chunking must therefore be conditional on feed size, and that condition
+# has to be pinned or the pathology returns the next time someone tunes a knob.
+
+class CountingReader(FakeReader):
+    """FakeReader that records every read_window call and can report row counts."""
+
+    def __init__(self, report_counts=True):
+        super().__init__()
+        self.reads = 0
+        self._report_counts = report_counts
+
+    def read_window(self, channel, venue, symbol, start, end):
+        self.reads += 1
+        return super().read_window(channel, venue, symbol, start, end)
+
+    def row_count(self, channel, venue, symbol):
+        if not self._report_counts:
+            return None
+        df = self.store.get((channel, venue, symbol))
+        return None if df is None else len(df)
+
+
+def _one_feed_reader(n_rows, report_counts=True):
+    reader = CountingReader(report_counts=report_counts)
+    ts = pd.date_range(WINDOW_START, periods=n_rows, freq="30s")
+    reader.add(S.CHANNEL_TRADES, "kraken", "BTC-USD", trades_df(ts, symbol="BTC-USD"))
+    return reader, ts
+
+
+def test_small_feed_is_read_once_not_sliced():
+    """A few-hundred-row feed must cost ONE read regardless of window length."""
+    reader, ts = _one_feed_reader(200)
+    from cornucopia.qc.report import _audit_feed
+
+    _audit_feed(reader, "kraken", S.CHANNEL_TRADES, "BTC-USD", 900,
+                ts[0], ts[0] + pd.Timedelta(hours=24),
+                pd.Timedelta(minutes=10), chunk_threshold_rows=250_000)
+    assert reader.reads == 1, (
+        f"a 200-row feed was sliced into {reader.reads} reads — this is the "
+        "pathology that stalled the 2026-08-06 audit across ~700 Kalshi markets"
+    )
+
+
+def test_large_feed_is_still_sliced():
+    """Above the threshold, slicing must still happen — memory is the point."""
+    reader, ts = _one_feed_reader(400)
+    from cornucopia.qc.report import _audit_feed
+
+    _audit_feed(reader, "kraken", S.CHANNEL_TRADES, "BTC-USD", 900,
+                ts[0], ts[-1], pd.Timedelta(minutes=10), chunk_threshold_rows=10)
+    assert reader.reads > 1, "a feed above the threshold must be read in slices"
+
+
+def test_unknown_row_count_falls_back_to_slicing():
+    """No size information means assume large — the safe direction is memory."""
+    reader, ts = _one_feed_reader(400, report_counts=False)
+    from cornucopia.qc.report import _audit_feed
+
+    _audit_feed(reader, "kraken", S.CHANNEL_TRADES, "BTC-USD", 900,
+                ts[0], ts[-1], pd.Timedelta(minutes=10), chunk_threshold_rows=10)
+    assert reader.reads > 1, "unknown size must not silently disable chunking"
+
+
+def test_adaptive_chunking_does_not_change_the_verdict():
+    """Fast path and sliced path must agree — speed is not a correctness knob."""
+    from cornucopia.qc.report import _audit_feed
+
+    reader_small, ts = _one_feed_reader(400)
+    fast = _audit_feed(reader_small, "kraken", S.CHANNEL_TRADES, "BTC-USD", 900,
+                       ts[0], ts[-1], pd.Timedelta(minutes=10),
+                       chunk_threshold_rows=250_000)
+    reader_big, _ = _one_feed_reader(400)
+    sliced = _audit_feed(reader_big, "kraken", S.CHANNEL_TRADES, "BTC-USD", 900,
+                         ts[0], ts[-1], pd.Timedelta(minutes=10),
+                         chunk_threshold_rows=10)
+    assert fast.rows == sliced.rows
+    assert [(g.start, g.end) for g in fast.gaps] == [(g.start, g.end) for g in sliced.gaps]
