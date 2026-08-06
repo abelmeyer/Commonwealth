@@ -290,6 +290,17 @@ def normalize_trades(market_ticker: str, trades: "list[dict[str, Any]]", receipt
             _note_trade_shape(t)
             continue
         if size < 1:
+            # The last silent drop in this module (D-066). A readable payload
+            # whose count rounds below one contract is still a DROPPED trade,
+            # and on 2026-08-06 this path alone accounted for ~1,600 of every
+            # ~37,800 trades polled with nothing in the log to say so. Report
+            # the raw value: if these are fractional `count_fp` counts the
+            # rounding is the bug, and if they are honest zeros they are not.
+            _note_shape(
+                "trade-size", repr(count),
+                f"count={count!r} rounds to {size} contracts (below the 1-contract floor) "
+                f"so the trade is DROPPED; count key resolved from {_COUNT_KEYS}",
+            )
             continue
 
         created = t.get("created_time")

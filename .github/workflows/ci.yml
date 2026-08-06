@@ -13,7 +13,17 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    # branches-ignore alone means "every branch except these" — GitHub rejects a
+    # workflow that sets both `branches` and `branches-ignore` on one event, so
+    # this replaces the previous `branches: ['**']` rather than joining it.
+    #
+    # ops/vps-status carries a machine-written status snapshot pushed by the
+    # recording node every 15 minutes (D-065). It contains no code, is never
+    # merged, and is force-pushed each time — running the suite on it would
+    # burn Actions minutes hourly and put a permanent bot build in the history.
+    # This narrows CI's INPUT, never its verdict: no code path reaches main
+    # without the three required checks.
+    branches-ignore: ['ops/vps-status']
   pull_request:
     branches: [main]
 
