@@ -1508,3 +1508,31 @@ live; each PR gets the full treatment (read the report, read the diff, run the s
 verify the central claim — D-067/D-068/D-069 show what that costs). Beyond roughly 6-8 open PRs
 the integrator becomes the bottleneck and merge latency, not build throughput, sets the pace.
 Recommended to the operator as a soft ceiling rather than a hard rule. FINAL.
+
+**D-083 · 2026-08-06 · Making the repo private cut the VPS off from code updates. A recommended change was not traced to its dependents.**
+`git pull` on the recording node now fails: `could not read Username for 'https://github.com'`.
+The droplet was bootstrapped with `git clone https://github.com/abelmeyer/Commonwealth.git`, which
+required no credential while the repo was public. D-074 recommended going private on its security
+merits — correctly — but **did not trace which systems read from the repo**, and the VPS is one.
+The result is that every operator block containing `git pull` has been silently failing since the
+visibility flip, including the ones delivering `tools/store_stats.py` and
+`tools/extract_window.py` to the box that needs them.
+
+Nothing was lost — the failure is loud and the recorder does not depend on pulling — but the
+lesson is the same one D-064 taught in a different register: **a change is not evaluated until its
+dependents are enumerated.** D-074 weighed the change against attackers and against GitHub Actions
+minutes, and stopped there. The VPS, the only other consumer of this repository, was not on the
+list. The fix is credentials, not reverting: a private repo remains the right call.
+
+**Fix chosen:** reuse the fine-grained PAT already created and already present in the VPS `.env`
+(`GITHUB_STATUS_TOKEN`, contents:write on this repo only, D-065). It grants read as well as write,
+so no second credential is needed and no new secret enters the system. The remote URL is rewritten
+to embed it, sourced from `.env` so the token is never echoed to a terminal or into shell history.
+Rejected alternatives: a deploy key (a second credential to manage for no additional capability),
+and reverting to public (undoes D-074 for an operational convenience).
+
+**Also discovered in the same exchange:** the swapfile is already gone — `swapoff` reports
+`No such file or directory`. The 2.1 GB this session repeatedly offered as available headroom is
+not, and was probably reclaimed in the earlier unrecorded parallel session (the D-075 gap). **The
+disk therefore has no easy reserve left**, which raises the priority of archiving the store rather
+than continuing to find small reclaimable slices. FINAL.
