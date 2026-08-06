@@ -287,10 +287,16 @@ def test_gap_scanner_finds_the_boundary_gap_a_naive_per_slice_scan_would_miss():
 
 
 def test_chunked_qc_report_equals_unchunked():
-    """End-to-end: the whole report is identical however the window is sliced."""
+    """End-to-end: the whole report is identical however the window is sliced.
+
+    Deliberately a SHORT window with fine slices: the property under test is
+    that slicing changes nothing, and the number of slice boundaries crossed is
+    what exercises it — not the calendar span. A 24h window at 5-minute slices
+    proved the same thing and cost 18s of every CI run.
+    """
     reader = full_reader()
     ts = dense()
-    start, end = ts[0], ts[-1]
+    start, end = ts[0], ts[0] + pd.Timedelta(hours=2)
     expected = expected_d1_feeds(UNIVERSE)
     tolerances = {S.CHANNEL_BOOK: 60, S.CHANNEL_TRADES: 900}
 

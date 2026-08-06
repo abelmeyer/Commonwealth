@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, List, Mapping, Optional, Tuple
 
+import numpy as np
 import pandas as pd
 
 from ..recorder import schemas as S
@@ -150,13 +151,30 @@ def find_gaps(
     gaps: List[Gap] = []
     if ts.iloc[0] - window_start > tolerance:
         gaps.append(Gap(window_start, ts.iloc[0]))
-    deltas = ts.diff()
-    for i in range(1, len(ts)):
-        if deltas.iloc[i] > tolerance:
-            gaps.append(Gap(ts.iloc[i - 1], ts.iloc[i]))
+    gaps.extend(_interior_gaps(ts, tolerance))
     if window_end - ts.iloc[len(ts) - 1] > tolerance:
         gaps.append(Gap(ts.iloc[len(ts) - 1], window_end))
     return gaps
+
+
+def _interior_gaps(ts: pd.Series, tolerance: pd.Timedelta) -> List[Gap]:
+    """Silences between consecutive rows, found without a per-row Python loop.
+
+    This scans EVERY recorded timestamp in the window — 24h of depth-10 L2 is
+    millions of rows — so the work per row has to be numpy, not interpreter.
+    The original `for i in range(1, len(ts))` was fine against test fixtures
+    and would have made the audit take longer than the recording on a 1-vCPU
+    droplet. Cost is now O(rows) vectorized + O(gaps) in Python, and gaps are
+    rare by construction.
+    """
+    if len(ts) < 2:
+        return []
+    # int64 nanoseconds: a tz-aware Series' .to_numpy() yields an OBJECT array
+    # of Timestamps, which would put the comparison back in the interpreter —
+    # the same pattern cornucopia/loaders/features.py uses for the same reason.
+    values = ts.to_numpy(dtype="datetime64[ns]").astype("int64")
+    breaks = np.flatnonzero(np.diff(values) > tolerance.value)
+    return [Gap(ts.iloc[i], ts.iloc[i + 1]) for i in breaks]
 
 
 class GapScanner:
@@ -189,10 +207,7 @@ class GapScanner:
         prior = self.window_start if self._last is None else self._last
         if first - prior > self.tolerance:
             self.gaps.append(Gap(prior, first))
-        deltas = ts.diff()
-        for i in range(1, len(ts)):
-            if deltas.iloc[i] > self.tolerance:
-                self.gaps.append(Gap(ts.iloc[i - 1], ts.iloc[i]))
+        self.gaps.extend(_interior_gaps(ts, self.tolerance))
         self._last = ts.iloc[len(ts) - 1]
 
     @property
