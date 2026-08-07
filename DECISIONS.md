@@ -1900,3 +1900,45 @@ existing 20.91 GB cannot be reclaimed in place; the current store must be rewrit
 Follow-up, not urgent: `flush_max_seconds=5.0` is badly tuned for low-rate feeds — `trades` at ~1.7
 rows/append pays full per-append overhead for almost no data. Pruning bounds the damage; a
 rate-adaptive flush would remove it. **OPEN.**
+
+**D-095 · 2026-08-07 · Reviewed the systematic-trading ecosystem against our open debts: three uses, one trap, and a confirmation that the Gamemaker has no substitute.**
+Operator asked whether `wangzhe3224/awesome-systematic-trading` (~120 libraries) could help. Full
+analysis in `docs/external-libraries.md`; the decisions are here.
+
+**The absence is the finding.** Not one library in the list implements the Deflated Sharpe Ratio, PBO
+via CSCV, purged K-fold CV with embargo, or a trial counter. The ecosystem is built to *find*
+strategies; almost none of it is built to *disbelieve* them. A hundred backtesting frameworks exist
+and the thing this project is actually about has no off-the-shelf equivalent. Recorded so no future
+session wonders whether the Gamemaker is reinventing a wheel.
+
+**Adopt as a test oracle: `empyrical` (dev-dependency only).** CLAUDE.md requires every Gamemaker
+statistic tested against synthetic cases with known answers. Differential-testing our Sharpe,
+Sortino, drawdown and volatility against an independent implementation catches the convention bugs
+(annualisation, ddof, zero-variance, short samples) that hand-built cases miss — *because* someone
+else wrote it. Never in `gamemaker/`, never in the hot path.
+
+**Read, do not adopt: `hftbacktest`, `flashalpha-fill-simulator`.** They model order *queue position*
+and separate feed-from-order latency — exactly the gap between "price traded through my limit" and "I
+was filled," which our fill simulator currently assumes away. This is our largest standing debt
+(nothing validated against real data; every cost parameter a guess). SPEC §6 forbids a second
+execution path, so what we want is their answer implemented once in `arena/` and shared with live.
+
+**Flag for Phase 5: `riskfolio-lib` + `cvxpy`.** SPEC §11 already commits to a mean-CVaR allocator
+variant and MV-vs-CVaR counterfactual; mean-CVaR is a solved convex problem and writing our own
+solver would be rebuilding mathematics. Blocked on the operator regardless — allocation logic is a
+D-037 carve-out.
+
+**The trap, recorded before we walk into it: adaptive hyperparameter search breaks the trial
+counter.** `optuna` and its kin choose the next trial from what they have already seen, so N is not
+knowable up front and the search *is itself* a form of overfitting that a naive N does not price. A
+40-trial adaptive study is not 40 pre-declared grid cells. Track J's harness is honest precisely
+because it registers every planned cell before the first executes (D-085), and adaptive search
+destroys that property at the root. **If adaptive search is ever wanted it needs its own
+pre-registered accounting rule in RULES.md before a single study runs — never after.**
+
+**Explicitly not adopting**: time-series databases (tempting during the disk crisis, and D-094 showed
+the cause was a one-argument bug — migrating databases to fix it would have been an expensive way to
+learn that); the backtesting engines, since the Arena exists and shares code with live by design;
+`ccxt`, since `cryptofeed` works; and the AI-agent trading platforms, none of which are built around
+CLAUDE.md's rule that LLM components get zero write access to orders, allocations or risk config.
+FINAL.
