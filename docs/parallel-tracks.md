@@ -551,6 +551,124 @@ the frontier tier** (see the tiering note below).
 > a silent skip). Registration must be idempotent — re-running intake on the
 > same manifest must not create a duplicate record.
 
+## Round 6 — closing the gauntlet and starting the daemons (charted 2026-08-06)
+
+Round 5 delivered the Gamemaker's statistical core (Track O, SPEC §8 steps 2-6)
+and the lifecycle machine (Track P). Two things are still missing before a
+tribute can go end-to-end: the gauntlet's **first** step and its **seventh**,
+both LLM-shaped, both currently absent. And nothing yet *runs* on a schedule —
+Track P built the Cryochamber's revival predicates and no daemon evaluates them.
+
+All three below are pure Python, need no VPS, no credentials and no live data,
+and own disjoint top-level directories, so they are safe to run concurrently
+with each other and with Track Q.
+
+**The invariant every one of these three inherits** (CLAUDE.md): LLM-based
+components have ZERO write access to orders, allocations, or risk config. These
+packages emit structured findings; they never act. A track that gives an LLM a
+lever will be rejected at review regardless of how good the rest is.
+
+### Round 6 tiering (R/S/T)
+
+Tiered by D-050/D-062/D-082: by whether an *oracle* exists, not by stakes.
+
+| Track | Model | Why |
+|-------|-------|-----|
+| R audits | Sonnet · high | The checklist is enumerated in SPEC §8 step 1; the work is faithful plumbing plus schema discipline, and the tests are the oracle. |
+| S prosecutor | Opus · high | Adversarial argument quality *is* the deliverable. Nothing downstream checks whether a prosecution was any good, so there is no oracle and the tier goes up. |
+| T flows | Sonnet · medium | Orchestration against interfaces that already exist. Well-specified, mechanically checkable. |
+
+### Track R — the LLM audit checklist (SPEC §8 step 1)
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-audits`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §8 (step 1 especially), RULES §2, and
+> docs/parallel-tracks.md Track R. You are a WORKER session: own ONLY a new
+> top-level `audits/` package and `tests/audits/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `gamemaker/`, `cornucopia/`, or any
+> existing test.
+>
+> Build the gauntlet's front door: the cheap-model review pass that produces a
+> structured PASS/FAIL/FIX report over the ten checks SPEC §8 step 1 enumerates
+> (lookahead, survivorship, leakage, cherry-picked dates, unrealistic fills,
+> missing fees/slippage, too-few trades, parameter sensitivity, regime
+> dependence, benchmark comparison). The report is a typed object, not prose:
+> `gamemaker.verdict` already shows the shape a downstream consumer expects.
+>
+> **Build against a FAKE LLM client only** — inject the client, never call a
+> live API, and make the tests deterministic. The interesting tests are not
+> "does it parse a good response": they are what happens on a MALFORMED
+> response, a refusal, a truncated one, and a response that omits a check
+> entirely. **A check the model did not answer must read as NOT_RUN and block a
+> pass, never default to PASS** — same fail-closed rule Track O applied to
+> steps 2-6, for the same reason: RULES §2 is conjunctive.
+>
+> Do not run the gauntlet from here and do not import the locked holdout in any
+> form. This step feeds a verdict; it does not issue one.
+
+### Track S — the Prosecutor and the defense (SPEC §8 step 7)
+
+**Model: Opus · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-prosecutor`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §8 (step 7) and §9, RULES §2, and
+> docs/parallel-tracks.md Track S. You are a WORKER session: own ONLY a new
+> top-level `prosecutor/` package and `tests/prosecutor/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `gamemaker/`, `audits/`,
+> `cornucopia/`, or any existing test.
+>
+> Build the adversarial pass: given a tribute's manifest, its mechanism
+> paragraph and its gauntlet numbers, produce a PROSECUTION (the strongest case
+> that this result is luck, leakage or overfitting) and a DEFENSE, each citing
+> the specific evidence it rests on, and a structured record of both filed to
+> the tribute. The point is not to reach a verdict — `gamemaker.verdict` owns
+> that — it is to make the strongest available argument against a tribute
+> *before* anyone gets attached to it.
+>
+> **Build against a FAKE LLM client only**; inject it, keep tests
+> deterministic. The claim this track must prove with a test is that the
+> prosecution is not decorative: construct a tribute with a KNOWN defect
+> (single-regime profits, a 12-trade sample, a mechanism paragraph that does
+> not explain the edge) and assert the prosecution names that specific defect,
+> not a generic complaint. A prosecutor that cannot fail a bad tribute is worse
+> than none — the same standard the shuffle audit is held to.
+>
+> Zero write access to orders, allocations or risk config, per CLAUDE.md.
+
+### Track T — the five standing loops, Warden first (SPEC §18)
+
+**Model: Sonnet · Effort: medium** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-flows`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §18 and §9, DECISIONS D-019/D-030, and
+> docs/parallel-tracks.md Track T. You are a WORKER session: own ONLY a new
+> top-level `flows/` package and `tests/flows/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `lifecycle/` (you IMPORT it),
+> `cornucopia/`, or any existing test.
+>
+> Build the Prefect flow definitions for the five standing loops, with **the
+> Warden loop actually complete** and the other four as honest skeletons that
+> declare their schedule and dependencies without pretending to work. The
+> Warden evaluates every Cryochamber record's revival predicates
+> (`lifecycle.predicates`, `lifecycle.warden` — already merged) and, when all
+> of a record's predicates hold simultaneously, raises an ALERT and re-enters
+> the tribute via `lifecycle.revival.revive`.
+>
+> Two hard constraints. **The Warden never restarts, stops or reconfigures the
+> recorder** — the data clock is not a thing a daemon touches. And **alerts are
+> one-way**: the loop may notify, and nothing in `flows/` may take a trading
+> action from a message, per CLAUDE.md.
+>
+> Test with fakes for Prefect, the registry and the clock — no live scheduler,
+> no live database. Prove that a predicate set which is only PARTIALLY
+> satisfied does NOT trigger revival (SPEC §7's worked example is explicit:
+> ALL predicates must hold, not any), and that a Warden run which crashes
+> mid-sweep leaves no tribute half-transitioned.
+
 ## Track C — integrator (the long-running session)
 
 Review/merge of every worker PR, DECISIONS/PROGRESS upkeep, the recording
