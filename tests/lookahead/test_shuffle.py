@@ -14,9 +14,36 @@ synthetic (tools/synth_market_data.py) through the real MemoryStore/PITLoader
 path; no live data (D-031).
 
 Verdict rule, over ``N_SHUFFLES`` deterministic shuffles:
-mean |IC| < 0.15 and every |IC| < 0.25. With ~113 non-overlapping evaluation
-points the null sd of a Spearman IC is ~0.094, so 0.25 is a ~2.7σ bound per
-shuffle and the mean bound catches weaker, systematic leaks.
+mean |IC| < 0.12 and every |IC| < 0.30. With ~113 non-overlapping evaluation
+points the null sd of a Spearman IC is ~0.094; the mean bound catches weaker,
+systematic leaks and the per-shuffle bound catches a single blatant one.
+
+**Why 20 shuffles, and why BOTH bounds moved with it** (D-086, D-092). The
+audit's sensitivity was measured, not assumed: at 5 shuffles its own noise
+floor left it blind to any leak conferring less than roughly a 70% directional
+hit rate — and 60% directional accuracy is an extraordinary real trading edge,
+so the blind spot was both profitable and invisible. More shuffles shrink that
+floor as 1/√N.
+
+But the two clauses move in OPPOSITE directions as N rises, which is the trap:
+
+* the **mean** bound gets safer — the null sd of mean|IC| falls from 0.025 at
+  N=5 to 0.013 at N=20, so the bound can tighten and still be further from the
+  null than before;
+* the **per-shuffle max** bound gets *riskier* — a maximum over more draws is
+  more likely to cross a fixed line by chance. Left at 0.25, raising N to 20
+  would have taken the family-wise false-positive rate from 3.9% to **14.5%**,
+  failing roughly one honest tribute in seven.
+
+So both moved together, holding the false-positive rate at or below its old
+level while improving detection:
+
+  N=5,  mean<0.15, max<0.25 -> mean bound 2.96σ from null, family-wise FP 3.9%
+  N=20, mean<0.12, max<0.30 -> mean bound 3.54σ from null, family-wise FP 2.8%
+
+Strictly better on both axes. (0.112 would match the old FP rate exactly with
+more detection still; 0.12 is the conservative choice.) Neither threshold is
+pre-registered in RULES.md, so this is a tuning decision, not an amendment.
 
 **Proof the audit can fail**: two planted leaky pipelines below — a full peek
 (signal = the label) and a subtle 1-second peek into a 5-second horizon — are
@@ -41,9 +68,9 @@ from tools import synth_market_data as M  # noqa: E402
 T0 = pd.Timestamp("2026-01-01T00:00:00Z")
 WINDOW = pd.Timedelta(seconds=5)
 HORIZON = pd.Timedelta(seconds=5)
-N_SHUFFLES = 5
-MEAN_ABS_IC_BOUND = 0.15
-MAX_ABS_IC_BOUND = 0.25
+N_SHUFFLES = 20
+MEAN_ABS_IC_BOUND = 0.12
+MAX_ABS_IC_BOUND = 0.30
 
 
 @pytest.fixture(scope="module")

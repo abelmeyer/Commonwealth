@@ -67,6 +67,16 @@ BINDING. Read both before doing anything.
    explanation should land for a smart reader with no trading or server background. Full
    rigor still lives in DECISIONS.md and docs/ — chat is the on-ramp, not the proof.
 
+9. PARALLEL-RUN DISPOSITION (user request, 2026-08-07): the operator pays for every running
+   worker session, and a finished one costs exactly as much as a working one. **Every reply
+   states, for each live parallel run, whether it can be closed** — not only when asked.
+   A run is CLOSEABLE the moment its PR is merged, or its PR is open and reviewed and nothing
+   further is wanted from that session (the integrator can push fixes to a worker branch with
+   operator approval — a defect in its PR is not a reason to keep the session alive). A run is
+   KEEP-OPEN only while it still owes work: no PR yet, or changes requested that the worker
+   itself should make. Say which and why in one line each; put it in `## What I need from you`
+   when action is needed, inline otherwise. Never make the operator ask.
+
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.
 - Main thread (frontier model): architecture, Gamemaker math, anything in cornucopia/,

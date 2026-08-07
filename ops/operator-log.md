@@ -59,3 +59,9 @@ happen, as far as every other session and every future session is concerned.
 | 2026-08-06 20:07 | Depth 10 → 3 + recorder restart | ✅ `RECORDER_BOOK_MAX_DEPTH=3`, recorder writing clean. ⚠️ disk still 98% (556M free) — swapoff was never run | operator |
 | 2026-08-06 20:0x | Swapoff block | ⏳ NOT YET RUN — 2.1G still reclaimable, this is the fastest headroom available | operator |
 | 2026-08-06 ~20:3x | Round 4 launched: Tracks M + N | ✅ operator running J/K/L/M/N — five worker sessions in parallel | operator |
+- 2026-08-06 ~21:30 UTC — INTEGRATOR (no operator action): reviewed PRs #41/#43/#44/#45/#46/#47.
+  #46 HELD, real defect (D-087). Installed `arcticdb` locally to run tests CI skips.
+  Attempted no merges: Actions is queuing jobs without runners (D-089). Nothing run on the VPS.
+- 2026-08-07 ~02:15 UTC — INTEGRATOR: merged PRs #41/#43/#44/#45/#46/#47 (CI recovered on its own).
+  Operator ran store_stats -> D-094: store is 98.5% retained-version bookkeeping. Recorder STOPPED
+  by operator; kalshi libraries deleted earlier (~1.4 GB). Disk 360 MB free. Rebuild pending.

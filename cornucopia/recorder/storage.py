@@ -40,6 +40,32 @@ class ArcticWriter:
         The batch is re-validated (defence in depth), indexed on ``known_ts``
         and sorted, then appended per feed. ArcticDB appends assume the new data
         is chronologically at/after existing data, which holds for a live feed.
+
+        **``prune_previous_versions=True`` is load-bearing, not tidiness** (D-094).
+        Every ArcticDB append creates a new version, and by default every earlier
+        version is retained. The recorder flushes on a 5-second timer, so each
+        symbol accumulates ~10,000 appends a day and the store grows with the
+        square of that count rather than with the data. Measured on the live
+        droplet: ``book_l2`` reached **2,063 B/row** against a ~34 B/row payload,
+        and ``trades`` — a low-rate feed, so ~1.7 rows per append — reached
+        **52,222 B/row**. 20.91 GB of disk held roughly 300 MB of market data.
+
+        Reproduced locally at 290 rows/append, which is the observed book_l2
+        shape:
+
+            appends   retained   pruned
+                100      73 B      54 B
+                500      97 B      48 B
+               2000     210 B      47 B
+
+        Retained-version cost grows without bound in append count; pruned cost is
+        flat. Compaction does NOT substitute for this — ``defragment_symbol_data``
+        on the same store made it 9% *larger*, because it rewrites data without
+        dropping versions and LMDB never returns pages to the filesystem.
+
+        Nothing reads an older version: this is an append-only recorder and every
+        consumer wants the newest state. The versions being dropped are pure
+        bookkeeping about writes that already landed.
         """
         if df is None or df.empty:
             return 0
@@ -51,8 +77,9 @@ class ArcticWriter:
             indexed = feed_df.set_index(S.KNOWN_TS, drop=False).sort_index()
             sym = self._arctic_symbol(str(venue), str(symbol))
             if lib.has_symbol(sym):
-                lib.append(sym, indexed, validate_index=True)
+                lib.append(sym, indexed, validate_index=True,
+                           prune_previous_versions=True)
             else:
-                lib.write(sym, indexed)
+                lib.write(sym, indexed, prune_previous_versions=True)
             written += len(indexed)
         return written

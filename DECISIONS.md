@@ -1557,3 +1557,388 @@ the required-check set is untouched. It was flagged to the operator twice (D-074
 eight tracks launched) without objection, and it is a one-line revert. Recorded here explicitly so
 the change is visible rather than buried in a diff, since the rule it sits near is a safety rule.
 FINAL.
+
+**D-085 · 2026-08-06 · Track J merged: N cannot be under-counted, verified by a failure mode its own tests could not reach.**
+PR #42 adds `sweep/` — a parameter-sweep harness that registers **every planned cell as an MLflow
+trial before the first cell executes**, then runs them through `arena.Engine` with the real
+`costs` model. Tiered frontier under D-062 because it feeds the trial counter, and an
+under-counted N silently inflates every DSR the project will ever compute.
+
+**Its own proof is good but self-designed**, so review attacked the invariant from angles the
+worker did not test. All passed:
+- **`SystemExit` mid-sweep** — a `BaseException` that no `except Exception` clause can catch,
+  raised while constructing cell 2 of 5. It propagated out of `run()` as it should, and
+  `trial_count()` was still **5**. This is the decisive one: it proves the claim is *structural*
+  (registration completed before execution began) rather than a property of careful exception
+  handling, which is exactly what the worker asserted and exactly what a hostile test should
+  target. It is also the closest reachable analogue of the SIGKILL/power-loss case.
+- **Scope alignment** — the count a DSR consumer would actually query. `trial_count(family,
+  district)` for the sweep's own scope == planned; a *different* family reads 0 (no cross-scope
+  inflation); global N sees them. A harness that counted into the wrong scope would be invisible
+  to its own tests and catastrophic downstream.
+- **Grid snapshot** — mutating the caller's cell list *and* the list returned by `cells()` after
+  construction changed nothing about what ran or what was counted.
+- **`run()` is once-only** (RuntimeError on the second call, no double-increment), and
+  **no-trade cells still count** and stay in the record rather than being quietly dropped.
+
+Suite 1,776 passed / 1 skipped; diff is pure addition, nothing outside `sweep/` and `tests/sweep/`.
+
+**Ratified as reported**, with the worker's three flags recorded rather than silently accepted:
+(1) per-cell metrics are NOT attached to MLflow runs, because registration precedes execution and
+`TrialRegistry` deliberately exposes no update API (D-039) — the count wins over metric-richness,
+which is the correct priority; restoring both needs a registry-owned `log_metrics` extension, not
+a reach-around. (2) `sweep/adapter.py` duplicates the seam Track K wires in `arena/` — both
+workers independently discovered the same units mismatch (asset units vs USD notional;
+day-fraction vs int hour), which is corroboration, not conflict; the adapter should shrink to
+Track K's path now that K is landing. (3) `sharpe_variance()` uses ddof=1 across per-cell
+Sharpes as V[SR_n]. FINAL.
+
+**D-086 · 2026-08-06 · Track K merged: the Phase 2 leak acceptance holds — and its detection floor is now MEASURED at roughly a 65% directional hit rate.**
+PR #43 closes the D-069 debt (`Order.side` now coerces/raises at construction instead of failing
+deep inside `Engine._execute`), wires `costs.aggregate.cost` into the Engine through
+`make_production_engine` with **one shared `MidPriceTracker`** so the price the cost model is
+quoted against and the price the fill executes at are structurally the same read, adds two
+reference strategies, and delivers the Phase 2 acceptance: a leaky Arena strategy caught by the
+shuffle audit while honest ones pass.
+
+**The finding this review adds, which no test in the project measured:** the worker proved the
+audit catches a full peek (IC ≈ 0.87) and a partial-horizon peek (IC ≈ 0.2). Neither establishes
+*how weak a leak can get before it slips through* — the realistic bug shape. Probing that required
+care: a first attempt varied how often a strategy cheated but let that also change how many orders
+it emitted, which diluted the signal and produced a fake cliff (IC 0.87 → 0.04 between p=1.0 and
+p=0.7). Holding order cadence constant and varying only the fraction of correct sides gives a
+clean monotonic curve:
+
+```
+p=1.00  mean|IC| 0.755  CAUGHT      p=0.60  mean|IC| 0.048  undetected
+p=0.90  mean|IC| 0.463  CAUGHT      p=0.55  mean|IC| 0.022  undetected
+p=0.80  mean|IC| 0.321  CAUGHT      p=0.50  mean|IC| 0.072  undetected (correct — fair coin)
+p=0.70  mean|IC| 0.188  CAUGHT
+```
+
+**The detection floor sits near p ≈ 0.65.** A leak conferring a 70%+ directional hit rate is
+caught; one conferring 60% is not. That matters because **60% directional accuracy is an
+extraordinary edge in real trading** — a leak of exactly that strength is both highly profitable
+and invisible to this gate. The p=0.5 control reading 0.072 also shows the measurement's own noise
+floor is ~0.05–0.13 at 5 shuffles, so the 0.15 threshold sits only ~1.5–2x above noise; that is
+what sets the floor, and more shuffles (or more evaluation points) would lower it.
+
+**This is a limitation, not a defect** — the audit does what it claims and is one gate among
+several, with DSR and PBO attacking overfitting statistically. But "Phase 2 acceptance met" should
+be read precisely: *gross leakage is caught; moderate leakage is not*. Recorded so no future
+session mistakes a green shuffle audit for proof of no leakage. Raising N_SHUFFLES is the cheap
+lever if the floor is judged too high — an operator/integrator call, not a worker one, since
+tightening the threshold trades sensitivity against false positives on honest strategies. FINAL.
+
+**D-087 · 2026-08-06 · PR #46 (Track P, archive/prune) HELD: verification is not coverage, and `--prune` as written destroys unarchived data.**
+The tool is well built — resumable, atomic shard writes, checksummed manifest, fresh
+verification inside `--prune` rather than trusting a prior run's record. Two of its claims
+survived deliberate attack and are worth recording as confirmed strengths: the shard boundary is
+**exact** even when many rows share one `known_ts` (5 book levels at each timestamp, cutoff landing
+on one of them → exactly the 15 archived rows deleted, first survivor the next timestamp), and a
+corrupted or missing shard genuinely stops the prefix.
+
+**The defect is in the gap between two statements that look alike.** `delete_through` deletes
+`(None, prune_end)` — from the beginning of time. The prefix logic proves the shards it can *see*
+are intact; it never proves they *cover* what is about to be deleted. Reproduced end-to-end against
+a real ArcticDB store: archive 21 days, drop the earliest shard record and its file, then prune —
+
+```
+rows still described by archive : 20,159
+rows deleted by prune           : 30,240   ->  10,081 rows destroyed, held in no copy
+```
+
+Every surviving shard verified. Checksums matched, schemas validated, contiguity held. The tool
+reported success. This is not a contrived state: shipping shards to object storage and dropping
+their local records is exactly the housekeeping D-080 prescribes for this store.
+
+A second path reaches the same place. `_feed_dir` collapses `/` to `_`, so two distinct feeds can
+share one manifest and therefore one watermark; the second archives nothing (the watermark says it
+is done) while the first's shards vouch for deleting it. Their time ranges coincide, so neither
+verification nor coverage separates them — today only the iteration order of `_iter_live_feeds`
+prevents the loss, which is luck.
+
+Fix written and verified (23/23 green, arcticdb installed locally): a **coverage** guard (the
+prefix must start at or before the oldest live row, and any gap between shards must contain no live
+rows) and an **identity** guard (a manifest may only vouch for the feed it was written for). Held
+rather than merged-then-fixed because the window between the two is a window in which someone can
+run `--prune`, and the loss is irreversible. Requested on the PR; the fix lands on the integrator
+branch immediately after the merge if the worker session is gone. **OPEN.**
+
+**D-088 · 2026-08-06 · The lookahead gate is blind to any test that needs a native dependency, and PR #46 is the proof.**
+`tests/tools/test_archive_store.py` opens with `pytest.importorskip("arcticdb")`; CI installs
+`requirements-dev.txt` only, which deliberately has no arcticdb (D-031). So **all 461 lines of the
+tests guarding the one code path in this project that deletes irreplaceable data skip in CI.** The
+three required checks would have gone green over a tool that destroys data. Only installing
+arcticdb by hand and running them locally surfaced D-087.
+
+This is not an argument for putting arcticdb in CI — D-031's reasoning still holds, and the gate
+should stay fast and immune to wheel availability. It is an argument that **"CI green" and "tested"
+have quietly diverged for a growing subset of the tree**, and nothing currently reports which
+subset. Track M (PR #45) shows the discipline that fixes it at the file level: it splits pure tests
+from arcticdb-requiring ones behind a `requires_arcticdb` marker so the pure ones still run in CI,
+rather than skipping the whole module. That should be the house pattern.
+
+Concrete follow-up, unowned as of tonight: a CI step that prints the count and names of skipped
+tests and fails if the skip count rises without a recorded reason. `-rs` already prints reasons;
+nothing reads them. Until that exists, **any PR whose tests are skip-gated gets its suite run by
+hand at review time** — this is now integrator practice, not a suggestion. **OPEN.**
+
+**D-089 · 2026-08-06 · Tracks L, M, N and O verified and cleared for merge; the merge itself is blocked on CI capacity, not on the code.**
+Four reviews, each attacking the claim the worker could most plausibly have got wrong rather than
+re-reading what they already tested.
+
+- **Track N / PR #44 (`lifecycle/`)** — the risk was the *double*. The revival tests drive a
+  hand-written registry stand-in, and a drifted stand-in would leave the trial counter — sacred
+  per RULES §2, since under-counting inflates every later DSR — completely unverified while every
+  test passed. Re-ran `revive()` against the **real** `cornucopia.trials.TrialRegistry` over the
+  canonical fake MLflow client: N increments, the run is tagged `kind="revival"`, and a revival
+  whose window omits the death period is refused **before** registering, so it burns no trial and
+  creates no run. Ordering is right. Graveyard confirmed terminal by breadth-first search over the
+  whole machine, not just its direct edges. The state table matches SPEC §9 prose transition for
+  transition. One genuine SPEC gap, not a code defect: **a benched tribute has no path to death** —
+  `bench` leads only back to `victor`, so a strategy that shadow-trades badly forever stays
+  benched. SPEC §9 does not describe an exit. Flagged for the operator; implementing one would be
+  inventing methodology, which a worker correctly did not do.
+- **Track M / PR #45 (`tools/storage_bench.py`)** — round-trip equality is a perfect oracle, so this
+  was verified by running it. See D-090 for the finding, which is more valuable than the review.
+- **Track L / PR #41 (Mission Control realtime)** — subscribe-only confirmed; proving the read-only
+  scan bites on a planted write is the right standard. One gap: the scan guards `data.py` and
+  `realtime.py` but not `app.py`, `config.py` or `__init__.py` — and `app.py`, holding the UI and
+  the client, is where a write would most plausibly be added. All five are clean today, so the
+  invariant holds by authorship rather than by test for three of them. Suggested globbing the
+  package. Not blocking.
+- **Track O / PR #47 (gauntlet pipeline)** — suite green locally; full review pending.
+
+**None of these can merge tonight.** GitHub Actions is queuing jobs without assigning runners:
+observed repeatedly, jobs sit ~15 minutes with `runner_id: 0` and are then cancelled, and the run
+surfaces as `conclusion: failure` though **no test ever ran**. Two runs that looked red on #42 and
+#43 were this, not real failures. D-037 conditions merging on three green required checks; the
+honest read is that the gate is unavailable rather than failing, and routing around it is
+explicitly forbidden. So the queue holds. Worth noting the same symptom began after the repo went
+private (D-074), where Actions minutes are metered — that is a hypothesis, not a finding, and the
+operator can settle it in one look at the billing page. **OPEN.**
+
+**D-090 · 2026-08-06 · The book_l2 string-overhead hypothesis is WRONG, and the real lever is flush size — with a measured 65% recovery available on a fragmented store.**
+D-080 and `tools/store_stats.py` were built on a plausible suspicion: every `book_l2` row carries
+`venue`, `symbol` and `side` as full strings over 1, 3 and 2 distinct values, so dictionary encoding
+should be a large win. Track M measured it instead of assuming, on 120,000 real ArcticDB rows, and
+the suspicion does not survive:
+
+```
+venue+symbol+side deleted outright :  -1.1%   <- the CEILING for any string encoding
+symbol -> 1M distinct values       : +74.1%   <- proves the string pool already works
+```
+
+**Deleting those three columns entirely saves 1.1%.** ArcticDB's string pool is already doing the
+job dictionary encoding would do. Every schema-level candidate is noise by comparison: `side` as
+int8 saves 0.2%, dropping the duplicated `known_ts` column 6.6%, both together 6.8%, and the only
+double-digit option (`category`) costs appendability outright — ArcticDB refuses to append to a
+symbol with categorical columns, which for an append-only recorder is disqualifying. Every variant
+round-tripped exactly, values, dtypes and nanosecond precision.
+
+What actually moves the number is **how many rows the recorder flushes at once**:
+
+```
+append batch    B/row
+         200    49.70
+       1,000    18.72
+       5,000    15.40
+      20,000    14.25
+```
+
+and, decisively, `compact_data` on a store built from 200-row batches: **49.70 → 17.41 B/row, −65%,
+round-trip exact afterwards.** Fragmentation, not encoding, is where the bytes went.
+
+This reframes the disk crisis (D-078/D-079/D-080). The store may be substantially recoverable
+*without deleting anything and without changing the schema* — and the D3/Kalshi side, ~700 tiny
+feeds each flushing small batches (D-075), is exactly the shape that fragments worst. Two caveats
+before anyone acts: the live store's actual B/row is still **unmeasured** (`tools/store_stats.py`
+has not been run on the VPS), and compaction rewrites segments, so it must not run against symbols
+the recorder is actively writing — protecting the data clock outranks reclaiming the space. Measure
+first, then decide. The decision this replaces — "buy more storage" — is the same one D-080 already
+caught once. **OPEN.**
+
+**D-091 · 2026-08-06 · Correction to D-087/D-089 track labels, and the measured cost of raising `N_SHUFFLES`.**
+D-087 and D-089 named the archival PR (#46) "Track P" and the lifecycle PR (#44) "Track N". They are
+the other way round: **Track N is archival tooling, Track P is lifecycle** (docs/parallel-tracks.md
+§Round 4/§Round 5). The findings are unaffected — the defect and the verification each attach to the
+right PR number — but a future session reading by track name would have gone to the wrong place.
+DECISIONS is append-only, so this entry is the correction rather than an edit.
+
+The #46 coverage + identity fix was pushed to `claude/track-archive-nifwlk` (`1fa913c`) with explicit
+operator approval in-session, the worker session having gone quiet. 23/23 green; the original
+reproduction now deletes 0 rows and refuses with a stated reason.
+
+**`N_SHUFFLES` cost, measured rather than estimated** (`tests/lookahead/test_shuffle.py`, this
+container): 5 → **2.8 s**, 20 → **5.9 s**, 50 → **12.1 s**, against ~1.5 s of fixed pytest startup.
+Raising 5→20 therefore costs about **three seconds per CI run** — immaterial next to the ~90 s the
+lookahead job spends installing dependencies.
+
+One subtlety that must be settled before raising it, and which the cost number alone hides. The
+verdict rule is conjunctive over two clauses: `mean|IC| < 0.15` **and** `every |IC| < 0.25`. More
+shuffles tightens the first (noise falls as 1/√N, so 5→20 roughly halves it, which is the whole
+point) but **loosens the second** — a maximum over more draws is more likely to exceed a fixed bound
+by chance, so honest strategies get more likely to fail as N rises. Raising N without revisiting the
+per-shuffle bound trades a leak-detection gain for a false-positive cost, and the false positive
+lands on a legitimate tribute. Neither threshold appears in RULES.md, so this is tunable without a
+pre-registration amendment — but it is still a methodology choice and gets its own decision entry
+when made. **OPEN — operator asked the cost; the answer is "≈3 seconds, plus one threshold question".**
+
+**D-092 · 2026-08-06 · `N_SHUFFLES` 5 → 20, and BOTH verdict bounds retuned with it — the naive change would have failed one honest tribute in seven.**
+Operator approved raising the shuffle count after D-086 measured the audit blind below roughly a 70%
+directional hit rate. Measured cost first: the audit runs in **2.8 s at N=5, 5.9 s at N=20, 12.1 s at
+N=50** against ~1.5 s of fixed pytest startup, so N=20 adds about three seconds to a CI job that
+spends ~90 s installing dependencies. Time was never the constraint.
+
+**The constraint nobody had noticed is that the two clauses of the verdict move in opposite
+directions as N rises.** The rule is `mean|IC| < bound_mean` AND `every |IC| < bound_max`. With ~113
+non-overlapping evaluation points the null sd of a Spearman IC is ~0.094, so:
+
+- the **mean** clause gets *safer* — the null sd of mean|IC| falls from 0.025 (N=5) to 0.013 (N=20),
+  which is the entire point of more shuffles;
+- the **max** clause gets *riskier* — a maximum over more draws is more likely to cross a fixed line
+  by chance. Left at 0.25, going to N=20 takes the family-wise false-positive rate from **3.9% to
+  14.5%**. Roughly one honest tribute in seven would have been failed by the leak detector.
+
+That is the opposite of the intent, and it would have been invisible: a spurious failure looks
+exactly like a caught leak, and the tribute it kills is a legitimate one. Both bounds therefore moved
+together:
+
+```
+N=5,  mean<0.15, max<0.25  ->  mean bound 2.96σ from null, family-wise FP 3.9%
+N=20, mean<0.12, max<0.30  ->  mean bound 3.54σ from null, family-wise FP 2.8%
+```
+
+Strictly better on both axes — more sensitive to systematic leaks *and* less likely to condemn an
+honest one. 0.112 would match the old FP rate exactly with more detection still; 0.12 was taken as
+the conservative choice, and the remaining headroom is recorded here rather than spent.
+
+Verified: full `tests/lookahead` suite green, the honest pipeline still passes, and **both planted
+leaks (full peek and the subtle 1s peek) still fail** — the "proof the audit can fail" property is
+what makes a threshold change safe to accept, and it was re-checked rather than assumed. Neither
+threshold appears in RULES.md, so this is a tuning decision and not a pre-registration amendment;
+recorded here because it is still methodology. FINAL.
+
+**D-093 · 2026-08-06 · Kalshi deleted to save the recorder; it bought 1.4 GB and settled where the storage problem actually is.**
+The droplet hit **0 bytes free** — `git pull` failed because git could not write. With the disk full
+the recorder was heading back into the D-078 crash loop, so `commonwealth-kalshi` was stopped and its
+two ArcticDB libraries deleted. Free space went 0 → **1.5 GB (94% used)**. D3 recording history is
+permanently gone; nothing in the repo had ever consumed it, and the alternative was losing the Kraken
+72h clock, which is the Phase 0 acceptance evidence.
+
+The `du` that preceded it is the useful part, and it is the first real measurement of where the
+store's bytes live:
+
+```
+book_l2       17 G      <- 81% of the store
+trades       2.5 G
+kalshi_book  1.4 G      <- everything the deletion recovered
+kalshi_trades 31 M
+funding / open_interest / _arctic_cfg   52 K each
+```
+
+**So the Kalshi deletion was a stopgap, not a fix.** `book_l2` is the storage problem, it is
+irreplaceable Kraken tick data, and 1.5 GB of headroom will refill. Deleting it is not on the table;
+the levers are D-090's compaction (measure `book_l2`'s actual B/row first — if it is near the
+fragmented 49.7 B/row Track M measured rather than the well-flushed 15.4, compaction could take 17 GB
+to ~6 GB with nothing lost) and archival off-box via the now-fixed `tools/archive_store.py`. Both
+need `tools/store_stats.py` run on the live store, which is finally possible now that `git pull`
+works and there is room to breathe. **OPEN — the measurement is the next action, not a purchase.**
+
+**D-094 · 2026-08-07 · The store is 98.5% bookkeeping: retained ArcticDB versions, not data volume, filled the disk. One argument fixes it.**
+`tools/store_stats.py` finally ran on the live droplet and the answer is nothing anyone predicted:
+
+```
+book_l2   3 symbols   8,832,034 rows   18.22 GB   2,063.5 B/row
+trades    3 symbols      51,429 rows    2.69 GB  52,222.7 B/row
+TOTAL                  8,883,463 rows   20.91 GB   2,353.9 B/row
+```
+
+A book row's payload is 6 numeric fields ≈ 34 B, and Track M measured a well-written store at 15.4
+B/row. **8.9M rows of real market data is roughly 300 MB. It is occupying 20.91 GB.** The 24 GB disk
+was never too small; the writer is pathological.
+
+**Mechanism.** `ArcticWriter.write` called `lib.append(...)` without `prune_previous_versions`, so
+every append created a version and every earlier version was kept. The recorder flushes on
+`flush_max_seconds=5.0` — and at these rates the 5,000-row trigger never fires — so each symbol takes
+~10,000 appends a day and the store grows with the *square* of the append count rather than with the
+data. `trades` is the tell: a low-rate feed at ~1.7 rows per append, hence 52 KB per row, 25× worse
+than `book_l2` for exactly the same reason.
+
+Reproduced locally at 290 rows/append (the observed `book_l2` shape):
+
+```
+appends   retained   pruned
+    100      73 B      54 B
+    500      97 B      48 B     <- retained grows with append count;
+   2000     210 B      47 B        pruned is flat
+```
+
+Extrapolating the retained column to the droplet's ~20,000 appends/symbol lands right on the observed
+2,063 B/row.
+
+**This corrects D-090.** I concluded there that fragmentation was the lever and compaction could
+recover ~65%. Wrong disease. Track M's 65% was measured on a store fragmented by small *batches*;
+ours is bloated by retained *versions*, and the cures differ. Measured on the same store here,
+`defragment_symbol_data` made it **9.4% larger** — it rewrites data without dropping versions, and
+LMDB never returns pages to the filesystem. Compaction is not the fix and would have cost hours.
+
+**Fix**: `prune_previous_versions=True` on both `append` and `write` in
+`cornucopia/recorder/storage.py`. Nothing reads an older version — this is an append-only recorder and
+every consumer wants the newest state — so what is dropped is pure bookkeeping about writes that
+already landed. Verified: exactly 1 version survives 25 appends, all rows still readable, per-row cost
+now flat in append count. Regression test in `tests/cornucopia/test_storage_overhead.py`, which
+**skips in CI** (D-088) and must be run by hand.
+
+Two consequences the operator owns. (1) The fix only takes effect on a recorder restart, which resets
+the 72h clock — but the disk refills in ~1-2 hours regardless, so the clock was lost either way and
+restarting at least buys a store that grows ~40× slower. (2) **LMDB does not shrink**, so the
+existing 20.91 GB cannot be reclaimed in place; the current store must be rewritten to a fresh path
+(~400 MB at the new rate) or discarded. Rewriting is the option that keeps the data.
+
+Follow-up, not urgent: `flush_max_seconds=5.0` is badly tuned for low-rate feeds — `trades` at ~1.7
+rows/append pays full per-append overhead for almost no data. Pruning bounds the damage; a
+rate-adaptive flush would remove it. **OPEN.**
+
+**D-095 · 2026-08-07 · Reviewed the systematic-trading ecosystem against our open debts: three uses, one trap, and a confirmation that the Gamemaker has no substitute.**
+Operator asked whether `wangzhe3224/awesome-systematic-trading` (~120 libraries) could help. Full
+analysis in `docs/external-libraries.md`; the decisions are here.
+
+**The absence is the finding.** Not one library in the list implements the Deflated Sharpe Ratio, PBO
+via CSCV, purged K-fold CV with embargo, or a trial counter. The ecosystem is built to *find*
+strategies; almost none of it is built to *disbelieve* them. A hundred backtesting frameworks exist
+and the thing this project is actually about has no off-the-shelf equivalent. Recorded so no future
+session wonders whether the Gamemaker is reinventing a wheel.
+
+**Adopt as a test oracle: `empyrical` (dev-dependency only).** CLAUDE.md requires every Gamemaker
+statistic tested against synthetic cases with known answers. Differential-testing our Sharpe,
+Sortino, drawdown and volatility against an independent implementation catches the convention bugs
+(annualisation, ddof, zero-variance, short samples) that hand-built cases miss — *because* someone
+else wrote it. Never in `gamemaker/`, never in the hot path.
+
+**Read, do not adopt: `hftbacktest`, `flashalpha-fill-simulator`.** They model order *queue position*
+and separate feed-from-order latency — exactly the gap between "price traded through my limit" and "I
+was filled," which our fill simulator currently assumes away. This is our largest standing debt
+(nothing validated against real data; every cost parameter a guess). SPEC §6 forbids a second
+execution path, so what we want is their answer implemented once in `arena/` and shared with live.
+
+**Flag for Phase 5: `riskfolio-lib` + `cvxpy`.** SPEC §11 already commits to a mean-CVaR allocator
+variant and MV-vs-CVaR counterfactual; mean-CVaR is a solved convex problem and writing our own
+solver would be rebuilding mathematics. Blocked on the operator regardless — allocation logic is a
+D-037 carve-out.
+
+**The trap, recorded before we walk into it: adaptive hyperparameter search breaks the trial
+counter.** `optuna` and its kin choose the next trial from what they have already seen, so N is not
+knowable up front and the search *is itself* a form of overfitting that a naive N does not price. A
+40-trial adaptive study is not 40 pre-declared grid cells. Track J's harness is honest precisely
+because it registers every planned cell before the first executes (D-085), and adaptive search
+destroys that property at the root. **If adaptive search is ever wanted it needs its own
+pre-registered accounting rule in RULES.md before a single study runs — never after.**
+
+**Explicitly not adopting**: time-series databases (tempting during the disk crisis, and D-094 showed
+the cause was a one-argument bug — migrating databases to fix it would have been an expensive way to
+learn that); the backtesting engines, since the Arena exists and shares code with live by design;
+`ccxt`, since `cryptofeed` works; and the AI-agent trading platforms, none of which are built around
+CLAUDE.md's rule that LLM components get zero write access to orders, allocations or risk config.
+FINAL.
