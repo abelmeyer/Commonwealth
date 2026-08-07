@@ -1845,3 +1845,58 @@ fragmented 49.7 B/row Track M measured rather than the well-flushed 15.4, compac
 to ~6 GB with nothing lost) and archival off-box via the now-fixed `tools/archive_store.py`. Both
 need `tools/store_stats.py` run on the live store, which is finally possible now that `git pull`
 works and there is room to breathe. **OPEN — the measurement is the next action, not a purchase.**
+
+**D-094 · 2026-08-07 · The store is 98.5% bookkeeping: retained ArcticDB versions, not data volume, filled the disk. One argument fixes it.**
+`tools/store_stats.py` finally ran on the live droplet and the answer is nothing anyone predicted:
+
+```
+book_l2   3 symbols   8,832,034 rows   18.22 GB   2,063.5 B/row
+trades    3 symbols      51,429 rows    2.69 GB  52,222.7 B/row
+TOTAL                  8,883,463 rows   20.91 GB   2,353.9 B/row
+```
+
+A book row's payload is 6 numeric fields ≈ 34 B, and Track M measured a well-written store at 15.4
+B/row. **8.9M rows of real market data is roughly 300 MB. It is occupying 20.91 GB.** The 24 GB disk
+was never too small; the writer is pathological.
+
+**Mechanism.** `ArcticWriter.write` called `lib.append(...)` without `prune_previous_versions`, so
+every append created a version and every earlier version was kept. The recorder flushes on
+`flush_max_seconds=5.0` — and at these rates the 5,000-row trigger never fires — so each symbol takes
+~10,000 appends a day and the store grows with the *square* of the append count rather than with the
+data. `trades` is the tell: a low-rate feed at ~1.7 rows per append, hence 52 KB per row, 25× worse
+than `book_l2` for exactly the same reason.
+
+Reproduced locally at 290 rows/append (the observed `book_l2` shape):
+
+```
+appends   retained   pruned
+    100      73 B      54 B
+    500      97 B      48 B     <- retained grows with append count;
+   2000     210 B      47 B        pruned is flat
+```
+
+Extrapolating the retained column to the droplet's ~20,000 appends/symbol lands right on the observed
+2,063 B/row.
+
+**This corrects D-090.** I concluded there that fragmentation was the lever and compaction could
+recover ~65%. Wrong disease. Track M's 65% was measured on a store fragmented by small *batches*;
+ours is bloated by retained *versions*, and the cures differ. Measured on the same store here,
+`defragment_symbol_data` made it **9.4% larger** — it rewrites data without dropping versions, and
+LMDB never returns pages to the filesystem. Compaction is not the fix and would have cost hours.
+
+**Fix**: `prune_previous_versions=True` on both `append` and `write` in
+`cornucopia/recorder/storage.py`. Nothing reads an older version — this is an append-only recorder and
+every consumer wants the newest state — so what is dropped is pure bookkeeping about writes that
+already landed. Verified: exactly 1 version survives 25 appends, all rows still readable, per-row cost
+now flat in append count. Regression test in `tests/cornucopia/test_storage_overhead.py`, which
+**skips in CI** (D-088) and must be run by hand.
+
+Two consequences the operator owns. (1) The fix only takes effect on a recorder restart, which resets
+the 72h clock — but the disk refills in ~1-2 hours regardless, so the clock was lost either way and
+restarting at least buys a store that grows ~40× slower. (2) **LMDB does not shrink**, so the
+existing 20.91 GB cannot be reclaimed in place; the current store must be rewritten to a fresh path
+(~400 MB at the new rate) or discarded. Rewriting is the option that keeps the data.
+
+Follow-up, not urgent: `flush_max_seconds=5.0` is badly tuned for low-rate feeds — `trades` at ~1.7
+rows/append pays full per-append overhead for almost no data. Pruning bounds the damage; a
+rate-adaptive flush would remove it. **OPEN.**
