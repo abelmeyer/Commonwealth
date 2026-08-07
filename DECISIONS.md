@@ -1758,3 +1758,29 @@ has not been run on the VPS), and compaction rewrites segments, so it must not r
 the recorder is actively writing — protecting the data clock outranks reclaiming the space. Measure
 first, then decide. The decision this replaces — "buy more storage" — is the same one D-080 already
 caught once. **OPEN.**
+
+**D-091 · 2026-08-06 · Correction to D-087/D-089 track labels, and the measured cost of raising `N_SHUFFLES`.**
+D-087 and D-089 named the archival PR (#46) "Track P" and the lifecycle PR (#44) "Track N". They are
+the other way round: **Track N is archival tooling, Track P is lifecycle** (docs/parallel-tracks.md
+§Round 4/§Round 5). The findings are unaffected — the defect and the verification each attach to the
+right PR number — but a future session reading by track name would have gone to the wrong place.
+DECISIONS is append-only, so this entry is the correction rather than an edit.
+
+The #46 coverage + identity fix was pushed to `claude/track-archive-nifwlk` (`1fa913c`) with explicit
+operator approval in-session, the worker session having gone quiet. 23/23 green; the original
+reproduction now deletes 0 rows and refuses with a stated reason.
+
+**`N_SHUFFLES` cost, measured rather than estimated** (`tests/lookahead/test_shuffle.py`, this
+container): 5 → **2.8 s**, 20 → **5.9 s**, 50 → **12.1 s**, against ~1.5 s of fixed pytest startup.
+Raising 5→20 therefore costs about **three seconds per CI run** — immaterial next to the ~90 s the
+lookahead job spends installing dependencies.
+
+One subtlety that must be settled before raising it, and which the cost number alone hides. The
+verdict rule is conjunctive over two clauses: `mean|IC| < 0.15` **and** `every |IC| < 0.25`. More
+shuffles tightens the first (noise falls as 1/√N, so 5→20 roughly halves it, which is the whole
+point) but **loosens the second** — a maximum over more draws is more likely to exceed a fixed bound
+by chance, so honest strategies get more likely to fail as N rises. Raising N without revisiting the
+per-shuffle bound trades a leak-detection gain for a false-positive cost, and the false positive
+lands on a legitimate tribute. Neither threshold appears in RULES.md, so this is tunable without a
+pre-registration amendment — but it is still a methodology choice and gets its own decision entry
+when made. **OPEN — operator asked the cost; the answer is "≈3 seconds, plus one threshold question".**
