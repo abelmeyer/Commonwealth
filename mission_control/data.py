@@ -94,3 +94,18 @@ class MissionControlReader:
         """Running cost entries (LLM API, infra, data, fees) — feeds D-012."""
         response = self._client.table("ledger").select("*").order("entry_date", desc=True).execute()
         return response.data
+
+
+def running_total_series(rows: "list[dict]") -> "list[dict]":
+    """Ledger rows, oldest first, with a cumulative running-total column.
+
+    Pure function over already-fetched rows (no query of its own) so the
+    Ledger sparkline's math is testable without a client, fake or real.
+    """
+    ordered = sorted(rows, key=lambda r: r.get("entry_date") or "")
+    running = 0.0
+    series = []
+    for row in ordered:
+        running += row.get("amount_usd") or 0.0
+        series.append({"entry_date": row.get("entry_date"), "running_total_usd": running})
+    return series

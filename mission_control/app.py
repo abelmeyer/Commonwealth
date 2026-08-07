@@ -5,10 +5,11 @@ Run with:
     streamlit run mission_control/app.py
 
 STRICTLY READ-ONLY: every widget on this page renders data fetched via
-:class:`mission_control.data.MissionControlReader`. There is no form, button,
-or input anywhere in this file that writes back to Supabase or to any other
-system of record — that absence is the D-045 invariant made visible in the
-diff.
+:class:`mission_control.data.MissionControlReader`, and live updates arrive
+via :class:`mission_control.realtime.RealtimeSubscriber` (subscribe-only).
+There is no form, button, or input anywhere in this file that writes back to
+Supabase or to any other system of record — that absence is the D-045
+invariant made visible in the diff.
 
 Layout is single-column and tab-based (``st.set_page_config(layout="centered")``
 plus ``st.tabs``, no wide multi-column grids) so it stays usable on a phone
@@ -17,16 +18,67 @@ criterion.
 """
 from __future__ import annotations
 
+import queue
+from typing import Any
+
 import streamlit as st
 
 from mission_control.config import CredentialsNotConfigured, MissionControlConfig
-from mission_control.data import TRIBUTE_STATUSES, MissionControlReader, build_client
+from mission_control.data import (
+    TRIBUTE_STATUSES,
+    MissionControlReader,
+    build_client,
+    running_total_series,
+)
+from mission_control.realtime import REALTIME_TABLES, RealtimeSubscriber
+
+
+@st.cache_resource
+def _client() -> Any:
+    return build_client(MissionControlConfig())
 
 
 @st.cache_resource
 def _reader() -> MissionControlReader:
-    client = build_client(MissionControlConfig())
-    return MissionControlReader(client)
+    return MissionControlReader(_client())
+
+
+def _realtime_events() -> "queue.Queue":
+    """The current session's inbox for realtime push events (SPEC §16)."""
+    if "mc_realtime_events" not in st.session_state:
+        st.session_state["mc_realtime_events"] = queue.Queue()
+    return st.session_state["mc_realtime_events"]
+
+
+def _ensure_realtime_subscription() -> None:
+    """Open the Realtime channels once per session; a no-op on every rerun after."""
+    if st.session_state.get("mc_realtime_subscriber") is not None:
+        return
+    events = _realtime_events()
+    subscriber = RealtimeSubscriber(_client())
+    subscriber.subscribe(REALTIME_TABLES, lambda table, payload: events.put((table, payload)))
+    st.session_state["mc_realtime_subscriber"] = subscriber
+
+
+def _drain_events(events: "queue.Queue") -> int:
+    """Pop every pending event off the queue, returning how many arrived."""
+    count = 0
+    while True:
+        try:
+            events.get_nowait()
+        except queue.Empty:
+            break
+        count += 1
+    return count
+
+
+@st.fragment(run_every=2)
+def _live_refresh_watcher() -> None:
+    """Checks the local push-event inbox, not Supabase — the dashboard itself
+    never polls the database (SPEC §16); this only notices what Realtime's
+    websocket already delivered and reruns the page to show it."""
+    if _drain_events(_realtime_events()) > 0:
+        st.rerun()
 
 
 def _status_badge(status: str) -> str:
@@ -36,8 +88,13 @@ def _status_badge(status: str) -> str:
     }.get(status, "•")
 
 
+def _status_legend() -> str:
+    return "  ".join(f"{_status_badge(s)} {s}" for s in TRIBUTE_STATUSES)
+
+
 def render_roster(reader: MissionControlReader) -> None:
     st.subheader("Tribute roster")
+    st.caption(_status_legend())
     status = st.selectbox("Status", ["all", *TRIBUTE_STATUSES], key="roster_status")
     rows = reader.tributes(status=None if status == "all" else status)
     if not rows:
@@ -72,7 +129,7 @@ def render_lifecycle(reader: MissionControlReader) -> None:
         return
     for row in rows:
         with st.container(border=True):
-            arrow = f"{row['from_status'] or 'intake'} → {row['to_status']}"
+            arrow = f"{row['from_status'] or 'intake'} → {_status_badge(row['to_status'])} {row['to_status']}"
             st.markdown(f"**{row['tribute_id']}** · {arrow}")
             st.caption(f"{row['reason']} — {row['actor']} @ {row.get('occurred_at', '')}")
 
@@ -111,6 +168,9 @@ def render_ledger(reader: MissionControlReader) -> None:
         return
     total = sum(r["amount_usd"] for r in rows)
     st.metric("Total logged spend (USD)", f"{total:,.2f}")
+    series = running_total_series(rows)
+    if len(series) > 1:
+        st.line_chart(series, x="entry_date", y="running_total_usd")
     for row in rows:
         with st.container(border=True):
             st.markdown(f"**{row['entry_date']} — {row['category']}**: ${row['amount_usd']:,.2f}")
@@ -125,9 +185,12 @@ def main() -> None:
 
     try:
         reader = _reader()
+        _ensure_realtime_subscription()
     except CredentialsNotConfigured as exc:
         st.error(str(exc))
         return
+
+    _live_refresh_watcher()
 
     tabs = st.tabs(["Roster", "Verdicts", "Lifecycle", "Graveyard", "Cryochamber", "Ledger"])
     with tabs[0]:
