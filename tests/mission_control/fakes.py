@@ -38,3 +38,47 @@ class FakeSupabaseClient:
 
     def table(self, name: str) -> FakeQuery:
         return FakeQuery(self._tables.get(name, []))
+
+
+class FakeRealtimeChannel:
+    """Replicates the ``supabase-py`` realtime channel chain: ``.on(...).subscribe()``.
+
+    Records every ``(event, filter, callback)`` registration and whether
+    ``.subscribe()``/``.unsubscribe()`` were called, and exposes
+    :meth:`fire` so a test can simulate the server pushing a change event —
+    no websocket, no network.
+    """
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.subscribed = False
+        self.unsubscribed = False
+        self._listeners: "list[tuple[str, dict, Any]]" = []
+
+    def on(self, event: str, filter_: dict, callback: Any) -> "FakeRealtimeChannel":
+        self._listeners.append((event, filter_, callback))
+        return self
+
+    def subscribe(self) -> "FakeRealtimeChannel":
+        self.subscribed = True
+        return self
+
+    def unsubscribe(self) -> None:
+        self.unsubscribed = True
+
+    def fire(self, payload: dict) -> None:
+        """Simulate the server pushing ``payload`` on every registered listener."""
+        for _event, _filter, callback in self._listeners:
+            callback(payload)
+
+
+class FakeRealtimeClient:
+    """Holds one :class:`FakeRealtimeChannel` per name; mirrors ``.channel(name)``."""
+
+    def __init__(self) -> None:
+        self.channels: "dict[str, FakeRealtimeChannel]" = {}
+
+    def channel(self, name: str) -> FakeRealtimeChannel:
+        channel = FakeRealtimeChannel(name)
+        self.channels[name] = channel
+        return channel
