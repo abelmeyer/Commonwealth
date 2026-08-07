@@ -44,6 +44,23 @@ class Order:
     order_id: int = field(default_factory=lambda: next(_order_ids))
 
     def __post_init__(self) -> None:
+        if not isinstance(self.side, Side):
+            if isinstance(self.side, str):
+                try:
+                    coerced = Side(self.side)
+                except ValueError:
+                    raise ValueError(
+                        "side must be Side.BUY/Side.SELL or the string "
+                        f"'buy'/'sell', got {self.side!r}"
+                    ) from None
+                # frozen dataclass: __setattr__ is disabled outside __init__,
+                # so the coercion has to go through object.__setattr__.
+                object.__setattr__(self, "side", coerced)
+            else:
+                raise TypeError(
+                    "side must be Side.BUY/Side.SELL or the string "
+                    f"'buy'/'sell', got {type(self.side).__name__}"
+                )
         if self.size <= 0:
             raise ValueError(f"order size must be > 0, got {self.size!r}")
         if not 0.0 <= self.urgency <= 1.0:

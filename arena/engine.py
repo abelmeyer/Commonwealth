@@ -22,7 +22,9 @@ from typing import Callable, Iterable, List, Mapping, Optional
 
 import pandas as pd
 
-from arena.costs import CostModel
+from costs.aggregate import DEFAULT_ASSET_PARAMS, AssetCostParams
+
+from arena.costs import AggregateCostModel, CostModel
 from arena.events import MarketEvent
 from arena.orders import Fill, Order
 from arena.portfolio import Portfolio
@@ -75,12 +77,24 @@ class Engine:
         strategy: Strategy,
         cost_model: CostModel,
         starting_cash: float = 1_000_000.0,
+        price_tracker: Optional[MidPriceTracker] = None,
     ) -> None:
+        """``price_tracker`` defaults to a fresh, private ``MidPriceTracker``
+        — the vast majority of callers (every test in ``tests/arena/``, every
+        strategy fake) never need to pass one. It exists so a production
+        ``cost_model`` that itself needs a live reference price (e.g.
+        ``arena.costs.AggregateCostModel``, which must convert an order's
+        asset-unit size into the USD notional ``costs.aggregate.cost``
+        expects) can be handed the SAME tracker instance the Engine uses to
+        price fills, via ``arena.engine.make_production_engine`` — one
+        source of truth for "current price," never two trackers that could
+        silently drift apart.
+        """
         self.events = events
         self.strategy = strategy
         self.cost_model = cost_model
         self.portfolio = Portfolio(starting_cash)
-        self._prices = MidPriceTracker()
+        self._prices = price_tracker if price_tracker is not None else MidPriceTracker()
         self._last_known_ts: Optional[pd.Timestamp] = None
         self._fills: List[Fill] = []
         self._equity_curve: List[tuple] = []
@@ -146,3 +160,34 @@ class Engine:
         )
         self.portfolio.apply_fill(fill)
         self._fills.append(fill)
+
+
+def make_production_engine(
+    events: List[MarketEvent],
+    strategy: Strategy,
+    *,
+    params: Mapping[str, AssetCostParams] = DEFAULT_ASSET_PARAMS,
+    starting_cash: float = 1_000_000.0,
+) -> Engine:
+    """The one documented path from Track H's real cost stack into the Arena.
+
+    Every other constructor in this module and in ``tests/arena/`` takes a
+    ``cost_model`` fake (``tests/arena/fakes.py``) because Track G's charter
+    was the engine, not the costs. This is where the SPEC §6 handoff
+    actually happens: an ``Engine`` wired to ``costs.aggregate.cost`` (the
+    real, RULES §3-implementing cost stack) via ``arena.costs.
+    AggregateCostModel``, instead of a trivial fixed-bps fake.
+
+    ``AggregateCostModel`` bridges two unit mismatches between the Arena's
+    generic ``CostModel`` contract and Track H's concrete implementation —
+    Order.size is asset units but ``costs.aggregate.cost`` wants USD
+    notional, and this Engine's ``tod`` is a fraction of the day in [0, 1)
+    but ``costs.aggregate.cost`` wants the UTC hour as an int 0-23 — using a
+    live reference-price lookup. That lookup is wired to the exact same
+    ``MidPriceTracker`` this ``Engine`` uses to price the fill itself (via
+    the ``price_tracker`` constructor param), so there is one source of
+    truth for "the current price," never a second tracker that could drift.
+    """
+    tracker = MidPriceTracker()
+    cost_model = AggregateCostModel(price_lookup=tracker.price, params=params)
+    return Engine(events, strategy, cost_model, starting_cash=starting_cash, price_tracker=tracker)

@@ -140,6 +140,27 @@ def test_order_before_any_reference_price_raises():
         engine.run()
 
 
+def test_order_with_string_side_fills_correctly_through_the_engine():
+    """D-069 regression: an Order built with side="buy" (a plain string, not
+    Side.BUY) used to construct cleanly and only blow up deep inside
+    Engine._execute with `'str' object has no attribute 'sign'`. Now the
+    coercion happens at Order construction, so the string works end-to-end."""
+    events = _events()
+    cost_model = FixedCostModel(bps_expected=10.0, bps_std=0.0)
+    fired = {"done": False}
+
+    def strategy(ctx):
+        if not fired["done"] and ASSET in ctx.mid_prices:
+            fired["done"] = True
+            return [Order(asset=ASSET, side="buy", size=1.0, known_ts=ctx.known_ts)]
+        return []
+
+    result = Engine(events, strategy, cost_model).run()
+    [row] = result.trade_log.to_dict("records")
+    assert row["side"] == "buy"
+    assert row["price"] > row["ref_price"]  # buy pays up, same as Side.BUY would
+
+
 def test_engine_rejects_out_of_order_known_ts():
     events = _events()
     # Consecutive rows of one book tick can share known_ts (same timestamp
