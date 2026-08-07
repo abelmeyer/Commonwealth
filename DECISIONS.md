@@ -1784,3 +1784,64 @@ per-shuffle bound trades a leak-detection gain for a false-positive cost, and th
 lands on a legitimate tribute. Neither threshold appears in RULES.md, so this is tunable without a
 pre-registration amendment — but it is still a methodology choice and gets its own decision entry
 when made. **OPEN — operator asked the cost; the answer is "≈3 seconds, plus one threshold question".**
+
+**D-092 · 2026-08-06 · `N_SHUFFLES` 5 → 20, and BOTH verdict bounds retuned with it — the naive change would have failed one honest tribute in seven.**
+Operator approved raising the shuffle count after D-086 measured the audit blind below roughly a 70%
+directional hit rate. Measured cost first: the audit runs in **2.8 s at N=5, 5.9 s at N=20, 12.1 s at
+N=50** against ~1.5 s of fixed pytest startup, so N=20 adds about three seconds to a CI job that
+spends ~90 s installing dependencies. Time was never the constraint.
+
+**The constraint nobody had noticed is that the two clauses of the verdict move in opposite
+directions as N rises.** The rule is `mean|IC| < bound_mean` AND `every |IC| < bound_max`. With ~113
+non-overlapping evaluation points the null sd of a Spearman IC is ~0.094, so:
+
+- the **mean** clause gets *safer* — the null sd of mean|IC| falls from 0.025 (N=5) to 0.013 (N=20),
+  which is the entire point of more shuffles;
+- the **max** clause gets *riskier* — a maximum over more draws is more likely to cross a fixed line
+  by chance. Left at 0.25, going to N=20 takes the family-wise false-positive rate from **3.9% to
+  14.5%**. Roughly one honest tribute in seven would have been failed by the leak detector.
+
+That is the opposite of the intent, and it would have been invisible: a spurious failure looks
+exactly like a caught leak, and the tribute it kills is a legitimate one. Both bounds therefore moved
+together:
+
+```
+N=5,  mean<0.15, max<0.25  ->  mean bound 2.96σ from null, family-wise FP 3.9%
+N=20, mean<0.12, max<0.30  ->  mean bound 3.54σ from null, family-wise FP 2.8%
+```
+
+Strictly better on both axes — more sensitive to systematic leaks *and* less likely to condemn an
+honest one. 0.112 would match the old FP rate exactly with more detection still; 0.12 was taken as
+the conservative choice, and the remaining headroom is recorded here rather than spent.
+
+Verified: full `tests/lookahead` suite green, the honest pipeline still passes, and **both planted
+leaks (full peek and the subtle 1s peek) still fail** — the "proof the audit can fail" property is
+what makes a threshold change safe to accept, and it was re-checked rather than assumed. Neither
+threshold appears in RULES.md, so this is a tuning decision and not a pre-registration amendment;
+recorded here because it is still methodology. FINAL.
+
+**D-093 · 2026-08-06 · Kalshi deleted to save the recorder; it bought 1.4 GB and settled where the storage problem actually is.**
+The droplet hit **0 bytes free** — `git pull` failed because git could not write. With the disk full
+the recorder was heading back into the D-078 crash loop, so `commonwealth-kalshi` was stopped and its
+two ArcticDB libraries deleted. Free space went 0 → **1.5 GB (94% used)**. D3 recording history is
+permanently gone; nothing in the repo had ever consumed it, and the alternative was losing the Kraken
+72h clock, which is the Phase 0 acceptance evidence.
+
+The `du` that preceded it is the useful part, and it is the first real measurement of where the
+store's bytes live:
+
+```
+book_l2       17 G      <- 81% of the store
+trades       2.5 G
+kalshi_book  1.4 G      <- everything the deletion recovered
+kalshi_trades 31 M
+funding / open_interest / _arctic_cfg   52 K each
+```
+
+**So the Kalshi deletion was a stopgap, not a fix.** `book_l2` is the storage problem, it is
+irreplaceable Kraken tick data, and 1.5 GB of headroom will refill. Deleting it is not on the table;
+the levers are D-090's compaction (measure `book_l2`'s actual B/row first — if it is near the
+fragmented 49.7 B/row Track M measured rather than the well-flushed 15.4, compaction could take 17 GB
+to ~6 GB with nothing lost) and archival off-box via the now-fixed `tools/archive_store.py`. Both
+need `tools/store_stats.py` run on the live store, which is finally possible now that `git pull`
+works and there is room to breathe. **OPEN — the measurement is the next action, not a purchase.**
