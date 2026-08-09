@@ -77,3 +77,6 @@ happen, as far as every other session and every future session is concerned.
   AF mc-pages, AG village, AI chronicle, AJ mirofish) + #59/#61-#66 earlier. Journal verdict:
   NO blackout — recorder started 04:54:42, clock -> ~08-12 04:55 UTC (D-101). AE only absent
   letter. Round 9 chartered (AK-AP). Expect ONE spurious QC Slack ping ~08-10 03:30 UTC.
+- 2026-08-09 ~07:20 UTC — OPERATOR: QC edge fix deployed to VPS (git pull). AE closed after #75
+  merged. Round 10 launched. INTEGRATOR: Round 11 chartered (AW red team, AX paper) — gated on
+  Rounds 9-10 merging; the worker buildout phase is ending.

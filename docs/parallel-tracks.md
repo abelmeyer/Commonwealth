@@ -114,6 +114,59 @@ the single highest-value item on the board.
 > workers from the top of this file; everything below Round 7 is historical
 > record. The integrator (Track C) lives at the very bottom.
 
+## Round 11 — the red team and the paper (charted 2026-08-09, evening; LAUNCH AFTER ROUNDS 9-10 MERGE)
+
+The buildout is ending: after Rounds 9-10, what remains is mostly gated on the
+operator (trial spends, live enablement, deployments) rather than on code.
+Round 11 is deliberately small — two tracks, both aimed at the finish line
+rather than new machinery. **Follow FINISHING A TRACK above.**
+
+### Track AW — the red team: attack the platform's own invariants
+
+**Model: Opus · Effort: high** — the whole point is judgment.
+
+> First run: `git checkout -b claude/track-redteam`. Read CLAUDE.md end to end,
+> RULES end to end, and DECISIONS D-085..D-105 (the review methods used so
+> far — your job is to find what THEY missed). You are a WORKER session: own
+> ONLY `tests/redteam/` and `docs/redteam-report.md`; never edit any package —
+> you attack, you do not fix.
+>
+> Adversarial audit of main's load-bearing claims, end to end: try to reach
+> the locked holdout from ANY entry point; try to spend a trial without the
+> counter seeing it (crash timing, exception paths, the mirror); try to get an
+> order past the village gate with the kill switch on; try to make the funnel
+> graduate anything; try to register a tribute without a mechanism paragraph
+> via any composition of packages; try to make the Chronicle omit a death; try
+> to slip a backtest observation into the allocator. Every attack becomes a
+> test: ones that FAIL to break the platform are committed as permanent
+> regression armor in `tests/redteam/`; any that SUCCEEDS is reported in
+> `docs/redteam-report.md` and its test committed marked xfail — finding one
+> real hole outranks a hundred confirmations. The report states plainly what
+> was attacked, what held, what did not, and what was out of reach from a
+> test process at all (so nobody mistakes "untested" for "safe").
+
+### Track AX — the paper: RULES §7 made real
+
+**Model: Opus · Effort: high**
+
+> First run: `git checkout -b claude/track-paper`. Read CLAUDE.md, RULES §7,
+> SPEC §1/§19/§20, `chronicle/`, and DECISIONS in full — the paper's material
+> is the record. You are a WORKER session: own ONLY a new top-level `paper/`
+> directory; never edit any package or record.
+>
+> Build the write-up skeleton that Phase 8 fills with verdicts: structure,
+> methodology sections written NOW from the binding documents (the
+> pre-registration story, the Gamemaker statistics with their actual
+> thresholds and the D-092 retune as a worked example, the cost-calibration
+> story with D-094 as the honest-measurement case study), and empty
+> results sections that pull from `chronicle/` output rather than restating
+> it. The kill list is the centerpiece by design. Write for a reader deciding
+> in ten minutes whether the author can be trusted with research: every claim
+> cites a DECISIONS entry, a RULES section, or a test. No performance claims
+> anywhere — results sections stay structurally empty until tributes are
+> judged, and the skeleton must render cleanly with zero tributes (the
+> "everything died" edition is a legitimate final paper).
+
 ## Round 10 — the Arena gets tenants (charted 2026-08-09, evening)
 
 The platform is built; Round 10 fills it. **Follow FINISHING A TRACK above.**
