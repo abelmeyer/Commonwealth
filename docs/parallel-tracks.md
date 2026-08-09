@@ -89,6 +89,239 @@ the single highest-value item on the board.
 > workers from the top of this file; everything below Round 7 is historical
 > record. The integrator (Track C) lives at the very bottom.
 
+## Round 8 — the remaining SPEC organs (charted 2026-08-09)
+
+Round 7 is in flight (U/V/W/X/Y/Z/AA/AB). These eight are **disjoint from Round
+7's directories and from each other**, need no VPS, no live credentials and no
+data beyond `fixtures/real/` — so all eight can run concurrently with Round 7.
+
+**Where this leaves the project.** After Rounds 7-8 the unbuilt remainder is
+roughly: live execution enablement (§12, gated on human approval and never
+automatic), Bench shadow-trading policy (needs live), Kronos integration
+(gated by D-028's post-release constraint), the D2 survivorship-free data
+source (D-007, deferred), and the Phase 8 paper. Estimate: **~6-10 further
+tracks after Round 8**, most of them gated on a human decision rather than on
+engineering. Total to Phase 8 from here: roughly 25-30 more merged PRs.
+
+**Common invariants** (binding, unchanged): synthetic or `fixtures/real/` data
+only — never live keys, never the VPS, never the locked holdout; LLM components
+get ZERO write access to orders, allocations or risk config; never edit
+PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or another track's directories; no live
+trading flag is ever set true.
+
+### Round 8 tiering
+
+| Track | Model | Why |
+|-------|-------|-----|
+| AC schema | Sonnet · high | Migrations are exact and reviewable; the oracle is the schema itself |
+| AD D2 district | Sonnet · high | Interface conformance is checkable; PIT correctness needs care |
+| AE options lab | Opus · high | Pricing math; QuantLib is a partial oracle but model choice is judgment |
+| AF MC pages | Sonnet · medium | Read-only presentation over settled data shapes |
+| AG village safety | Opus · high | Safety primitives — the failure mode is losing real money |
+| AH reconciliation | Sonnet · high | Exact arithmetic; discrepancy semantics need judgment |
+| AI chronicle | Sonnet · medium | Deterministic rendering of records to markdown |
+| AJ MiroFish | Opus · high | Forecast scoring is the point; pre-registration discipline is subtle |
+
+### Track AC — Supabase schema + versioned migrations (SPEC §16)
+
+**Model: Sonnet · Effort: high**
+
+> First run: `git checkout -b claude/track-schema`. Never commit or push to main.
+>
+> Read CLAUDE.md (the Supabase rules especially), SPEC §16, D-017/D-018/D-019,
+> and docs/parallel-tracks.md Track AC. You are a WORKER session: own ONLY a new
+> top-level `migrations/` directory and `tests/migrations/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `intake/`, or `mission_control/`.
+>
+> `intake/` registers tributes against a FAKE Supabase client because no real
+> schema exists. Write it: versioned, numbered, forward-only SQL migrations for
+> the system-of-record tables — tributes, verdicts, allocations, fills, ledger —
+> matching the shapes `intake/` and `mission_control/data.py` already read and
+> write. Include the columns SPEC §7's manifest frontmatter implies.
+>
+> **Never run DDL against a live project. Never store secrets, API keys, or
+> market data in Supabase** (CLAUDE.md). Deliver SQL files plus a test that
+> parses every migration, asserts they apply in order to a local SQLite or
+> in-memory shim, and asserts the resulting column set matches what `intake/`
+> and `mission_control/` expect — a schema that drifts from its consumers is
+> the failure this track prevents. The operator applies them; you never do.
+
+### Track AD — District 2: US equities plugin (SPEC §4)
+
+**Model: Sonnet · Effort: high**
+
+> First run: `git checkout -b claude/track-d2`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §4 (District 2) and §5, D-007, and
+> docs/parallel-tracks.md Track AD. You are a WORKER session: own ONLY a new
+> `districts/` package (`districts/d2/`) with `tests/districts/`, plus
+> `config/d2_universe.yaml`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
+> `cornucopia/` (you IMPORT the EDGAR loader), or any other district.
+>
+> Implement the SPEC §4 `District` Protocol for US equities: `universe(asof)`
+> returning a **PIT universe that includes since-delisted names**, `bars`,
+> `calendar`, `costs`, and a paper `execute` adapter stub (no live credentials,
+> no orders). Write `config/d2_universe.yaml` — currently missing and listed as
+> known debt.
+>
+> The test that matters is the PIT one, and it must be able to fail: build a
+> fixture where a name delists mid-history and assert `universe(asof)` BEFORE
+> the delisting contains it. Survivorship bias is the single most common way
+> equity backtests lie. D-007 (the survivorship-free data source) is deferred —
+> work against a fixture and make the seam for a real source explicit.
+
+### Track AE — Options Lab: own pricers vs QuantLib (SPEC §14)
+
+**Model: Opus · Effort: high**
+
+> First run: `git checkout -b claude/track-optionslab`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, SPEC §14, and docs/parallel-tracks.md Track AE. You are a
+> WORKER session: own ONLY a new top-level `options_lab/` package and
+> `tests/options_lab/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or
+> any other package. `requirements-optionslab.txt` already carries QuantLib.
+>
+> Implement our own European/American option pricers and implied-vol solver,
+> and validate them against QuantLib **on a grid** — spot × strike × maturity ×
+> vol × rate — asserting agreement within a stated tolerance, with the tolerance
+> justified in a comment rather than tuned until green. Add a vol-surface fitter
+> with an arbitrage sanity check (no calendar or butterfly arbitrage in the
+> fitted surface).
+>
+> QuantLib is the oracle for pricing but NOT for the surface fit; for that,
+> construct surfaces with known arbitrage and assert the check catches them.
+> CI does not install QuantLib (D-088) — say in the PR body that you ran the
+> suite by hand.
+
+### Track AF — Mission Control: the SPEC §15 pages (read-only)
+
+**Model: Sonnet · Effort: medium**
+
+> First run: `git checkout -b claude/track-mc-pages`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, SPEC §15, D-045, and docs/parallel-tracks.md Track AF. You are
+> a WORKER session: own ONLY `mission_control/pages/` (new) and
+> `tests/mission_control/` additions; do not modify `mission_control/data.py` or
+> `mission_control/realtime.py` beyond additive read helpers, and never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md.
+>
+> Build the pages SPEC §15 names, over fakes: **Arena leaderboard** (raw Sharpe
+> NEXT TO deflated Sharpe, global trial counter prominent, dead tributes
+> visible), **Tribute detail** (manifest, verdict, gate table, prosecution and
+> defense), **Graveyard** (filterable by cause of death — SPEC calls this "the
+> screenshot page"), **Cryochamber** (frozen tributes with live gauges of
+> predicate proximity).
+>
+> **The read-only invariant is enforced by `tests/mission_control/
+> test_readonly_guard.py`, which now globs the whole package — your new modules
+> are covered automatically and must contain no write-capable Supabase call.**
+> A leaderboard that shows raw Sharpe without the deflated number beside it is a
+> defect, not a styling choice: that juxtaposition is the project's thesis.
+
+### Track AG — Victors' Village safety primitives (SPEC §12) — BUILD-ONLY
+
+**Model: Opus · Effort: high**
+
+> First run: `git checkout -b claude/track-village`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md (hard safety invariants), SPEC §12, D-030, and
+> docs/parallel-tracks.md Track AG. You are a WORKER session: own ONLY a new
+> top-level `village/` package and `tests/village/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `risk.yaml`, `allocator/`, or any
+> execution code.
+>
+> Build the four SPEC §12 safety primitives, all defensive, none capable of
+> placing an order: (1) the **mandate** — a declarative per-pod limit file
+> (instruments, gross/net, max position, max order size) loaded and validated;
+> (2) the **filesystem kill switch** — presence of a file halts all trading,
+> checked on every gate call, fail-closed if the check itself errors;
+> (3) the **fail-closed pre-trade gate** — every proposed order validated
+> against mandate + risk limits + kill switch, where ANY error, missing config
+> or unreachable dependency DENIES, never allows; (4) the **audit ledger** —
+> append-only record of every gate decision with its reason.
+>
+> **No live flag is ever set true; nothing here connects to an exchange.**
+> Adversarial tests are the deliverable: a malformed mandate must deny, not
+> default-open; a mandate file that vanishes mid-session must deny; the kill
+> switch must win over every other signal; the audit ledger must be
+> append-only in a way a test can prove.
+
+### Track AH — Reconciliation: our record vs the venue's (SPEC §12)
+
+**Model: Sonnet · Effort: high**
+
+> First run: `git checkout -b claude/track-reconcile`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, SPEC §12, and docs/parallel-tracks.md Track AH. You are a
+> WORKER session: own ONLY a new top-level `reconcile/` package and
+> `tests/reconcile/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
+> `village/`, or `allocator/`.
+>
+> Build reconciliation between our internal fill/position record and a venue
+> statement: match fills, surface discrepancies by category (missing on our
+> side, missing on theirs, quantity mismatch, price mismatch, duplicate), and
+> emit a structured report. Exact arithmetic — never float-compare positions
+> without a stated tolerance and a documented reason for it.
+>
+> The semantics that matter: an unreconciled discrepancy is an ALERT and a
+> blocking condition for further trading, never a warning that scrolls past.
+> Prove with tests that every discrepancy category is detected on hand-built
+> fixtures, and that a clean statement reconciles silently.
+
+### Track AI — The Chronicle: records to the public research log (RULES §7)
+
+**Model: Sonnet · Effort: medium**
+
+> First run: `git checkout -b claude/track-chronicle`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, RULES §7, SPEC §15 and §19, and docs/parallel-tracks.md
+> Track AI. You are a WORKER session: own ONLY a new top-level `chronicle/`
+> package and `tests/chronicle/`; never edit PROGRESS/DECISIONS/SPEC/RULES/
+> CLAUDE.md, `mission_control/`, or any tribute record.
+>
+> RULES §7 commits this project to publishing its results — including failures.
+> Build the generator that turns tribute records + verdicts + causes of death
+> into the public research log: a kill list with documented causes, the global
+> trial counter, raw vs deflated Sharpe side by side, and per-tribute pages.
+> Markdown out, Dataview-valid frontmatter (Obsidian reads the repo as a vault).
+>
+> **The honesty property is the deliverable**: a tribute that died must appear
+> with its cause, and there must be no code path that can render a verdict
+> while omitting a failed gate or a graveyard entry. Prove it with a test that
+> constructs a mixed set (victors, cryo, graveyard) and asserts every one
+> appears with its verdict intact.
+
+### Track AJ — MiroFish: pre-registered D3 forecasts (SPEC §10, §4)
+
+**Model: Opus · Effort: high**
+
+> First run: `git checkout -b claude/track-mirofish`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, SPEC §4 (District 3) and §10, RULES §4, and
+> docs/parallel-tracks.md Track AJ. You are a WORKER session: own ONLY a new
+> top-level `mirofish/` package and `tests/mirofish/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/kalshi/` (you read its
+> recorded output), or `mentors/`.
+>
+> Build the D3 forecasting harness: a forecast is **registered before the event
+> resolves**, with its timestamp, the market price at registration, and the base
+> rate — then scored by Brier and log-loss against the resolution, versus BOTH
+> the market price and the base rate as benchmarks. Beating neither is the null
+> hypothesis and must be reportable as such.
+>
+> **The invariant this track exists to enforce: a forecast recorded after
+> resolution, or edited after registration, must be impossible — not
+> discouraged.** Make the record append-only and prove with a test that a
+> post-resolution write is refused. Fake LLM client only; economic/financial
+> contracts only, never sports (SPEC §4). Kalshi recording is live again, so
+> real recorded books exist for the seam — but work against fixtures.
+
 ## Round 7 — real data, the funnel rehearsal, and the remaining SPEC organs (charted 2026-08-09)
 
 Everything from Rounds 1-6 is merged except Q/R/S/T, whose branches are pushed
