@@ -22,6 +22,14 @@ class DiscrepancyCategory(str, Enum):
     QUANTITY_MISMATCH = "quantity_mismatch"
     PRICE_MISMATCH = "price_mismatch"
     DUPLICATE = "duplicate"
+    # Added by the integrator after Track AM's property suite found that side
+    # and symbol were documented as compared but never actually were (D-106).
+    # These are not cosmetic: a side disagreement is a 2x position error, the
+    # single worst mundane reconciliation failure, and it was reconciling
+    # CLEANLY. A symbol disagreement under a shared venue_fill_id means the two
+    # records are not the same trade at all.
+    SIDE_MISMATCH = "side_mismatch"
+    SYMBOL_MISMATCH = "symbol_mismatch"
 
 
 @dataclass(frozen=True)
