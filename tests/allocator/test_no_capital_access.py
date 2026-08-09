@@ -36,13 +36,20 @@ MODULES = tuple(sorted(str(p) for p in PACKAGE.glob("*.py")))
 
 # The complete set of top-level modules `allocator/` is permitted to import.
 # Deliberately tiny, and deliberately without `os`, `sys`, `pathlib`, `json`,
-# `subprocess`, `socket` or any repo package: this allocator is arithmetic over
-# numbers held in memory, so it has no business touching a filesystem, a
-# network, a config file, or another package's state.
+# `subprocess`, `socket`: this allocator is arithmetic over numbers held in
+# memory, so it has no business touching a filesystem, a network, or a config
+# file. Exactly ONE repository package is admitted — `costs` — because SPEC
+# §11 defines the pod optimizer's turnover penalty as "c(·) = Arena cost
+# model" (Track BB): pricing turnover by anything OTHER than costs.aggregate
+# would be the made-up bps the charter forbids. costs.aggregate is itself pure
+# arithmetic over its own parameter table (no I/O, no venue access), the
+# import is lazy (inside the factory, like cvxpy), and nothing else from the
+# repository is whitelisted.
 ALLOWED_IMPORT_ROOTS = frozenset(
     {
         "__future__",
         "allocator",  # intra-package
+        "costs",  # lazy, inside turnover_penalty_from_cost_model (SPEC §11: c(·) = Arena cost model)
         "cvxpy",  # lazy, inside functions (requirements-allocator.txt)
         "datetime",
         "enum",

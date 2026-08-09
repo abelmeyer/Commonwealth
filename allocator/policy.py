@@ -12,11 +12,12 @@ shrinkage on, neutral (empty) regime tilts, and the drawdown ladder active.
 from __future__ import annotations
 
 import math
-from typing import Optional
+from typing import Dict, Mapping, Optional
 
 from allocator.cvar import DEFAULT_CVAR_ALPHA
 from allocator.errors import PolicyError
 from allocator.regime import HysteresisPolicy, RegimeTiltTable
+from allocator.rotation import RotationTable
 from allocator.scaling import ScalingPolicy
 
 #: The risk-parity baseline (SPEC §11). No expected-return forecast.
@@ -37,6 +38,8 @@ class AllocationPolicy:
         "scaling",
         "hysteresis",
         "tilt_table",
+        "rotation_table",
+        "pod_families",
         "shrink_covariance",
         "cvar_alpha",
         "risk_aversion",
@@ -51,6 +54,8 @@ class AllocationPolicy:
         scaling: "Optional[ScalingPolicy]" = None,
         hysteresis: "Optional[HysteresisPolicy]" = None,
         tilt_table: "Optional[RegimeTiltTable]" = None,
+        rotation_table: "Optional[RotationTable]" = None,
+        pod_families: "Optional[Mapping[str, str]]" = None,
         shrink_covariance: bool = True,
         cvar_alpha: float = DEFAULT_CVAR_ALPHA,
         risk_aversion: "Optional[float]" = 1.0,
@@ -71,6 +76,42 @@ class AllocationPolicy:
         active_table = RegimeTiltTable.neutral() if tilt_table is None else tilt_table
         if type(active_table) is not RegimeTiltTable:
             raise PolicyError(f"tilt_table must be a RegimeTiltTable, got {type(active_table).__name__}")
+
+        # The RULES §5 rotation table (gross + family tilts) and the pod-keyed
+        # tilt table are two representations of the same stage; running both
+        # would tilt the book twice for one regime reading.
+        active_families: "Optional[Dict[str, str]]" = None
+        if rotation_table is not None:
+            if type(rotation_table) is not RotationTable:
+                raise PolicyError(
+                    f"rotation_table must be a RotationTable, got {type(rotation_table).__name__}"
+                )
+            if not active_table.is_neutral:
+                raise PolicyError(
+                    "rotation_table and a non-neutral tilt_table cannot both apply; "
+                    "one regime reading must tilt the book exactly once"
+                )
+            if pod_families is None:
+                raise PolicyError(
+                    "a rotation_table requires pod_families (pod id -> manifest family, "
+                    "SPEC §7): the RULES §5 tilts are family-keyed, and a pod without a "
+                    "declared family would be silently exempt from a cut aimed at it"
+                )
+            active_families = {}
+            for pod, family in dict(pod_families).items():
+                if not isinstance(pod, str) or not pod.strip():
+                    raise PolicyError(f"pod ids in pod_families must be non-empty strings, got {pod!r}")
+                if not isinstance(family, str) or not family.strip():
+                    raise PolicyError(
+                        f"pod {pod!r} declares an invalid family {family!r}; families are "
+                        "non-empty strings from the tribute manifest (SPEC §7)"
+                    )
+                active_families[pod.strip()] = family.strip()
+        elif pod_families is not None:
+            raise PolicyError(
+                "pod_families is only meaningful alongside a rotation_table; passing it "
+                "alone is almost certainly a mis-wired policy"
+            )
 
         alpha = float(cvar_alpha)
         if not math.isfinite(alpha) or not 0.0 < alpha < 1.0:
@@ -107,6 +148,8 @@ class AllocationPolicy:
         object.__setattr__(self, "scaling", active_scaling)
         object.__setattr__(self, "hysteresis", active_hysteresis)
         object.__setattr__(self, "tilt_table", active_table)
+        object.__setattr__(self, "rotation_table", rotation_table)
+        object.__setattr__(self, "pod_families", active_families)
         object.__setattr__(self, "shrink_covariance", shrink_covariance)
         object.__setattr__(self, "cvar_alpha", alpha)
         object.__setattr__(self, "risk_aversion", aversion)
@@ -141,5 +184,6 @@ class AllocationPolicy:
             f"cvar_alpha={self.cvar_alpha}, risk_aversion={self.risk_aversion}, "
             f"target_return={self.target_return}, max_pod_weight={self.max_pod_weight}, "
             f"apply_ladder={self.apply_ladder}, scaling={self.scaling!r}, "
-            f"hysteresis={self.hysteresis!r}, tilt_table={self.tilt_table!r})"
+            f"hysteresis={self.hysteresis!r}, tilt_table={self.tilt_table!r}, "
+            f"rotation_table={self.rotation_table!r}, pod_families={self.pod_families!r})"
         )
