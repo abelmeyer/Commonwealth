@@ -60,19 +60,45 @@ def test_skeleton_deployments_carry_their_declared_schedule():
 def test_calling_the_underlying_skeleton_flow_still_raises():
     """The deployment wraps a flow whose body is the honest-skeleton
     ``.run()`` — invoking it directly (bypassing Prefect scheduling) must
-    still refuse to pretend to work.
+    still refuse to pretend to work. (Mentor/allocator only — QC and
+    recorder-health are wired now; see the next test.)
     """
     import pytest
 
     from flows.deploy import _skeleton_deployment
-    from flows.recorder_flow import RECORDER_LOOP
+    from flows.mentor_flow import MENTOR_LOOP
 
     prefect = FakePrefect()
     flow_decorator = prefect.flow
 
-    @flow_decorator(name=RECORDER_LOOP.name)
+    @flow_decorator(name=MENTOR_LOOP.name)
     def probe():
-        RECORDER_LOOP.run()
+        MENTOR_LOOP.run()
 
     with pytest.raises(NotImplementedError):
         probe()
+
+
+def test_calling_the_underlying_qc_and_recorder_flows_runs_the_real_wiring(monkeypatch):
+    """Unlike mentor/allocator, the QC and recorder-health deployments must
+    NOT raise NotImplementedError — they delegate to cornucopia.qc.flows.
+    Proven here against the actual deployment-wrapped flow, not just the
+    loop object directly, so the Prefect wiring itself is covered.
+    """
+    import cornucopia.qc.flows as real_qc_flows
+
+    calls = []
+    monkeypatch.setattr(real_qc_flows, "run_once", lambda config, now=None: calls.append("qc") or "report")
+    monkeypatch.setattr(real_qc_flows, "check_health", lambda config, now=None: calls.append("health") or [])
+
+    prefect = FakePrefect()
+    deployments = build_deployments(prefect_module=prefect, warden_dependencies=_warden_deps())
+    assert deployments["nightly-qc"].flow_name == "nightly-qc"
+    assert deployments["recorder-health"].flow_name == "recorder-health"
+
+    from flows.qc_flow import QC_LOOP
+    from flows.recorder_flow import RECORDER_LOOP
+
+    QC_LOOP.run()
+    RECORDER_LOOP.run()
+    assert calls == ["qc", "health"]

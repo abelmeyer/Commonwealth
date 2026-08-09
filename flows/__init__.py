@@ -8,12 +8,17 @@ package needs from it — the Cryochamber registry, single-predicate
 evaluation, and re-entry — is expressed as a small duck-typed contract in
 ``flows.contracts`` and imported lazily, at call time, exactly the way
 ``cornucopia/qc/flows.py`` already imports ``prefect`` lazily so the rest of
-the package works without it installed. See ``flows/warden.py`` for the one
-loop that is actually wired end-to-end today; the other four
-(``recorder_flow``, ``qc_flow``, ``mentor_flow``, ``allocator_flow``) are
-honest skeletons: real schedule + dependency metadata, ``NotImplementedError``
-bodies. Nothing in this package is registered against a live Prefect server
-by importing it — that only happens in ``flows.deploy.serve``.
+the package works without it installed. ``flows/warden.py`` is wired
+end-to-end natively; ``recorder_flow`` and ``qc_flow`` are wired too, but by
+delegation — they import and call the existing, working
+``cornucopia.qc.flows`` machinery (``check_health`` / ``run_once``) rather
+than reimplementing it, with schedules read from
+``cornucopia.qc.config.QCConfig`` so they can never drift from the real
+config. ``mentor_flow`` and ``allocator_flow`` remain honest skeletons: real
+schedule + dependency metadata, ``NotImplementedError`` bodies — Phase 6/7
+work that does not exist yet. Nothing in this package is registered against a
+live Prefect server by importing it — that only happens in
+``flows.deploy.serve``.
 
 Two hard invariants apply to every module in this package (CLAUDE.md,
 SPEC §9/§16), enforced by convention and by ``tests/flows/test_invariants.py``:

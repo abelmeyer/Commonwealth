@@ -1,0 +1,18 @@
+# Fires commonwealth-qc.service nightly. The time below must match
+# cornucopia.qc.config.QCConfig.nightly_cron's default ("30 3 * * *", i.e.
+# 03:30 UTC) — systemd timers don't read Python config, so if that default
+# (or a QC_NIGHTLY_CRON override in .env) ever changes, update this file to
+# match by hand.
+#
+# Install: see commonwealth-qc.service's header comment (both files together).
+
+[Unit]
+Description=Nightly Commonwealth QC audit (03:30 UTC daily)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

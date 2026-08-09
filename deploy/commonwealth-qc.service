@@ -1,0 +1,31 @@
+# Commonwealth nightly QC audit (SPEC §16 loop 2) — one pass, then exit.
+# Triggered by commonwealth-qc.timer; never run this service directly on a
+# loop of its own (Type=oneshot has no restart policy — the timer IS the
+# schedule). Runs `flows.qc_flow`, which delegates straight through to the
+# real audit in cornucopia.qc.flows.run_once (never reimplemented here) —
+# same code path as `python run_qc.py --once`, just under systemd instead of
+# an interactive ssh session.
+#
+# Install (files only — nothing here runs itself):
+#   cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now commonwealth-qc.timer
+#
+# Exit code mirrors the report's `ok` flag (0 = no findings, 1 = findings or
+# missing feeds) — a failed run shows up as a failed systemd unit, visible to
+# `systemctl --failed` and journalctl, in addition to the one-way Slack alert
+# the audit itself sends (D-043). This unit never touches the recorder
+# process (flows/__init__.py invariant 1) — it only reads the ArcticDB store
+# the recorder writes to.
+
+[Unit]
+Description=Commonwealth nightly QC audit (SPEC §16 loop 2)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/commonwealth
+EnvironmentFile=-/opt/commonwealth/.env
+ExecStart=/opt/commonwealth/.venv/bin/python -m flows.qc_flow
+StandardOutput=append:/opt/commonwealth/data/qc_service.log
+StandardError=append:/opt/commonwealth/data/qc_service.log
