@@ -28,6 +28,7 @@ GRAVEYARD_CAUSES = frozenset({
     "failed_holdout",
     "pbo",
     "irreproducible",
+    "shadow_refuted",
     "other",
 })
 

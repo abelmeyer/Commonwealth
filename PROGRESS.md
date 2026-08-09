@@ -3,7 +3,7 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-07 early morning (all seven worker PRs MERGED; **recorder STOPPED, store must be rebuilt before restart** — D-094 found it 98.5% retained-version bookkeeping) — **SESSION HANDOFF at the end of this file, read it first**
+**Last updated:** 2026-08-09 (gauntlet steps 1-7 all merged, 2,226 tests; book_l2 rebuild verified 18.75 GB -> 0.193 GB; Round 7 chartered — **SESSION HANDOFF at the end of this file**)
 **Current phase:** Phase 0 — Pre-registration + recorder
 **Overall status:** 🟠 **Recording on the VPS, but the 72h clock has now broken twice today: manual restarts at 06:17/06:18 (D-076), then a REAL 15-minute all-symbol gap 07:01–07:16 UTC (D-077, suspected CPU starvation by the runaway pre-adaptive QC scan). Clock runs from 2026-08-06 07:16:05 UTC → completes ~2026-08-09 07:16 UTC.** ⚠️ Kalshi feeds silent from ~07:08 in the same report — poller liveness unverified (D-077) (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). The clock survives crashes, reboots and a closed laptop; what it does not survive is a manual restart, which is what happened. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 RECORDING CONTINUOUSLY** — `commonwealth-kalshi` systemd unit active on the VPS since 2026-08-06 (347 markets/cycle, 7,777 book rows, 36,243 trades). All eight worker tracks (round 1 + round 2) merged. ✅ **The QC audit WORKS** — after the OOM (D-071), the stall (D-075) and the venue-case bug (D-076), the adaptive build produced the first real 2h and 24h reports on 2026-08-06; the 24h gap detail is analyzed in D-077.
 **Test suite:** **1,723 passed, 1 skipped** (the one skip is the streamlit-gated dashboard test; reproducing the full count needs `-r requirements-dev.txt -r requirements-optionslab.txt -r requirements-services.txt -r requirements-missioncontrol.txt` — without them the suite shows fewer, honestly reported); run `python -m pytest`
@@ -181,79 +181,36 @@
 ---
 
 
-## SESSION HANDOFF — 2026-08-07 (early morning, read this first)
+## SESSION HANDOFF — 2026-08-09 (weekend push, read this first)
 
 **Read `ops/operator-log.md` before asking the operator to run anything.**
 
 **State**
-- **All seven Round 3-5 worker PRs are MERGED** (#41 L, #42 J, #43 K, #44 P,
-  #45 M, #46 N, #47 O). Only PR #48 (integrator) is open. CI recovered on its
-  own — the 20:54-21:24 outage was a GitHub runner shortage, never a real test
-  failure (amends D-089).
-- **The recorder is STOPPED** and the 72h clock is dead. It was lost either way:
-  the disk hit 0 bytes twice. Do not restart until the store is rebuilt.
-- Disk: **360 MB free, 99% used.** `book_l2` 18 G, `trades` 2.6 G. Stable only
-  because nothing is writing.
-- Round 6 (R audits / S prosecutor / T flows) launched by the operator.
-  Track Q (tribute intake) still owes a PR.
+- **Gauntlet steps 1-7 ALL MERGED** — #51 Q intake, #52 R audits, #53 S
+  prosecutor, #54 T flows joined #47's steps 2-6. 2,226 tests on main. Step 8
+  (locked holdout) structurally unreachable, as designed.
+- **book_l2 rebuild VERIFIED**: 8,984,104 rows exact, 18.75 GB -> 0.193 GB
+  (D-094/D-096). Old store not yet freed; recorder still STOPPED pending the
+  operator's swap block. New 72h clock starts at the swap.
+- **Round 7 chartered** (docs/parallel-tracks.md, now newest-first): U funnel,
+  V calibration, W differential, X fills, Y regime, Z mentors, AA ledger.
+  Operator launching over the weekend. U was gated on Q/R/S — now UNBLOCKED.
+  V is gated on `fixtures/real/` landing (operator export block).
+- `tools/export_fixture.py` (D-096) brings real Kraken data into the repo;
+  RULES §1 check recorded — no tribute registered, so nothing is holdout.
 
-**THE STORAGE BUG IS FIXED IN CODE BUT NOT ON DISK (D-094).**
-`ArcticWriter.write` appended without `prune_previous_versions`, so every write
-kept every earlier version and the store grew with the *square* of the write
-count. Measured: `book_l2` 2,063 B/row and `trades` 52,222 B/row against a
-~34 B/row payload — **20.91 GB holding ~300 MB of market data.** The fix is one
-argument (PR #48). It stops future growth; it cannot shrink what exists,
-because **LMDB never returns pages to the filesystem.**
+**Integrator queue for the weekend**: review/merge Round 7 PRs as they land
+(seven possible); merge the `real-fixture` branch when the VPS pushes it;
+draft the bench-exit SPEC/RULES amendment (operator-approved, deliberate —
+D-089); MC read-only scan glob fix; keep the QC first-report push alive
+(`run_qc.py --once`, QC_WINDOW_HOURS=2 first — runbook §"Run the QC audit").
 
-This also CORRECTS D-090: compaction is not the cure. `defragment_symbol_data`
-on the same store made it **9.4% larger**.
+**Still true**: CI is blind to native-dep tests (D-088) — run skip-gated suites
+by hand with arcticdb installed. Nothing validated against real data until
+Track V lands. `flush_max_seconds=5.0` mistuned for low-rate feeds (D-094).
 
-**The rebuild sequence, in this order — the output needs room, so the cheap
-channel funds the expensive one:**
-1. `tools/rebuild_store.py --channel trades` (51k rows -> ~2 MB), verify, then
-   free the old 2.6 GB.
-2. `tools/rebuild_store.py --channel book_l2` (8.8M rows -> ~420 MB), verify,
-   then free the old 18 GB.
-3. Point the recorder at the rebuilt store and restart. New clock starts.
+**Standing obligation**: the D-065 status token has NO expiration — say so
+explicitly if the channel ever becomes unnecessary so the operator can revoke.
 
-`rebuild_store.py` never deletes: it copies and verifies by row count, and
-deletion stays a deliberate operator act. Proven on a bloated fixture —
-15.6 MB -> 2.3 MB, data byte-identical.
-
-**CI cannot see any test needing a native dependency** (D-088). The archive
-delete-path tests and the new storage-overhead test both skip under
-`requirements-dev.txt`. **Any PR whose tests are skip-gated gets its suite run
-by hand at review time.** Install `arcticdb` first.
-
-**The QC audit has never once produced a report** (D-071/D-075/D-076). Start
-with `QC_WINDOW_HOURS=2`.
-
-**Nothing in this repo has touched real recorded data.** Every cost parameter is
-a documented GUESS; `costs.calibrate` has never run. The rebuilt store is what
-finally unblocks this — the highest-value work available once the disk is sane.
-
-**First actions**
-1. Read CLAUDE.md (rules 5-9), `ops/operator-log.md`, this file, D-085..D-095.
-2. Merge PR #48 if green; it carries the recorder fix.
-3. Walk the operator through the rebuild sequence above.
-4. Then: point the loaders at the real store and run `costs.calibrate`.
-
-**Open operator items**: the store rebuild (blocks the recorder restart); the QC
-re-run; the bench-exit SPEC amendment (approved in principle, deliberately not
-rushed — D-089); Mission Control's read-only scan should glob
-`mission_control/*.py` rather than list two files. `git pull` on the VPS works
-again.
-
-**Environment**: no `ssh` from a session, and the proxy 403s CONNECT to every
-non-allowlisted host (D-073) — all VPS actions go through the operator. Full
-suite needs `requirements-dev` + `-optionslab` + `-services` +
-`-missioncontrol`, plus `arcticdb` by hand for anything touching the store.
-
-**Standing obligation**: the D-065 status token has **no expiration**. If this
-channel ever becomes unnecessary, say so explicitly so the operator can revoke
-it (docs/vps-observability.md).
-
-**Known debt**: nothing validated against real data (above); `sr_variance`
-caller-supplied (D-067); `_causal_frame`'s `ts_col` leakage affordance (D-067);
-EDGAR unverified against the live SEC API; no `config/d2_universe.yaml`;
-`flush_max_seconds=5.0` badly tuned for low-rate feeds (D-094).
+**Known debt**: `sr_variance` caller-supplied (D-067); `_causal_frame` `ts_col`
+affordance (D-067); EDGAR unverified vs live SEC; no `config/d2_universe.yaml`.

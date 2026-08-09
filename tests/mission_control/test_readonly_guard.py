@@ -14,7 +14,22 @@ from pathlib import Path
 import pytest
 
 WRITE_METHOD_NAMES = ("insert", "update", "delete", "upsert", "rpc")
-GUARDED_MODULES = ("mission_control/data.py", "mission_control/realtime.py")
+# EVERY module in the package, discovered rather than listed (integrator
+# follow-up to the #41 review). A hand-maintained list guards only the files
+# someone remembered to add: app.py — the module holding the UI and the client,
+# where a write would most plausibly appear later — was unguarded for exactly
+# that reason. Discovery means a module added to the package is covered the day
+# it lands, not the day someone recalls this tuple exists.
+GUARDED_MODULES = tuple(sorted(str(p) for p in Path("mission_control").glob("*.py")))
+
+
+def test_guard_discovers_the_whole_package():
+    """If the package moves or the glob breaks, the guard must fail loudly
+    rather than silently guarding nothing."""
+    assert len(GUARDED_MODULES) >= 5, f"expected the full package, found {GUARDED_MODULES}"
+    assert "mission_control/app.py" in GUARDED_MODULES
+    assert "mission_control/data.py" in GUARDED_MODULES
+    assert "mission_control/realtime.py" in GUARDED_MODULES
 
 
 def _write_capable_calls(source: str) -> "list[str]":

@@ -34,6 +34,8 @@ EXPECTED_LEGAL = {
     ("judged", "graveyard"),
     ("victor", "bench"),
     ("bench", "victor"),
+    ("bench", "cryo"),
+    ("bench", "graveyard"),
     ("cryo", "in_arena"),
 }
 

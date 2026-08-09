@@ -65,3 +65,7 @@ happen, as far as every other session and every future session is concerned.
 - 2026-08-07 ~02:15 UTC — INTEGRATOR: merged PRs #41/#43/#44/#45/#46/#47 (CI recovered on its own).
   Operator ran store_stats -> D-094: store is 98.5% retained-version bookkeeping. Recorder STOPPED
   by operator; kalshi libraries deleted earlier (~1.4 GB). Disk 360 MB free. Rebuild pending.
+- 2026-08-09 ~03:00 UTC — OPERATOR: book_l2 rebuild on the fixed tool: 8,984,104 rows verified,
+  18.75 GB -> 0.193 GB (1.0%). All feeds ORDERED. Old store not yet freed; recorder still stopped.
+- 2026-08-09 ~03:30 UTC — INTEGRATOR: opened + reviewed + merged Q/R/S/T (#51-#54) and #49/#50.
+  Gauntlet steps 1-7 all on main; 2,226 tests. Round 7 chartered (U-AA), tracks doc newest-first.
