@@ -177,44 +177,46 @@
 - **2026-08-06 (cont. 4)** — Operator ran both blocks; one worked, one exposed a design flaw of mine. **QC audit FAILED: `exit=137`, `Killed`, no report** — the OOM killer on a 1 GB droplet. Root cause: `_audit_feed` read the whole 24h window into one DataFrame, so audit memory scaled with the history audited and was guaranteed to fail exactly as the tape got valuable. **D-071 also corrects D-064**: that decision justified running QC on the recording node because the audit "only READS", which is true about concurrency and silent about memory — the OOM killer picks the largest resident process, not the reader, so the acceptance audit could kill the recorder and reset the clock it exists to evidence. Conclusion survives, justification did not; the general lesson is that **on a single node, resource exhaustion couples processes that share nothing else.** Fix: the window is read in slices (`QC_CHUNK_MINUTES`, default 30) so peak memory tracks the slice, not the window. The subtle part was gap detection — a naive per-slice scan silently loses gaps straddling a boundary, meaning the acceptance evidence would have *improved* under memory pressure; `GapScanner` bridges boundaries and two tests pin it (equivalence at six chunk sizes, plus the boundary gap directly). **D-066 answered on its first live run**: dropped counts are `'0.21'`, `'0.01'`, `'0.33'`, `'0.03'` — genuinely fractional, so `int(round(...))` explains all 1,620. **But D-072 records what that does NOT settle**: either these are dust (4% lost, nothing stored wrong) or `count_fp` is scaled by 100 like D-059's prices, in which case every recorded trade size is 100× too small and invisible. Multiplying by 100 because it fits the pattern is the guess this project forbids, so `tools/kalshi_count_probe.py` samples the live distribution and names the reading instead. **Operator approved the D-065 status token.** Suite **1,719 passed, 1 skipped**. **Next:** confirm the recorder survived the OOM (clock intact or not), swap + re-run QC, run the count probe, install the status timer.
 - **2026-08-06 (cont. 5)** — Two operator questions, both answered by measurement. **Can a session read the VPS live? No — and D-065's stated reason was too narrow.** Raw TCP to the droplet on 443/80 *connects*, which suggested a status endpoint might work; it does not. The proxy answers **403 to CONNECT for any host not on its allowlist** (verified against `example.com:443` and the droplet), so the constraint is **host allowlisting, not port filtering** — the droplet is unreachable on any port by any protocol, and push-to-GitHub is not one option among several but the only one that exists. **D-073** therefore reshapes the cadence: poll every 2 minutes, publish only when *material* state changes (unit states, restart counts, deployed commit, disk bucket, QC verdict, recorder error/OOM signatures — deliberately not the wall clock, which would make every poll a "change"), plus an hourly liveness beat so silence means "publisher alive, nothing happened" rather than something unknown. A restart is readable in ~2 min; a quiet hour costs zero pushes. **D-074: the repo is PUBLIC (verified) and should go private.** Public currently buys nothing — no readers, no paper — while publishing the droplet IP, systemd layout and Supabase ref, and the status branch is about to publish live telemetry including log tails. SPEC §18's "public repo" is an end-state publication event, not a live broadcast during construction; from Phase 3 the repo carries tribute mechanisms, where publication destroys the edge being measured. Caveat recorded: the IP has been public since 2026-08-05 and must be assumed known — a firewall on port 22 is the real control, not repo privacy. **One real cost surfaced:** private repos get 2,000 free Actions minutes/month, and this CI runs the suite **twice per push** (the `push` and `pull_request` events both fire on the same commit, ~6 job-min/push). Restricting the `push` trigger to `main` halves it and weakens nothing — proposed, not made, because workflow edits get operator sign-off. **Next:** unchanged operator queue (OOM check, swap, QC, count probe, status token) plus the private-repo flip and the CI double-run fix.
 - **2026-08-06 (cont. 6)** — 🔴 **THE 72h CLOCK RESET.** Operator ran the OOM post-mortem: `NRestarts=0` but `ActiveEnterTimestamp=2026-08-06 06:18:08 UTC` — the recorder process is 10h younger than the clock it was evidencing, so the zero-gap window restarts from 06:18 and completes ~2026-08-09 06:18 UTC. **The OOM did not cause it**: the kernel killed PID 11135, which the earlier terminal identifies as `run_qc.py`, and NRestarts=0 proves systemd never auto-restarted. A zero counter with a fresh timestamp means a manual restart or a reboot — not ordered by this session, and this session made every commit on main tonight, so a parallel session is the likely source. **Cause recorded as unknown rather than guessed**; `uptime -s` distinguishes reboot from manual restart. Swap (2 GB) is now active. **The QC audit still has never produced a report** — the streaming build hung: D-071 sliced every feed to bound memory, but D3 has ~700 Kalshi market feeds of a few hundred rows each, and slicing those at 10 minutes over 24h is ~100,000 reads (D-075). Fixed by making chunking **conditional on feed size** (cheap `row_count()` probe; ≤250k rows reads once; unknown size assumes large) with an equivalence test pinning that the fast and sliced paths agree — speed must not be a correctness knob any more than memory was. Also added progress logging: the run was not merely slow, it was **silent**, the fourth time this project has confused a quiet process with a working one (D-047/D-052/D-058/D-066). **`ops/operator-log.md` created** at operator request: parallel sessions share nothing but this repo, so every completed block now gets one append-only line (successes, failures AND hangs) the moment its result returns — CLAUDE.md rule 7 amended. This session had re-asked for four blocks the operator had already run elsewhere; there was no way to know. **Next:** re-run QC on the adaptive build (short window first), establish what restarted the recorder, then leave the new clock alone until 2026-08-09.
+- **2026-08-09 (merge sweep + turning point)** — **ALL EIGHT remaining worker deliverables reviewed and merged in one session (#91–#98) — Rounds 11/12 complete, the fleet's queue is EMPTY for the first time since D-048.** Per-PR verification under D-105/D-088 recorded in D-113 (highlights: AY's fill-sim harness reproduced to the last digit; BB's 84 cvxpy tests by hand + RULES §5 verified verbatim, merged under the operator's in-session instruction as the D-037 capital approval; AW's 49+4 reproduced exactly). Two findings drove same-day integrator work: **red-team H1 closed** (D-115 — `Verdict`/`TributeRecord` now refuse empty blocker lists; AW's strict xfails converted to live guards) and **AY's two consequences recorded as D-114** (recorder book stream depth-capped → integrator fix scheduled post-acceptance; Amendment 4's BTC/ETH spread params rest on 9/200 + 3/200 silently-filtered samples → partial-revert recommendation awaiting operator decision). Also: `paper/tests` → `tests/paper` (CI now runs the 19 build tests AX's charter couldn't place), requirements-allocator header updated for the sanctioned `costs` import, D-112 (lazy mlflow) formally recorded, **`docs/turning-point.md` written and adopted as the roadmap (D-116)** — the project's mode switches from building the machine to running it. Union suite verified on merged main (all gated deps except empyrical) — counts in D-113/CI. Process notes: AW/BD ended without opening PRs (D-100, twice); BC self-diagnosed and self-updated on the pre-#90 CI break — cited as the worker standard.
 
 ---
 
 
-## SESSION HANDOFF — 2026-08-09 (read this first)
+## SESSION HANDOFF — 2026-08-09, post merge-sweep (read this first)
 
-**THE NEXT MILESTONE IS SCHEDULED, NOT BLOCKED.**
+**THE BUILD-OUT ERA IS OVER. Read `docs/turning-point.md` — it is the adopted
+roadmap (D-116) and this handoff is just its cursor.**
+
+**State**: **every worker deliverable is merged — Rounds 1–12 complete,
+PRs #1–#98, zero open PRs, zero unmerged branches.** The parallel-worker fleet
+is retired until the run itself surfaces new build needs. Suite on merged
+main: see the union-verification line in the session log below. Red-team H1 is
+closed (D-115); the same commit carries the turning-point doc, D-112–D-116,
+and the paper-tests move (CI now runs them).
 
 **2026-08-12 ~04:55 UTC — the 72h zero-gap clock completes** (started 08-09
 04:54:47, D-101). Until then: **do NOT restart `commonwealth-recorder`.**
-When it completes: tick the Phase 0 acceptance, then run the FIRST REAL
-TRIBUTE.
 
-**The first tribute is T-0002 (order-flow imbalance, H2) — NOT H1** (D-111).
-H1 needs funding data; Kraken spot has none (perp connector ~Phase 4). T-0002
-is runnable on `fixtures/real/`, its manifest passes the linter, and the
-operator decided on 2026-08-09 to wait for the fuller window rather than run
-on two days with the D-101 recorder gap inside it. Running it SPENDS TRIAL #1
-— irreversible, N increments permanently, operator-gated.
+**The spine (turning-point §how)**: H2 holdout guard (integrator, next work
+block — the LAST code between us and an honest first registration) → clock
+completes → operator runs migrations + deploy blocks (B1/B2) → **T-0002
+registers and spends trial #1** (operator-gated, D-111) → first gauntlet →
+first verdict → Bench.
 
-**State**: Rounds 1-10 fully merged (#1-#90). Round 11 (AW red team, AX paper)
-and Round 12 (AY fill-sim validation, AZ Bench, BA factors, BB optimizer
-[BUILD-ONLY, needs operator approval to merge], BC memo, BD live-LLM seam) are
-in flight. The integrator queue is EMPTY: the reconcile side/symbol bug is
-fixed (#90, D-110) and the phase checklists are reconciled (D-109).
-
-**After the clock, the remaining work is almost entirely operator-gated**:
-tribute judgments (trial spends), applying migrations to Supabase, installing
-`deploy/` systemd units, the D-007 equities data source decision, a Deribit
-feed for the Options Lab, 5 real MiroFish forecasts, and everything Phase 7+
-(live capital, human approval per CLAUDE.md).
+**Open operator decisions** (details in D-114 and turning-point Lane B):
+Amendment 5 partial revert of the contested BTC/ETH spread params; the
+recorder book-depth fix window (first QC-green day after acceptance, never
+mid-clock); then the standing tail (D-007 deferred, Deribit feed, MiroFish
+forecasts, Phase 7+ live-capital gates).
 
 **Watch out**: local pytest ghost-ERRORs after branch-hopping are stale
 `__pycache__` — fresh-checkout CI is authoritative (bit twice). Never pipe
 pytest to `tail` and read `$?` (three strikes). CI runs two numpy builds —
-derived tolerances must state their "same binary" assumption (D-107).
-Directory grants must be disjoint across ALL in-flight rounds, not just
-within one (D-106).
+derived tolerances must state their "same binary" assumption (D-107). CI does
+NOT install services/native deps — any suite that skips there must be run by
+hand at review (D-088; bit three separate ways). `pip install streamlit`
+upgrades protobuf past what arcticdb accepts — pin `protobuf<7` after
+(2026-08-09 environment note).
 
 **Standing obligation**: the D-065 status token has NO expiration — tell the
 operator explicitly if the channel ever becomes unnecessary.

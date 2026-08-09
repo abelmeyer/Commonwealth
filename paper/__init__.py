@@ -11,7 +11,7 @@ rendered paper is ever hand-written.** Every result table is generated at
 build time from ``public.tributes`` / ``public.verdicts`` via ``chronicle``
 (read-only by ``tests/chronicle/test_readonly_guard.py``), and the assembler
 fails closed if a results-designated section carries a hand-written table or
-omits a Chronicle page. ``paper/tests/test_build.py`` proves both, and proves
+omits a Chronicle page. ``tests/paper/test_build.py`` proves both, and proves
 the zero-tribute edition — the "everything died" paper — renders cleanly.
 """
 from __future__ import annotations

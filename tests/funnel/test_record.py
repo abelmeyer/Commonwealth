@@ -34,6 +34,10 @@ def _record(**overrides) -> TributeRecord:
         entered_status="in_arena",
         final_status="in_arena",
         disposition=BLOCKED,
+        # Non-empty since D-115: the constructor refuses an empty blocker
+        # list (red-team H1), so the helper supplies the one blocker every
+        # real record carries.
+        graduation_blockers=("SPEC §8 step 8 — locked holdout (RULES §1) not run",),
     )
     base.update(overrides)
     return TributeRecord(**base)
@@ -135,9 +139,11 @@ def test_can_graduate_is_derived_from_the_blocker_list_not_stored(tmp_path):
     record = build_rig(tmp_path, sweep=honest_sweep(), tribute_id="T-0702").run()
     assert record.graduation_blockers
     assert record.can_graduate is False
-    # An empty list would be the only way to True, and the holdout blocker is
-    # always on it — so this is unreachable through the funnel by construction.
-    assert _record(graduation_blockers=()).can_graduate is True
+    # An empty list would be the only way to True — and since D-115 (red-team
+    # H1) the constructor refuses it outright, so "graduated" is unreachable
+    # by construction rather than merely unreached through the funnel.
+    with pytest.raises(ValueError, match="graduation_blockers"):
+        _record(graduation_blockers=())
 
 
 def test_looking_up_a_stage_that_is_not_on_the_record_raises(tmp_path):

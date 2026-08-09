@@ -70,7 +70,7 @@ The repo's `pytest.ini` sets `testpaths = tests`, and this track's charter grant
 `paper/` — so these tests live here and must be named explicitly:
 
 ```
-python -m pytest paper/tests
+python -m pytest tests/paper
 ```
 
 They are pure-Python (no native deps), so they are safe to add to the CI-visible set
