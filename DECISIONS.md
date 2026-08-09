@@ -2147,3 +2147,31 @@ Also adopted as review standard (referenced hereafter as the D-105 bar): toleran
 stated property of the comparison then measured against (worst observed 57-74% of bound), and
 criteria cross-validated against first principles with a measured convergence signature (the
 butterfly check's O(h²) ratios: 4.00/4.01/4.00). FINAL.
+
+**D-106 · 2026-08-09 · Rounds 9-10 arrive together (11 tracks); the property harness finds a real reconciliation bug; one charter-sequencing collision, resolved and its lesson recorded.**
+Eleven branches delivered within hours. Three findings from the combined review, before per-PR verdicts:
+
+**AM's property tests found a genuine bug the example tests missed** — the thing property testing
+exists for. `reconcile/` matches fills on qty+price but NOT side or symbol, despite its own
+docstrings claiming all four are compared. A side-flipped fill — a 2x position error, the worst
+mundane reconciliation failure — reconciles cleanly, and there is no DiscrepancyCategory to report
+it in. The worker did exactly right: committed the counterexample as a STRICT xfail (it becomes a
+failing XPASS the moment someone fixes it, which is the reminder to delete it) and reported rather
+than reaching outside its charter to fix another track's package. **The fix is integrator-queued:
+match on all four documented fields and add side/symbol mismatch categories.** Not urgent-urgent —
+reconciliation only bites once live trading exists — but it must land before Phase 7. OPEN.
+
+**A charter-sequencing collision, mine**: Tracks AK (Round 9) and AV (Round 10) both own `flows/` —
+AV's charter assumed AK had merged, but the operator launched Round 10 while Round 9 was mid-flight
+(a pace the charters should have survived). One conflicted file cluster; resolved by the integrator
+for the union state (all five standing loops real: Warden natively, QC/health by delegation to
+`cornucopia.qc.flows` per AK, mentor/allocator with native bodies per AV; the skeleton CONTRACT
+stays pinned against a synthetic skeleton so future loops still cannot pretend). Both workers
+anticipated each other in prose — AV's docstrings credit AK's wiring by name — which made the
+resolution unambiguous. Lesson for future charters: **directory grants must be disjoint across ALL
+in-flight rounds, not merely within a round.** Flows suite green under the union.
+
+Also noted with approval: AU's paper adapter uses `__slots__` so `adapter.api_key = ...` RAISES —
+no attribute where a credential could live, a stronger claim than "unused"; and the AS/AT slate
+package ships its own contamination guard (a test scanning `tributes/` for `fixtures/real`,
+`data/arctic`, and trial-registry imports — currently NONE). OPEN until the merge wave completes.
