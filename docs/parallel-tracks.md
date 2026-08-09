@@ -114,6 +114,158 @@ the single highest-value item on the board.
 > workers from the top of this file; everything below Round 7 is historical
 > record. The integrator (Track C) lives at the very bottom.
 
+## Round 9 — integration and hardening (charted 2026-08-09, afternoon)
+
+Rounds 7-8 delivered the organs; Round 9 connects them and hardens the whole.
+Every track below is startable NOW — the packages they wire together are all
+merged. Disjoint directories as always. **Follow FINISHING A TRACK above.**
+
+### Round 9 tiering
+
+| Track | Model | Why |
+|-------|-------|-----|
+| AK flows wiring | Sonnet · high | Orchestration over settled interfaces; deployment files are exact |
+| AL stress paths | Opus · high | Scenario design is judgment; moment-matching is the only oracle |
+| AM property harness | Sonnet · high | Property-based testing finds what example tests cannot |
+| AN MC wiring | Sonnet · medium | Read-only plumbing over settled shapes |
+| AO intake↔schema | Sonnet · medium | Two merged packages, one seam, exact expectations |
+| AP cost plumbing | Sonnet · high | Calibrated params must reach the Engine without a second path |
+
+### Track AK — flows/: wire the real loops and ship the deployment files
+
+**Model: Sonnet · Effort: high**
+
+> First run: `git checkout -b claude/track-flows-wiring`. Never commit or push
+> to main.
+>
+> Read CLAUDE.md, SPEC §16/§18, and docs/parallel-tracks.md Track AK. You are a
+> WORKER session: own `flows/` and `tests/flows/` plus a new `deploy/` directory
+> of unit files; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or
+> `cornucopia/` (you IMPORT `cornucopia.qc.flows`).
+>
+> Track T shipped the Warden complete and four honest skeletons. Fill in the
+> QC-loop and recorder-health skeletons by WIRING the existing
+> `cornucopia.qc.flows` machinery (never reimplementing it), with schedules
+> from config. Write `deploy/` systemd unit + timer files for the VPS —
+> files only; the operator installs them. The Warden's two hard constraints
+> are inherited verbatim: never touch the recorder process, alerts one-way.
+>
+> Test with fakes; prove a loop that raises mid-run reports the failure and
+> does not swallow it, and that no flow imports any recorder process control.
+
+### Track AL — stress/: synthetic stress paths for the allocator (SPEC §11 v1.3)
+
+**Model: Opus · Effort: high**
+
+> First run: `git checkout -b claude/track-stress`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, SPEC §11 (v1.3: synthetic stress paths), D-028 (Kronos is
+> GATED — not yours), and docs/parallel-tracks.md Track AL. You are a WORKER
+> session: own ONLY a new top-level `stress/` package and `tests/stress/`;
+> never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `allocator/`, or
+> `gamemaker/`.
+>
+> Build the parametric stress-path generator the mean-CVaR allocator needs:
+> jump-diffusion with configurable jump intensity, vol-regime switching,
+> correlated cross-asset shocks, and a funding-stress scenario. NO Kronos, no
+> ML — parametric and interpretable, every scenario's parameters stated.
+>
+> Tests: generated paths must match their target moments within stated
+> tolerance (and the tolerance justified); a zero-jump configuration must
+> reduce to plain diffusion; the SAME seed must give byte-identical paths;
+> and CVaR computed on a generated crash scenario must exceed CVaR on the
+> calm scenario — the property the allocator will actually consume.
+
+### Track AM — tests/property/: property-based testing across the stack
+
+**Model: Sonnet · Effort: high**
+
+> First run: `git checkout -b claude/track-property`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md and docs/parallel-tracks.md Track AM. You are a WORKER
+> session: own ONLY a new `tests/property/` directory and
+> `requirements-property.txt` (hypothesis); never edit any package or any
+> existing test.
+>
+> Example-based tests prove the cases someone thought of. Add `hypothesis`
+> property tests for the invariants that must hold on ALL inputs:
+> lifecycle transitions (graveyard terminal under any path), the village gate
+> (NO generated order passes when the kill switch is on; any malformed order
+> denies), allocator weights (sum to 1, never negative, ladder monotone in
+> drawdown), reconcile (categorisation total equals input size), the trial
+> counter (never decreases under any operation sequence), and pandera schema
+> round-trips.
+>
+> Keep examples-per-property modest (CI time budget); mark the suite so a
+> deadline-exceeded flake never reads as a real failure. Any genuine
+> counterexample you find is the deliverable — report it in the PR body
+> BEFORE working around it.
+
+### Track AN — Mission Control wired to the new organs
+
+**Model: Sonnet · Effort: medium**
+
+> First run: `git checkout -b claude/track-mc-wiring`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, SPEC §15, D-045, and docs/parallel-tracks.md Track AN. You
+> are a WORKER session: own `mission_control/` additions and
+> `tests/mission_control/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md
+> or any producing package.
+>
+> The §15 pages render from fakes. Wire them to the real record shapes now on
+> main: funnel records (`funnel.record`), Chronicle output, the bursar summary,
+> Observatory labels, and the village audit ledger — READ-ONLY, via the same
+> data-layer pattern `data.py` uses. The recursive read-only guard already
+> covers any module you add; do not weaken it. Add a "system map" landing page
+> per SPEC §15 (trial counter, tributes in flight, regime state, predicates
+> near tripping) over the same read-only sources.
+
+### Track AO — intake ↔ migrations: one seam, proven
+
+**Model: Sonnet · Effort: medium**
+
+> First run: `git checkout -b claude/track-intake-schema`. Never commit or push
+> to main.
+>
+> Read CLAUDE.md, SPEC §16, and docs/parallel-tracks.md Track AO. You are a
+> WORKER session: own `tests/integration_schema/` (new) and additive changes to
+> `intake/` and `migrations/` ONLY where the seam demands them; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md.
+>
+> Prove intake's writes fit the migrated schema exactly: apply the real
+> migrations to a local SQLite shim, drive `register_manifest` against a
+> client backed by that schema, and assert every column intake writes exists
+> with a compatible type — and that every NOT NULL column the schema demands
+> is one intake actually supplies. Idempotent re-registration must hold on the
+> real schema too. Any mismatch: fix the SEAM on whichever side is wrong and
+> say which and why in the PR body. Never touch a live Supabase project.
+
+### Track AP — calibrated costs into the Engine, one path
+
+**Model: Sonnet · Effort: high**
+
+> First run: `git checkout -b claude/track-cost-plumbing`. Never commit or push
+> to main.
+>
+> Read CLAUDE.md, SPEC §6, D-095, and docs/parallel-tracks.md Track AP. You are
+> a WORKER session: own `tests/cost_plumbing/` (new) plus additive glue in
+> `arena/` or `costs/` ONLY as the seam demands; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or `fixtures/`.
+>
+> Track V calibrated D1 defaults from real data; Track X rebuilt fills. Prove
+> the calibrated parameters actually REACH the Engine through
+> `make_production_engine` — no stale copy, no second constant, no
+> Arena-only override (SPEC §6: one shared path). The test that matters:
+> change a calibrated default in `costs/` and assert the Engine's fill for the
+> same order changes accordingly — parameters wired by reference, not
+> hand-copied. Then one end-to-end run of a reference strategy over
+> `fixtures/real/` through the queue-position fill model, asserting it
+> completes and the cost attribution matches `costs.aggregate.cost` recomputed
+> by hand.
+
 ## Round 8 — the remaining SPEC organs (charted 2026-08-09)
 
 Round 7 is in flight (U/V/W/X/Y/Z/AA/AB). These eight are **disjoint from Round

@@ -73,3 +73,7 @@ happen, as far as every other session and every future session is concerned.
   ~02:55 UTC -> completes ~08-12). QC first report EVER: FAIL explained by restart-straddling
   window (D-099); next in-clock run is the real test. Fixture export failed: no pyarrow in VPS
   venv; redo block issued. All Round 7 tracks launched; AB chartered build-only; #55 merged.
+- 2026-08-09 ~06:45 UTC — INTEGRATOR: wave 3 merged (#67-#73: V calibration, AC schema, AD d2,
+  AF mc-pages, AG village, AI chronicle, AJ mirofish) + #59/#61-#66 earlier. Journal verdict:
+  NO blackout — recorder started 04:54:42, clock -> ~08-12 04:55 UTC (D-101). AE only absent
+  letter. Round 9 chartered (AK-AP). Expect ONE spurious QC Slack ping ~08-10 03:30 UTC.
