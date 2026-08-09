@@ -81,8 +81,8 @@ def _identity(fill):
     """The fields ``reconcile/fills.py`` and ``records.py`` DOCUMENT as compared.
 
     Both module docstrings say "symbol/side/qty/price are compared, never used
-    for matching". Only qty and price are — see the strict xfail at the bottom
-    of this file and the finding written up in the pull request.
+    for matching". All four are, as of D-110 — see the property at the bottom
+    of this file, which found that side and symbol were not.
     """
     return (fill.symbol, fill.side, fill.qty, fill.price)
 
@@ -278,20 +278,11 @@ def test_a_trade_on_only_one_side_is_always_caught(statement, extra):
 # ------------------------------------------------------- the open finding
 
 
-SIDE_AND_SYMBOL_UNCHECKED = (
-    "FOUND BY THIS SUITE, NOT YET FIXED: reconcile_fills compares only qty and "
-    "price. A fill booked as a BUY on our side and a SELL on the venue's — same "
-    "venue_fill_id, same qty, same price — reconciles clean, and so does one "
-    "booked against a different symbol. Both modules document the opposite "
-    "('symbol/side/qty/price are compared'). A side flip is a 2x position error "
-    "and there is no DiscrepancyCategory to report it in, so fixing it is a "
-    "design call for the owner of reconcile/ — Track AM owns tests/property "
-    "only and does not edit packages. Strict xfail: this flips to a FAILING "
-    "XPASS the moment it is fixed, which is the reminder to delete it."
-)
-
-
-@pytest.mark.xfail(strict=True, reason=SIDE_AND_SYMBOL_UNCHECKED)
+# This property was a strict xfail from 2026-08-09 until the integrator fixed
+# reconcile/ the same day (D-106 found it, D-110 fixed it). Kept as a live
+# property, not deleted: it is now permanent regression armour for a bug that
+# reconciled a 2x position error CLEANLY and was invisible to every
+# example-based test in the package.
 @given(
     fill_id=fill_ids,
     symbol=symbols,
