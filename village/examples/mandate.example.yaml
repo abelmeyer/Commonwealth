@@ -1,0 +1,35 @@
+# Example per-pod mandate (SPEC §12, D-030 primitive 1).
+#
+# This is an EXAMPLE, not a live mandate. A real one is committed by a human,
+# lives outside this package, and is passed to PreTradeGate by path. Every
+# field below is required — village.mandate.load_mandate rejects a file with a
+# missing field rather than defaulting one, because a defaulted limit is a
+# limit nobody chose.
+#
+# Every value must be a finite number greater than zero. The loader also
+# rejects internally incoherent files: max_order_size above max_position,
+# max_net_notional above max_gross_notional, max_order_notional above
+# max_gross_notional.
+
+pod_id: victor-example
+
+# The symbol universe. Anything not listed is denied — including an instrument
+# the pod already holds, which is the case that matters after a universe edit.
+instruments:
+  - BTC-USD-PERP
+  - ETH-USD-PERP
+
+# Largest single order, in instrument units and in notional.
+max_order_size: 2.5
+max_order_notional: 25000
+
+# Largest absolute position per instrument, in units.
+max_position: 10.0
+
+# Pod-wide exposure caps, in notional.
+max_gross_notional: 250000
+max_net_notional: 100000
+
+# Positive magnitude. The pod halts once realised P&L for the day is at or
+# below -max_daily_loss.
+max_daily_loss: 5000

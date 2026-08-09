@@ -1,0 +1,28 @@
+# Example ACCOUNT-WIDE risk limits, showing the shape village.limits reads.
+#
+# This is NOT risk.yaml. SPEC §12 puts the real risk configuration under the
+# live risk layer, outside this package's charter; `village` only reads it, and
+# PreTradeGate takes its path as an argument. Until that file exists, the gate
+# denies every order with `risk_config_missing` — which is correct: a gate with
+# no limits to check against has nothing to enforce, and nothing to enforce
+# must never read as nothing to object to.
+#
+# Where a field here overlaps a mandate field, the gate enforces whichever
+# binds tighter, so neither file can be edited to widen the other.
+
+# Largest single order notional, account-wide.
+max_order_notional: 50000
+
+# Largest absolute position notional in any one name.
+max_position_notional: 100000
+
+# Account-wide exposure caps.
+max_gross_notional: 500000
+max_net_notional: 250000
+
+# Positive magnitude; realised P&L at or below -max_daily_loss halts trading.
+max_daily_loss: 20000
+
+# The staleness kill (SPEC §12). A portfolio snapshot older than this cannot
+# prove a limit is respected, so orders judged against it are denied.
+max_snapshot_age_seconds: 30
