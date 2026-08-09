@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from arena.orders import Order, Side
+from arena.orders import Order, OrderType, Side
 
 TS = pd.Timestamp("2026-01-01T00:00:00Z")
 
@@ -58,3 +58,61 @@ def test_order_rejects_non_string_non_side():
         Order(asset="BTC", side=1, size=1.0, known_ts=TS)
     with pytest.raises(TypeError, match="side must be"):
         Order(asset="BTC", side=None, size=1.0, known_ts=TS)
+
+
+# --- order type (Track X) ----------------------------------------------------
+
+
+def test_orders_default_to_market_so_existing_callers_are_unaffected():
+    order = Order(asset="BTC", side=Side.BUY, size=1.0, known_ts=TS)
+    assert order.order_type is OrderType.MARKET
+    assert order.limit_price is None
+
+
+def test_a_limit_order_carries_its_price():
+    order = Order(
+        asset="BTC",
+        side=Side.BUY,
+        size=1.0,
+        known_ts=TS,
+        order_type=OrderType.LIMIT,
+        limit_price=100.0,
+    )
+    assert order.order_type is OrderType.LIMIT
+    assert order.limit_price == 100.0
+
+
+def test_order_coerces_string_order_type():
+    order = Order(
+        asset="BTC", side="buy", size=1.0, known_ts=TS,
+        order_type="limit", limit_price=100.0,
+    )
+    assert order.order_type is OrderType.LIMIT
+
+
+def test_a_limit_order_without_a_price_is_rejected_at_construction():
+    """The failure mode this prevents is the D-069 one: an order that builds
+    fine and only blows up inside the matching loop, where the traceback
+    points at the fill model rather than at the strategy that made it."""
+    with pytest.raises(ValueError, match="requires a limit_price"):
+        Order(asset="BTC", side=Side.BUY, size=1.0, known_ts=TS, order_type=OrderType.LIMIT)
+
+
+def test_a_non_positive_limit_price_is_rejected():
+    with pytest.raises(ValueError, match="limit_price must be > 0"):
+        Order(
+            asset="BTC", side=Side.BUY, size=1.0, known_ts=TS,
+            order_type=OrderType.LIMIT, limit_price=0.0,
+        )
+
+
+def test_a_market_order_with_a_limit_price_is_rejected():
+    """Silently ignoring the price would turn a passive order into an
+    aggressive one without saying so — the most expensive kind of typo."""
+    with pytest.raises(ValueError, match="only meaningful on a LIMIT order"):
+        Order(asset="BTC", side=Side.BUY, size=1.0, known_ts=TS, limit_price=100.0)
+
+
+def test_order_rejects_invalid_order_type_string():
+    with pytest.raises(ValueError, match="order_type must be"):
+        Order(asset="BTC", side=Side.BUY, size=1.0, known_ts=TS, order_type="stop")

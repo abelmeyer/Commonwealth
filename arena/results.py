@@ -20,6 +20,14 @@ _TRADE_LOG_COLUMNS = [
     "bps_std",
     "bps_realized",
     "cost_usd",
+    # Fill provenance (Track X). Constant/empty under the immediate model;
+    # under the queue model these are what make a fill auditable — when the
+    # order actually reached the venue, and how much size it had to outlast.
+    "order_type",
+    "fill_model",
+    "arrival_ts",
+    "queue_ahead_at_entry",
+    "remaining_after",
 ]
 
 
@@ -34,12 +42,37 @@ class RunResult:
     starting_cash: float
     ending_equity: float
 
+    # Fill-model accounting (Track X). Under the immediate fill model every
+    # order fills, so these are degenerate (unfilled == 0, fill_rate == 1) —
+    # which is exactly the fact the queue model exists to stop assuming.
+    # ``submitted_orders`` counts orders the strategy handed to the engine;
+    # ``filled_orders`` counts those that produced at least one fill, so a
+    # partially-filled order counts as filled here and shows its shortfall in
+    # ``unfilled_size``.
+    fill_model: str = "immediate"
+    submitted_orders: int = 0
+    filled_orders: int = 0
+    unfilled_orders: int = 0
+    unfilled_size: float = 0.0
+
+    @property
+    def fill_rate(self) -> float:
+        """Share of submitted orders that got any fill; 1.0 if none submitted."""
+        if not self.submitted_orders:
+            return 1.0
+        return self.filled_orders / self.submitted_orders
+
     @classmethod
     def build(
         cls,
         equity_curve: list[tuple[pd.Timestamp, float]],
         fills: list[Fill],
         starting_cash: float,
+        *,
+        fill_model: str = "immediate",
+        submitted_orders: int = 0,
+        unfilled_orders: int = 0,
+        unfilled_size: float = 0.0,
     ) -> "RunResult":
         eq_df = pd.DataFrame(equity_curve, columns=["known_ts", "equity"])
 
@@ -57,6 +90,11 @@ class RunResult:
                 "bps_std": f.bps_std,
                 "bps_realized": f.bps_realized,
                 "cost_usd": f.cost_usd,
+                "order_type": f.order_type.value,
+                "fill_model": f.fill_model,
+                "arrival_ts": f.arrival_ts,
+                "queue_ahead_at_entry": f.queue_ahead_at_entry,
+                "remaining_after": f.remaining_after,
             }
             for f in fills
         ]
@@ -74,4 +112,9 @@ class RunResult:
             total_notional=total_notional,
             starting_cash=float(starting_cash),
             ending_equity=ending_equity,
+            fill_model=fill_model,
+            submitted_orders=submitted_orders,
+            filled_orders=len({f.order_id for f in fills}),
+            unfilled_orders=unfilled_orders,
+            unfilled_size=float(unfilled_size),
         )
