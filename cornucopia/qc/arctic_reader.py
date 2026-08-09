@@ -122,3 +122,18 @@ class ArcticReader:
         if tail is None or tail.empty:
             return None
         return _restore_utc(tail).index[-1]
+
+    def first_known_ts(self, channel: str, venue: str, symbol: str) -> Optional[pd.Timestamp]:
+        """The feed's first-ever row (D-103): what separates a real leading-edge
+        gap (the feed existed and went silent) from a spurious one (the feed had
+        not started yet). One-row read, same cost profile as ``last_known_ts``."""
+        lib = self._lib(channel)
+        if lib is None:
+            return None
+        arctic_symbol = self._resolve(lib, venue, symbol)
+        if arctic_symbol is None:
+            return None
+        head = lib.head(arctic_symbol, 1).data
+        if head is None or head.empty:
+            return None
+        return _restore_utc(head).index[0]
