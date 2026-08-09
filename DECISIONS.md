@@ -2197,3 +2197,17 @@ the Observatory, and a structurally credential-free paper execution adapter behi
 gate. What remains is Round 11 (adversarial audit + the paper skeleton), the integrator-queued
 reconcile fix (D-106), and the operator-gated tail: H1 through the funnel, migrations applied,
 deploy/ units installed, the 72h acceptance (~08-12 04:55 UTC), and everything Phase 7+. FINAL.
+
+**D-109 · 2026-08-09 · PROGRESS phase checklists reconciled (17 items ticked with PR refs); Round 12 charters the true remainder; the not-chartable list is recorded so no session gets wasted on gated work.**
+The operator read the phase checklists and reasonably concluded large parts of the project were
+unfinished — but the boxes were ~4 rounds stale; most were merged with verification records
+(D-085..D-108). Reconciled: gauntlet/gamemaker items (Phase 4) all ticked, mentors/cryo/warden/
+revival (Phase 6), the Arena planted-leak acceptance (#43), the sweep harness (#42 — built as
+`sweep/`, not vectorbt), the allocator base (#60). Left honestly unticked with reasons: nightly QC
+(pending operator install of deploy/ units), MiroFish (pending 5 REAL forecasts), auto-filing
+(pending the live-LLM seam), fill-sim validation (pending Track AY), Bench P&L (pending Track AZ).
+
+Round 12 (AY/AZ/BA/BB/BC/BD) charters everything a worker can still close. Equally important, the
+charter records what is NOT chartable — D-007 data, Deribit feed, tribute judgments, Phase 5 live
+items, real forecasts, installs — each gated on the operator, external data, or calendar time, so
+enthusiasm cannot spend a session on work that cannot land. FINAL.
