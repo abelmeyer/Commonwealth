@@ -1,0 +1,43 @@
+# D2 US equities universe — explicit, versioned PIT membership table
+# (SPEC §4/§5; Track D2, docs/parallel-tracks.md). This is the "explicit,
+# versioned membership table" cornucopia.loaders.universe.PITUniverse.from_records
+# calls "the canonical path once D2 equities land" — that day is this file.
+#
+# STATUS: PLACEHOLDER pending D-007 (survivorship-free daily equity data
+# source, DECISIONS.md — OPEN, deferred per D-063). The entries below are an
+# illustrative fixture, not a maintained trading universe: a handful of
+# well-known survivors plus well-known historical delistings (approximate
+# public dates, not to relied on for precision) so the PIT machinery has
+# something honest to prove itself against — survivorship bias is the whole
+# point (SPEC §5 audit #3). Replace/expand once a real EquityDataSource
+# (districts/d2/datasource.py) backs this — see docs/D-007-equity-data-analysis.md
+# for the recommended vendor (EODHD) and docs/parallel-tracks.md for the
+# integrator/user decision this worker cannot make.
+#
+# venue: the D2 execution venue (SPEC §4: "PAPER, via Alpaca paper API"), not
+# necessarily the name's primary listing exchange — same convention as
+# config/d1_universe.yaml using "kraken" as the execution venue.
+#
+# listed_ts / delisted_ts: UTC, ISO-8601. Interval semantics match
+# cornucopia.loaders.universe.Listing: listed_ts inclusive, delisted_ts
+# exclusive (omit delisted_ts for a name still listed today).
+
+venue: ALPACA
+
+listings:
+  # -- still listed today (survivors) --
+  - symbol: AAPL
+    listed_ts: "1980-12-12T14:30:00Z"
+  - symbol: MSFT
+    listed_ts: "1986-03-13T14:30:00Z"
+
+  # -- since delisted (the survivorship-bias fixture) --
+  - symbol: ENE          # Enron — NYSE, bankruptcy filed 2001-12-02
+    listed_ts: "1985-07-01T14:30:00Z"
+    delisted_ts: "2002-01-16T21:00:00Z"
+  - symbol: WCOM         # WorldCom — NASDAQ, bankruptcy filed 2002-07-21
+    listed_ts: "1989-01-01T14:30:00Z"
+    delisted_ts: "2002-07-22T20:00:00Z"
+  - symbol: LEH          # Lehman Brothers Holdings — NYSE, bankruptcy filed 2008-09-15
+    listed_ts: "1994-05-01T14:30:00Z"
+    delisted_ts: "2008-09-17T20:00:00Z"
