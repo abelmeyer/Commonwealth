@@ -1,0 +1,21 @@
+# Property-based test dependencies (Track AM, tests/property/).
+#
+# `hypothesis` generates inputs rather than enumerating them: each test states an
+# invariant that must hold for EVERY input, and hypothesis searches for a
+# counterexample and shrinks it to the smallest one that still fails. That is the
+# complement to the example-based suite, which proves only the cases somebody
+# thought of.
+#
+# Deliberately a separate file, not an addition to requirements-dev.txt: adding a
+# dependency to the file CI already installs is a change to the blocking merge
+# gate's environment, and this track does not own that gate. Until an integrator
+# wires this file into .github/workflows/ci.yml, tests/property/ SKIPS in CI with
+# a stated reason (`pytest -rs` prints it) rather than failing on import — a
+# silent pass is the one outcome that would be dishonest.
+#
+# Everything these tests exercise beyond hypothesis itself (pandas, pandera,
+# pydantic, pyyaml) is already in requirements-core.txt via requirements-dev.txt.
+
+-r requirements-dev.txt
+
+hypothesis>=6.98,<7
