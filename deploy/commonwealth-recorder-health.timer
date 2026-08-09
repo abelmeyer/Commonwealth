@@ -1,0 +1,19 @@
+# Fires commonwealth-recorder-health.service every 15 minutes. The interval
+# below must match cornucopia.qc.config.QCConfig.health_interval_seconds's
+# default (900s) — systemd timers don't read Python config, so if that
+# default (or a QC_HEALTH_INTERVAL_SECONDS override in .env) ever changes,
+# update this file to match by hand.
+#
+# Install: see commonwealth-recorder-health.service's header comment (both
+# files together).
+
+[Unit]
+Description=Commonwealth recorder-health check (every 15m)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=900s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

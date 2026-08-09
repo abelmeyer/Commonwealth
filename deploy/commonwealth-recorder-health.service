@@ -1,0 +1,31 @@
+# Commonwealth recorder-health check (SPEC §16 loop 1) — one liveness pass
+# against the ArcticDB store, then exit. Triggered by
+# commonwealth-recorder-health.timer. Runs `flows.recorder_flow`, which
+# delegates straight through to cornucopia.qc.flows.check_health (never
+# reimplemented here).
+#
+# This unit MUST NEVER be given a restart/reload ExecStart for the recorder
+# process itself (commonwealth-recorder.service, see docs/runbook.md) — it
+# only reads the store the recorder writes to and alerts (one-way, D-043) if
+# a feed has gone stale or missing. It never starts, stops, restarts, or
+# reconfigures commonwealth-recorder.service (flows/__init__.py invariant 1;
+# flows/recorder_flow.py has no such method to call in the first place).
+#
+# Install (files only — nothing here runs itself):
+#   cp deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now commonwealth-recorder-health.timer
+#
+# Exit code is 0 iff no stale/missing feeds were found.
+
+[Unit]
+Description=Commonwealth recorder-health check (SPEC §16 loop 1)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/commonwealth
+EnvironmentFile=-/opt/commonwealth/.env
+ExecStart=/opt/commonwealth/.venv/bin/python -m flows.recorder_flow
+StandardOutput=append:/opt/commonwealth/data/recorder_health.log
+StandardError=append:/opt/commonwealth/data/recorder_health.log
