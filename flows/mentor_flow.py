@@ -258,10 +258,26 @@ def default_dependencies():  # pragma: no cover - exercised only against real in
     from cornucopia.trials import TrialRegistry
 
     class _TrialCounter:
+        """The registry is built on FIRST USE, not at construction (D-112).
+
+        ``TrialRegistry()`` imports mlflow, a services-node dependency CI does
+        not install. Building it eagerly here made ``build_deployments()``
+        — merely *describing* the deployments — hard-require mlflow, which
+        broke every PR's py3.11 check the moment Tracks AK and AV met.
+
+        Deferring is also the better design independent of CI: a deployment
+        DEFINITION should not need a live tracking server. The registry is
+        needed when a mentor run actually counts trials, and that is when it
+        is now built. The failure mode is unchanged for a real run — a
+        missing mlflow still raises there, loudly, at the point it matters.
+        """
+
         def __init__(self) -> None:
-            self._registry = TrialRegistry()
+            self._registry: Any = None
 
         def current(self) -> int:
+            if self._registry is None:
+                self._registry = TrialRegistry()
             return self._registry.trial_count()
 
     class _NotBuilt:
