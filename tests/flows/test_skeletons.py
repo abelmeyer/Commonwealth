@@ -1,20 +1,21 @@
-"""The other four standing loops (SPEC §16) are honest skeletons: real
-schedule + dependency metadata, no pretending to work.
+"""The two loops still out of this track's scope (SPEC §16) remain honest
+skeletons: real schedule + dependency metadata, no pretending to work.
+Recorder-health and nightly-QC are Track AK's wiring, not this one's — see
+``flows/recorder_flow.py``/``flows/qc_flow.py``. The Mentor and
+Allocator/Report loops graduated to real code in this track; their schedule
+and dependency-declaration tests live in ``test_mentor_flow.py`` and
+``test_allocator_flow.py``.
 """
 from __future__ import annotations
 
 import pytest
 
-from flows.allocator_flow import ALLOCATOR_LOOP, allocator_flow
-from flows.mentor_flow import MENTOR_LOOP, mentor_flow
 from flows.qc_flow import QC_LOOP, qc_flow
 from flows.recorder_flow import RECORDER_LOOP, recorder_flow
 
 ALL_SKELETONS = (
     (RECORDER_LOOP, recorder_flow),
     (QC_LOOP, qc_flow),
-    (MENTOR_LOOP, mentor_flow),
-    (ALLOCATOR_LOOP, allocator_flow),
 )
 
 
@@ -27,14 +28,6 @@ def test_skeleton_declares_a_schedule(skeleton, fn):
 def test_skeleton_does_not_pretend_to_work(skeleton, fn):
     with pytest.raises(NotImplementedError):
         fn()
-
-
-def test_allocator_depends_on_warden_and_qc_and_recorder():
-    assert set(ALLOCATOR_LOOP.depends_on) == {"recorder-health", "nightly-qc", "warden-sweep"}
-
-
-def test_mentor_depends_on_qc():
-    assert "nightly-qc" in MENTOR_LOOP.depends_on
 
 
 def test_qc_depends_on_recorder():
