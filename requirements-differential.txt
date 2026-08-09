@@ -1,0 +1,20 @@
+# Differential-testing oracle for gamemaker/ statistics (D-095, Track W).
+#
+# empyrical is a dev-dependency ONLY: it is a test oracle we compare our own
+# Gamemaker math against, never a runtime import (D-010 forbids importing a
+# third-party implementation of statistics that feed a verdict; the point of
+# this suite is to check our from-scratch math against an independent one,
+# not to depend on it). gamemaker/ has no import of empyrical anywhere.
+#
+# Not installed in CI (D-088): the tests in tests/differential/ open with
+# pytest.importorskip("empyrical") and skip cleanly when this file was not
+# installed. Run by hand: pip install -r requirements-differential.txt.
+#
+# empyrical 0.5.5's own code (np.NINF in stats.py) was removed in NumPy 2.0,
+# so it needs numpy<2 — pinned below. This constrains the empyrical virtualenv
+# only; it does not touch requirements-core.txt or any runtime pin.
+
+-r requirements-dev.txt
+
+numpy<2
+empyrical==0.5.5
