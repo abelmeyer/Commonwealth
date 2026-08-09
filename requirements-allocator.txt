@@ -1,0 +1,41 @@
+# Allocator — mean-CVaR / mean-variance convex programs (SPEC §11, D-029, D-095).
+#
+# allocator/ is a standalone package: it imports nothing from this repository
+# and nothing outside the standard library, numpy and cvxpy. It gets its own
+# requirements file rather than extending requirements-core.txt, following the
+# same layering as requirements-missioncontrol.txt and requirements-edgar.txt
+# (D-031).
+#
+# cvxpy is NOT in requirements-dev.txt, so CI does not install it and
+# tests/allocator/test_cvar.py skips there (D-088). Everything else in the
+# allocator suite — the risk-parity baseline, the Ledoit-Wolf estimator, the
+# drawdown ladder, the regime hysteresis gate, the live-only API guards and the
+# no-capital-access source scan — needs only numpy and runs in CI. That split is
+# deliberate: D-088's lesson is that a whole module hidden behind an
+# importorskip stops being tested without anyone noticing, so only the module
+# that genuinely needs the native dependency is gated on it.
+#
+# Per D-088 this file's tests are run BY HAND at review time. To run the full
+# allocator suite including the convex programs:
+#
+#     python -m pip install -r requirements-allocator.txt
+#     python -m pytest tests/allocator -q -rs
+#
+# D-095 flagged riskfolio-lib alongside cvxpy for this work. It is deliberately
+# NOT adopted: the mean-CVaR program is ~30 lines of Rockafellar-Uryasev
+# epigraph form against cvxpy directly, and writing it out keeps the objective,
+# the constraints and the scenario semantics visible in our own source where the
+# tests can check them against an independently written reference formulation.
+# A wrapper would have moved the part worth auditing behind an API.
+
+-r requirements-core.txt
+
+# numpy arrives transitively via pandas in requirements-core.txt, but this
+# package imports it directly, so it is declared directly.
+numpy>=1.24
+
+# Convex solver for the mean-CVaR and mean-variance programs. cvxpy ships
+# CLARABEL/SCS, so no separate solver install is needed; SPEC §11 (D-029) records
+# that CPU is sufficient at ~100-asset scale and that GPU acceleration was
+# rejected as buying nothing.
+cvxpy>=1.4,<2
