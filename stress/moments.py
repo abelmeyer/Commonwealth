@@ -146,8 +146,10 @@ def theoretical_funding_mean(spec: StressSpec, asset: str) -> float:
     ``f[t] = f[t-1] + κΔt(θ[s_t] − f[t-1]) + noise`` gives
     ``E[f] = (1−κΔt)E[f] + κΔt·Σ_s π_s θ_s``, so ``E[f] = Σ_s π_s θ_s`` — the
     mean does not care how fast the rate reverts, only where it reverts to.
-    Because the generator starts the rate *at* that value, the mean is
-    stationary from step 0, not after a burn-in.
+    Because the generator starts the rate *at* that value by default, the mean
+    is stationary from step 0 rather than after a burn-in; a spec that sets
+    ``FundingParams.initial_rate`` explicitly, or pins its initial regime,
+    converges to this instead of starting there.
     """
     params = spec.assets[spec.index_of(asset)].funding
     if params is None:
