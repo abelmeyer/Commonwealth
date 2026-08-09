@@ -82,3 +82,6 @@ happen, as far as every other session and every future session is concerned.
   Rounds 9-10 merging; the worker buildout phase is ending.
 - 2026-08-09 ~08:50 UTC — INTEGRATOR: #77-#88 ALL MERGED (Rounds 9+10 complete). D-107 flake fixed
   (was failing every PR's py3.9). Round 11 (AW/AX) is GO. Operator closed AK/AL/AN/AO/AP + rest.
+- 2026-08-09 ~09:15 UTC — OPERATOR DECISION: first real trial (T-0002, H2 order-flow imbalance)
+  WAITS for the 72h clock to complete ~08-12 04:55 UTC. Recorded D-111. Rounds 11+12 launched
+  (AW/AX/AY/AZ/BA/BB/BC/BD). Reconcile side/symbol bug fixed (#90, D-110).

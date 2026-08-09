@@ -3,7 +3,7 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-09 (gauntlet steps 1-7 all merged, 2,226 tests; book_l2 rebuild verified 18.75 GB -> 0.193 GB; Round 7 chartered — **SESSION HANDOFF at the end of this file**)
+**Last updated:** 2026-08-09 (Rounds 1-10 merged, #1-#90; Rounds 11-12 in flight; **first real trial = T-0002, scheduled for after the 72h clock completes ~08-12 04:55 UTC**) — **SESSION HANDOFF at the end of this file, read it first**
 **Current phase:** Phase 0 — Pre-registration + recorder
 **Overall status:** 🟠 **Recording on the VPS, but the 72h clock has now broken twice today: manual restarts at 06:17/06:18 (D-076), then a REAL 15-minute all-symbol gap 07:01–07:16 UTC (D-077, suspected CPU starvation by the runaway pre-adaptive QC scan). Clock runs from 2026-08-06 07:16:05 UTC → completes ~2026-08-09 07:16 UTC.** ⚠️ Kalshi feeds silent from ~07:08 in the same report — poller liveness unverified (D-077) (`commonwealth-recorder`, 64.225.31.215, NYC3, node=vps-nyc3, Kraken 3 symbols, max_depth=10, `Restart=always`). The clock survives crashes, reboots and a closed laptop; what it does not survive is a manual restart, which is what happened. MLflow counter live (N=0); Supabase live; Slack alerts delivering; **D3 RECORDING CONTINUOUSLY** — `commonwealth-kalshi` systemd unit active on the VPS since 2026-08-06 (347 markets/cycle, 7,777 book rows, 36,243 trades). All eight worker tracks (round 1 + round 2) merged. ✅ **The QC audit WORKS** — after the OOM (D-071), the stall (D-075) and the venue-case bug (D-076), the adaptive build produced the first real 2h and 24h reports on 2026-08-06; the 24h gap detail is analyzed in D-077.
 **Test suite:** **1,723 passed, 1 skipped** (the one skip is the streamlit-gated dashboard test; reproducing the full count needs `-r requirements-dev.txt -r requirements-optionslab.txt -r requirements-services.txt -r requirements-missioncontrol.txt` — without them the suite shows fewer, honestly reported); run `python -m pytest`
@@ -181,32 +181,40 @@
 ---
 
 
-## SESSION HANDOFF — 2026-08-09 (build-out complete, read this first)
+## SESSION HANDOFF — 2026-08-09 (read this first)
 
-**Rounds 1-10 are FULLY MERGED (#1-#88).** The platform build-out is done:
-recorder+QC (edge-aware, D-103), full Gamemaker + 7-step gauntlet, Arena with
-queue fills and Amendment-4-measured costs, sweep/trials, intake→funnel→
-lifecycle, mentors, MiroFish, allocator (approved), village primitives +
-paper execution adapter, reconcile, chronicle, ledger, observatory (+vol
-input), options lab, MC pages wired to real records, schema+seam, D2, all
-five standing loops, stress paths, property harness. See D-085..D-108.
+**THE NEXT MILESTONE IS SCHEDULED, NOT BLOCKED.**
 
-**Round 11 is GO**: AW (red team) + AX (paper) — top of parallel-tracks.md.
+**2026-08-12 ~04:55 UTC — the 72h zero-gap clock completes** (started 08-09
+04:54:47, D-101). Until then: **do NOT restart `commonwealth-recorder`.**
+When it completes: tick the Phase 0 acceptance, then run the FIRST REAL
+TRIBUTE.
 
-**Integrator queue**: reconcile side/symbol matching fix (D-106 — property
-harness found fills match on qty+price only; must land before Phase 7);
-review/merge AW+AX; then draft the H1 manifest for operator approval — the
-first REAL trial spend, irreversible, operator-gated.
+**The first tribute is T-0002 (order-flow imbalance, H2) — NOT H1** (D-111).
+H1 needs funding data; Kraken spot has none (perp connector ~Phase 4). T-0002
+is runnable on `fixtures/real/`, its manifest passes the linter, and the
+operator decided on 2026-08-09 to wait for the fuller window rather than run
+on two days with the D-101 recorder gap inside it. Running it SPENDS TRIAL #1
+— irreversible, N increments permanently, operator-gated.
 
-**Operator-gated tail**: H1 judgment; apply migrations to Supabase; install
-deploy/ systemd units; 72h acceptance completes ~2026-08-12 04:55 UTC (clock
-started 08-09 04:54:47 — do NOT restart the recorder before then); Phase 7+.
+**State**: Rounds 1-10 fully merged (#1-#90). Round 11 (AW red team, AX paper)
+and Round 12 (AY fill-sim validation, AZ Bench, BA factors, BB optimizer
+[BUILD-ONLY, needs operator approval to merge], BC memo, BD live-LLM seam) are
+in flight. The integrator queue is EMPTY: the reconcile side/symbol bug is
+fixed (#90, D-110) and the phase checklists are reconciled (D-109).
+
+**After the clock, the remaining work is almost entirely operator-gated**:
+tribute judgments (trial spends), applying migrations to Supabase, installing
+`deploy/` systemd units, the D-007 equities data source decision, a Deribit
+feed for the Options Lab, 5 real MiroFish forecasts, and everything Phase 7+
+(live capital, human approval per CLAUDE.md).
 
 **Watch out**: local pytest ghost-ERRORs after branch-hopping are stale
-__pycache__ — fresh-checkout CI is authoritative (bit twice: mirofish, tributes).
-Never pipe pytest to tail and read $? (three strikes this session). CI runs
-two numpy builds — derived tolerances must state "same binary" assumptions
-(D-107).
+`__pycache__` — fresh-checkout CI is authoritative (bit twice). Never pipe
+pytest to `tail` and read `$?` (three strikes). CI runs two numpy builds —
+derived tolerances must state their "same binary" assumption (D-107).
+Directory grants must be disjoint across ALL in-flight rounds, not just
+within one (D-106).
 
-**Standing obligation**: D-065 status token has NO expiration — tell the
-operator explicitly if the channel becomes unnecessary.
+**Standing obligation**: the D-065 status token has NO expiration — tell the
+operator explicitly if the channel ever becomes unnecessary.
