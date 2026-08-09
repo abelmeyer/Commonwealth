@@ -1,0 +1,34 @@
+"""District 2 — US equities L/S, PAPER via Alpaca paper API (SPEC §4).
+
+Public surface:
+
+* ``D2District`` — the SPEC §4 ``District`` protocol implementation
+  (district.py), composing everything below.
+* ``D2Universe`` / ``load_listings`` — PIT membership over
+  ``config/d2_universe.yaml``, wrapping ``cornucopia.loaders.PITUniverse``
+  (universe.py).
+* ``EquityDataSource`` / ``FixtureEquityDataSource`` — the D-007 seam: the
+  interface a real survivorship-free data source implements, and today's
+  deterministic fixture placeholder (datasource.py).
+* ``NYSECalendar`` — a procedural US equity trading calendar (calendar.py).
+* ``D2CostModel`` — the SPEC §6 cost aggregate for D2 (costs.py).
+* ``PaperExecutionAdapter`` — a no-network, no-credential execution stub
+  (execute.py); SPEC §4: "Never live in v1."
+"""
+from .calendar import NYSECalendar
+from .costs import D2CostModel
+from .datasource import EquityDataSource, FixtureEquityDataSource
+from .district import D2District
+from .execute import PaperExecutionAdapter
+from .universe import D2Universe, load_listings
+
+__all__ = [
+    "D2CostModel",
+    "D2District",
+    "D2Universe",
+    "EquityDataSource",
+    "FixtureEquityDataSource",
+    "NYSECalendar",
+    "PaperExecutionAdapter",
+    "load_listings",
+]
