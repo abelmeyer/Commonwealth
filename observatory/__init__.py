@@ -9,19 +9,28 @@ predicates (SPEC §9, ``lifecycle.predicates``) — both read the flat
 metric-name readings this package documents in ``observatory.metrics`` and
 emits via ``RegimeReading.readings()``.
 
+Track AR added an optional fourth input: a fitted ``options_lab`` vol
+surface's level/skew/term slope (``observatory.vol_regime``), on the same
+interpretable footing as the original four features. Still no Kronos.
+
 Public surface:
 
-* ``RegimeEngine.label(price=..., funding=..., volume=..., eval_ts=...)`` —
-  the entry point. Inputs are PIT frames (``observatory.timeseries``).
+* ``RegimeEngine.label(price=..., funding=..., volume=..., eval_ts=...,
+  vol_surface=...)`` — the entry point. ``price``/``funding``/``volume`` are
+  PIT frames (``observatory.timeseries``); ``vol_surface`` is an optional
+  fitted ``options_lab.vol_surface.SurfaceFit``.
 * ``RegimeReading`` — one point-in-time label, with full evidence.
 * ``EngineConfig`` — every threshold, overridable.
 * ``observatory.metrics`` — the documented, append-only metric-name contract.
+* ``observatory.vol_regime`` — the vol-surface feature extraction
+  ``RegimeEngine.label`` calls when given a surface.
 """
 from __future__ import annotations
 
 from . import metrics
 from .engine import EngineConfig, RegimeEngine, RegimeReading
 from .timeseries import TwoTimestampViolation, validate_pit_frame
+from .vol_regime import VolRegimeFeatures, vol_regime_features
 
 __all__ = [
     "EngineConfig",
@@ -29,5 +38,7 @@ __all__ = [
     "RegimeReading",
     "TwoTimestampViolation",
     "validate_pit_frame",
+    "VolRegimeFeatures",
+    "vol_regime_features",
     "metrics",
 ]

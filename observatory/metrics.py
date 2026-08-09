@@ -29,6 +29,21 @@ LIQUIDITY_PROXY = "observatory.liquidity_proxy"
 GROWTH_PROXY = "observatory.growth_proxy"
 """Trailing simple return of price (observatory.features.growth_proxy)."""
 
+VOL_SURFACE_LEVEL = "observatory.vol_surface_level"
+"""ATM implied vol of the front slice of a fitted surface
+(observatory.vol_regime.vol_regime_features). NaN when no surface is
+supplied to RegimeEngine.label."""
+
+VOL_SURFACE_SKEW = "observatory.vol_surface_skew"
+"""ATM d(implied vol)/d(log-forward-moneyness) of the front slice
+(observatory.vol_regime.vol_regime_features). NaN when no surface is
+supplied to RegimeEngine.label."""
+
+VOL_SURFACE_TERM_SLOPE = "observatory.vol_surface_term_slope"
+"""Back-slice ATM vol minus front-slice ATM vol (observatory.vol_regime
+.vol_regime_features). NaN when no surface is supplied, or when the
+supplied surface has only one maturity."""
+
 # --- the regime verdict itself ---------------------------------------------
 REGIME_CONFIDENCE = "observatory.regime_confidence"
 """Confidence in the current label, in [0, 1] (observatory.engine.RegimeReading)."""
@@ -44,6 +59,11 @@ REGIME_GROWTH_CONTRACTION = "growth_contraction"
 REGIME_LIQUIDITY_DRAIN = "liquidity_drain"
 REGIME_FUNDING_INVERSION = "funding_inversion"
 REGIME_VOL_SPIKE = "vol_spike"
+REGIME_VOL_SURFACE_STRESS = "vol_surface_stress"
+"""Elevated options-implied level, steepening skew, or term-structure
+backwardation on a fitted, arbitrage-checked surface (observatory
+.vol_regime). Appended after the original five labels -- see the
+append-only note below; this does not change any existing REGIME_ID."""
 
 REGIME_LABELS: Tuple[str, ...] = (
     REGIME_CALM,
@@ -52,6 +72,7 @@ REGIME_LABELS: Tuple[str, ...] = (
     REGIME_LIQUIDITY_DRAIN,
     REGIME_FUNDING_INVERSION,
     REGIME_VOL_SPIKE,
+    REGIME_VOL_SURFACE_STRESS,
 )
 """Append-only, same reason as the metric name constants: REGIME_ID is this
 tuple's index, so reordering or removing an entry changes the meaning of

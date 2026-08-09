@@ -24,6 +24,19 @@ growth regimes) and its score becomes the label's confidence. If nothing
 trips, the label is ``calm`` with confidence equal to how far the
 *closest-to-tripping* condition sits from its threshold — near a threshold
 but not over it reads as low-confidence calm, not high-confidence calm.
+
+**The vol-surface conditions are the one exception to "NaN never inflates
+calm confidence."** They read ``observatory.vol_regime`` features, which
+exist only when a caller passes ``vol_surface=...`` to ``label()`` — the
+overwhelming majority of callers today do not, since options_lab is a
+separate, newer input. Docking every one of those callers' calm confidence
+for a feature category they never intended to use would be a regression,
+not honesty, so ``label()`` excludes the three vol-surface conditions from
+the closest-to-tripping computation specifically when no surface was
+supplied. A surface that WAS supplied but genuinely lacks enough term
+structure (a single-maturity fit, so ``term_slope`` is NaN) still
+participates normally — that NaN is a real data gap, not an unused feature
+category, and dampens calm confidence exactly as every other NaN here does.
 """
 from __future__ import annotations
 
@@ -32,9 +45,24 @@ from typing import Dict, Mapping, Optional, Tuple
 
 import pandas as pd
 
+from options_lab.vol_surface import SurfaceFit
+
 from . import metrics as M
 from .features import funding_stress, growth_proxy, liquidity_proxy, realized_vol
 from .timeseries import validate_pit_frame
+from .vol_regime import vol_regime_features
+
+# Metrics that only exist when a caller passes a fitted surface. Excluded
+# from the calm-confidence "how close did the nearest condition come"
+# computation whenever no surface was supplied (see label()) so that callers
+# who never wire options_lab -- the overwhelming majority today -- see the
+# same calm confidence as before this feature existed. A surface that WAS
+# supplied but produced a genuine NaN (e.g. term_slope on a single-maturity
+# surface) still participates normally, same as any other insufficient-data
+# NaN elsewhere in this engine.
+_VOL_SURFACE_METRICS = frozenset(
+    {M.VOL_SURFACE_LEVEL, M.VOL_SURFACE_SKEW, M.VOL_SURFACE_TERM_SLOPE}
+)
 
 
 @dataclass(frozen=True)
@@ -92,10 +120,39 @@ class EngineConfig:
     growth_contraction_threshold: float = -0.05
     growth_scale: float = 0.05
 
+    # Vol-surface thresholds (observatory.vol_regime). Same placeholder status
+    # as every other threshold in this class -- pending calibration against
+    # recorded options data, which does not exist yet. Rough starting points
+    # only: crypto ATM IV commonly runs 40-90% annualized, so a level north of
+    # 100% is a plausible "elevated" read; +-0.5 vol-per-log-moneyness is a
+    # steep but not extreme 25-delta-style skew; 3 vol points of backwardation
+    # between the front and back fitted maturities is a modest inversion.
+    vol_surface_level_threshold: float = 1.00
+    vol_surface_level_scale: float = 0.50
+    vol_surface_skew_threshold: float = -0.50
+    vol_surface_skew_scale: float = 0.50
+    vol_surface_term_slope_threshold: float = -0.03
+    vol_surface_term_slope_scale: float = 0.05
+
     def conditions(self) -> Tuple[_Condition, ...]:
-        """Priority order = tie-break order: risk regimes before growth regimes."""
+        """Priority order = tie-break order: risk regimes before growth regimes.
+
+        The three vol-surface conditions share ``REGIME_VOL_SURFACE_STRESS``
+        as their label but each reads a distinct metric with its own
+        threshold -- an elevated options-implied level, a steepening skew,
+        and a backwardated term structure are three independent ways the
+        options market can be pricing stress, and any one of them winning is
+        enough to earn the label; ``RegimeReading.explanation`` names
+        whichever one actually tripped.
+        """
         return (
             _Condition(M.REGIME_VOL_SPIKE, M.REALIZED_VOL, self.vol_threshold, self.vol_scale, ">="),
+            _Condition(M.REGIME_VOL_SURFACE_STRESS, M.VOL_SURFACE_LEVEL, self.vol_surface_level_threshold,
+                       self.vol_surface_level_scale, ">="),
+            _Condition(M.REGIME_VOL_SURFACE_STRESS, M.VOL_SURFACE_SKEW, self.vol_surface_skew_threshold,
+                       self.vol_surface_skew_scale, "<="),
+            _Condition(M.REGIME_VOL_SURFACE_STRESS, M.VOL_SURFACE_TERM_SLOPE,
+                       self.vol_surface_term_slope_threshold, self.vol_surface_term_slope_scale, "<="),
             _Condition(M.REGIME_FUNDING_INVERSION, M.FUNDING_STRESS, self.funding_invert_threshold,
                        self.funding_invert_scale, "<="),
             _Condition(M.REGIME_LIQUIDITY_DRAIN, M.LIQUIDITY_PROXY, self.liquidity_drain_threshold,
@@ -145,6 +202,7 @@ class RegimeEngine:
         funding: pd.DataFrame,
         volume: pd.DataFrame,
         eval_ts: pd.Timestamp,
+        vol_surface: Optional[SurfaceFit] = None,
     ) -> RegimeReading:
         """Label the regime as of ``eval_ts`` using only ``known_ts <= eval_ts`` data.
 
@@ -153,6 +211,20 @@ class RegimeEngine:
         proxy, funding feeds funding stress, volume feeds the liquidity
         proxy. Each is validated independently so a leak in one series
         cannot be masked by clean data in another.
+
+        ``vol_surface`` is an optional fitted surface (``options_lab
+        .vol_surface.fit_svi_surface``); when supplied its level/skew/term
+        slope (``observatory.vol_regime``) become three more features on the
+        same footing as the four above. Omitted, they read as NaN and cannot
+        trip a condition, same as any other feature this engine has not been
+        given enough data to compute -- and (unlike a genuine data gap) they
+        are also excluded from the calm-confidence "how close did we come"
+        computation, so a caller that never wires options_lab sees exactly
+        the calm confidence it saw before this parameter existed. A
+        ``vol_surface`` flagged arbitrageable by its own fit is refused, not
+        silently consumed: ``observatory.vol_regime.vol_regime_features``
+        raises ``options_lab.arbitrage.ArbitrageError`` and this method does
+        not catch it.
         """
         if eval_ts.tzinfo is None:
             raise ValueError("eval_ts must be tz-aware (UTC)")
@@ -171,6 +243,15 @@ class RegimeEngine:
             ),
             M.GROWTH_PROXY: growth_proxy(price, eval_ts, cfg.growth_window),
         }
+        if vol_surface is not None:
+            surface_features = vol_regime_features(vol_surface)
+            feature_values[M.VOL_SURFACE_LEVEL] = surface_features.level
+            feature_values[M.VOL_SURFACE_SKEW] = surface_features.skew
+            feature_values[M.VOL_SURFACE_TERM_SLOPE] = surface_features.term_slope
+        else:
+            feature_values[M.VOL_SURFACE_LEVEL] = float("nan")
+            feature_values[M.VOL_SURFACE_SKEW] = float("nan")
+            feature_values[M.VOL_SURFACE_TERM_SLOPE] = float("nan")
 
         conditions = cfg.conditions()
         thresholds = {c.metric: c.threshold for c in conditions}
@@ -187,7 +268,11 @@ class RegimeEngine:
                 f"{winner.threshold:.6g} (confidence={confidence:.3f})"
             )
         else:
-            closest_score = max(s for _, _, s in scored)  # <= 0.0 since nothing tripped
+            closest_candidates = [
+                s for _, c, s in scored
+                if vol_surface is not None or c.metric not in _VOL_SURFACE_METRICS
+            ]
+            closest_score = max(closest_candidates)  # <= 0.0 since nothing tripped
             label = M.REGIME_CALM
             confidence = max(0.0, min(1.0, -closest_score))
             explanation = f"calm: no condition tripped (confidence={confidence:.3f})"
