@@ -23,6 +23,25 @@ def _norm_pdf(x: float) -> float:
     return math.exp(-0.5 * x * x) / _SQRT_2PI
 
 
+def normalized_call_price(log_moneyness: float, total_variance: float) -> float:
+    """Black call price in units of the forward, as a function of ``(k, w)`` only.
+
+    ``k = log(K / F)`` and ``w = sigma**2 * T`` are the only two quantities a
+    Black call price depends on once it is expressed as a fraction of the
+    forward and stripped of discounting: ``C = D * F * c(k, w)``. This is the
+    natural coordinate system for a volatility surface — a slice IS a map from
+    ``k`` to ``w`` — so the surface and arbitrage code price through here
+    rather than round-tripping a spot, a rate and a dividend yield that would
+    only cancel again.
+    """
+    if total_variance <= 0.0:
+        raise ValueError(f"total_variance must be positive, got {total_variance}")
+    sqrt_w = math.sqrt(total_variance)
+    d1 = (-log_moneyness + 0.5 * total_variance) / sqrt_w
+    d2 = d1 - sqrt_w
+    return _norm_cdf(d1) - math.exp(log_moneyness) * _norm_cdf(d2)
+
+
 def _d1_d2(spec: OptionSpec) -> tuple[float, float]:
     S, K, T, r, sigma, q = (
         spec.spot,
