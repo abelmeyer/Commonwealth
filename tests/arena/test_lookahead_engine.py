@@ -22,6 +22,7 @@ import pandas as pd
 
 from cornucopia.recorder import schemas as S
 
+from arena.book import BookTracker, BookView
 from arena.engine import Engine, EventContext
 from arena.events import build_event_stream
 from arena.orders import Order, Side
@@ -33,11 +34,31 @@ ASSET = "BTC-USDT-PERP"
 
 def test_event_context_is_a_sealed_surface():
     """The only fields on EventContext are the current event, its known_ts,
-    a mid-price snapshot, and the portfolio — nothing that could reach a
-    future event exists on the object at all.
+    a mid-price snapshot, the portfolio, and a read-only book view —
+    nothing that could reach a future event exists on the object at all.
+
+    This assertion is exact on purpose. Adding a field here is the easiest
+    way to open a leak, so it should require a deliberate edit to this test
+    and an argument for why the new surface cannot reach forward in time.
     """
     field_names = {f.name for f in dataclasses.fields(EventContext)}
-    assert field_names == {"event", "known_ts", "mid_prices", "portfolio"}
+    assert field_names == {"event", "known_ts", "mid_prices", "portfolio", "book"}
+
+
+def test_the_book_view_exposes_reads_only_and_cannot_desequence_the_book():
+    """``book`` (Track X) is the one field added since D-069 sealed this
+    surface, and it is a view rather than the tracker for exactly that
+    reason: a strategy that could call ``observe``/``flush`` could replay or
+    skip ticks under the fill model reading the same tracker.
+
+    The view holds current committed state and nothing else — no event list,
+    no future rows — so the sealed-surface argument is unchanged.
+    """
+    view = BookTracker().view()
+    for mutator in ("observe", "flush", "_accumulate", "_commit"):
+        assert not hasattr(view, mutator), f"BookView must not expose {mutator}"
+    assert set(BookView.__slots__) == {"_tracker"}
+    assert not hasattr(view._tracker, "events")
 
 
 def test_mid_price_snapshot_is_immune_to_later_mutation():
