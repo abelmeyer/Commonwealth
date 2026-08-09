@@ -1,0 +1,15 @@
+# Tribute intake — manifest -> Supabase system-of-record (SPEC §7, Track Q).
+#
+# intake/ is a standalone package, never imported by cornucopia/ or any other
+# package, so it gets its own requirements file rather than extending
+# requirements-core.txt (D-031's layering principle, same pattern as
+# requirements-missioncontrol.txt / requirements-edgar.txt).
+# intake/registrar.py imports supabase-py lazily inside build_client(), never
+# at module load, so the test suite runs on requirements-core alone (tests
+# use a fake client, tests/intake/fakes.py) and CI's install is untouched. A
+# node that actually registers tributes against a live project installs this
+# file.
+
+-r requirements-core.txt
+
+supabase>=2.6,<3
