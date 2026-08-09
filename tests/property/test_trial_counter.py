@@ -256,6 +256,11 @@ class TrialCounterMachine(RuleBasedStateMachine):
                 assert cell <= self.registry.trial_count(district=district)
 
 
+# This machine pins its own example budget rather than inheriting the profile's.
+# One example here is a 14-operation sequence with a full counter scan after every
+# step, so it is worth roughly an order of magnitude more than one example of a
+# single-shot property — including under HYPOTHESIS_PROFILE=hunt, where inheriting
+# 1000 would dominate the whole suite's runtime for very little extra coverage.
 TrialCounterMachine.TestCase.settings = settings(
     max_examples=25,
     stateful_step_count=14,

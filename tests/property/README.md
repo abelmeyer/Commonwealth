@@ -36,8 +36,12 @@ pip install -r requirements-property.txt
 python -m pytest tests/property -q
 ```
 
-Roughly 25 seconds. Every test is marked `property`, so `-m property` selects
-exactly this directory and `-m "not property"` excludes it.
+Roughly 40 seconds from cold (no `.hypothesis/` example database). Every test is
+marked `property`, so `-m property` selects exactly this directory and
+`-m "not property"` excludes it.
+
+Note that `pytest.ini` already puts `-q` in `addopts`, so adding another `-q`
+gives you `-qq` and silently drops the final "N passed" line.
 
 To actually hunt for new counterexamples — 1000 examples per property,
 randomized — run the deep profile deliberately:
@@ -46,7 +50,10 @@ randomized — run the deep profile deliberately:
 HYPOTHESIS_PROFILE=hunt python -m pytest tests/property -q
 ```
 
-A few minutes. `--hypothesis-profile=hunt` works too.
+Tens of minutes. `--hypothesis-profile=hunt` works too. One exception: the
+`RuleBasedStateMachine` in `test_trial_counter.py` pins its own budget of 25
+examples, because one of its examples is a 14-operation sequence rather than a
+single call.
 
 ## Why the default profile is deterministic
 

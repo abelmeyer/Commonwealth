@@ -254,7 +254,15 @@ def test_an_off_enum_book_side_is_always_rejected(payload, bad_side):
 
 @given(
     payload=conforming_frames(channel=S.CHANNEL_KALSHI_BOOK),
-    bad_price=st.one_of(st.integers(max_value=0), st.integers(min_value=100)),
+    # Bounded to what an int64 price column can hold. An unbounded strategy here
+    # generates 2**63, which pandas cannot store in the column at all — the
+    # assignment blows up before the schema is ever consulted, so the example
+    # tests pandas rather than the contract. Out-of-range-for-the-venue is the
+    # property; out-of-range-for-the-dtype is a different (and untestable) one.
+    bad_price=st.one_of(
+        st.integers(min_value=-1_000_000, max_value=0),
+        st.integers(min_value=100, max_value=1_000_000),
+    ),
 )
 def test_a_kalshi_price_outside_one_to_ninetynine_cents_is_rejected(payload, bad_price):
     """Kalshi YES contracts live on [1, 99] cents. A 0 or a 100 is a resolved
