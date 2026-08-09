@@ -4,9 +4,14 @@ Mirrors ``cornucopia/qc/flows.py``'s ``serve_flows``: ``prefect`` is imported
 lazily (or, for tests, injected) so importing this module — and every other
 module in this package — never requires Prefect to be installed. ``serve``
 is the only function in this package that binds real Prefect decorators
-around the pure logic in ``warden.py``, ``mentor_flow.py``,
-``allocator_flow.py``, and the two remaining honest skeletons; nothing here
-runs a flow body at import time.
+around the pure logic in ``warden.py``, the two delegated loops (``qc_flow``,
+``recorder_flow`` — Track AK, real logic delegated to ``cornucopia.qc.flows``,
+never reimplemented) and the two loops with native bodies (``mentor_flow``,
+``allocator_flow`` — Track AV); nothing here runs a flow body at import time.
+
+All five loops are real as of Tracks T + AK + AV. None of them pretends:
+the Mentor loop drafts and never registers; the Allocator/Report loop
+proposes and never applies; the recorder is never touched by any of them.
 
 Three loops are real: the Warden (``warden.run_once``), the Mentor loop
 (``mentor_flow.run_once``), and the Allocator/Report loop
@@ -24,12 +29,14 @@ not-yet-built production infrastructure each loop's own
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Optional, Union
 
 from . import allocator_flow, mentor_flow, warden
 from .qc_flow import QC_LOOP
 from .recorder_flow import RECORDER_LOOP
-from .skeleton import LoopSkeleton
+from .skeleton import LoopSkeleton, WiredLoop
+
+StandingLoop = Union[LoopSkeleton, WiredLoop]
 
 SKELETONS = (RECORDER_LOOP, QC_LOOP)
 
@@ -106,7 +113,7 @@ def build_deployments(
     return deployments
 
 
-def _skeleton_deployment(flow, skeleton: LoopSkeleton):
+def _skeleton_deployment(flow, skeleton: StandingLoop):
     @flow(name=skeleton.name)
     def _skeleton_flow() -> None:
         skeleton.run()

@@ -2,23 +2,19 @@
 
 Owned exclusively by this package (and ``tests/flows/``) — nothing here edits
 ``lifecycle/``, ``cornucopia/``, ``mentors/``, ``allocator/``, ``reconcile/``,
-or any other existing package; it only imports them. As of this writing
-``lifecycle/`` (Phase 6, SPEC §9) has not been built yet by whichever track
-owns it, so every integration point this package needs from it — the
-Cryochamber registry, single-predicate evaluation, and re-entry — is
-expressed as a small duck-typed contract in ``flows.contracts`` and imported
-lazily, at call time, exactly the way ``cornucopia/qc/flows.py`` already
-imports ``prefect`` lazily so the rest of the package works without it
-installed. Three loops are wired end-to-end today: ``flows/warden.py``, the
-Mentor loop (``flows/mentor_flow.py``, rate-limited drafting via
-``mentors/``), and the Allocator/Report loop (``flows/allocator_flow.py``,
-proposal-only over ``allocator/``+``reconcile/``) — each still leans on a
-duck-typed contract for whatever piece of its own infrastructure does not
-exist yet (see each module's docstring). The remaining two
-(``recorder_flow``, ``qc_flow``) are honest skeletons: real schedule +
-dependency metadata, ``NotImplementedError`` bodies. Nothing in this package
-is registered against a live Prefect server by importing it — that only
-happens in ``flows.deploy.serve``.
+or any other existing package; it only imports them. Integration points are
+expressed as small duck-typed contracts in ``flows.contracts`` and imported
+lazily, at call time, the way ``cornucopia/qc/flows.py`` already imports
+``prefect`` lazily. After Tracks T, AK and AV, ALL FIVE standing loops are
+real: the Warden (``flows/warden.py``, wired end-to-end natively),
+``recorder_flow`` and ``qc_flow`` (Track AK — wired by DELEGATION to the
+existing ``cornucopia.qc.flows`` machinery, ``check_health``/``run_once``,
+schedules read from ``QCConfig`` so they can never drift from the real
+config), and ``mentor_flow`` and ``allocator_flow`` (Track AV — real bodies:
+rate-limited drafting that never registers, and a report that PROPOSES
+allocations and never applies them). Nothing in this package is registered
+against a live Prefect server by importing it — that only happens in
+``flows.deploy.serve``.
 
 Two hard invariants apply to every module in this package (CLAUDE.md,
 SPEC §9/§16), enforced by convention and by ``tests/flows/test_invariants.py``:
