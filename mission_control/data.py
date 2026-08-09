@@ -95,6 +95,19 @@ class MissionControlReader:
         response = self._client.table("ledger").select("*").order("entry_date", desc=True).execute()
         return response.data
 
+    def trials(self, tribute_id: Optional[str] = None) -> "list[dict]":
+        """Mirror of MLflow-registered trials, optionally filtered to one tribute.
+
+        NOT the trial counter of record — MLflow remains that (SPEC §3); this
+        is the queryable mirror the Arena leaderboard reads to show a global
+        count without a live MLflow round-trip per page load.
+        """
+        query = self._client.table("trials").select("*")
+        if tribute_id is not None:
+            query = query.eq("tribute_id", tribute_id)
+        response = query.order("created_at", desc=True).execute()
+        return response.data
+
 
 def running_total_series(rows: "list[dict]") -> "list[dict]":
     """Ledger rows, oldest first, with a cumulative running-total column.
