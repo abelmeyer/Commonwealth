@@ -67,7 +67,7 @@
 - [ ] D3: Kalshi archive (books, trades, resolutions)
 - [ ] PIT universe functions (delisted included) all districts — **`PITUniverse` BUILT** (D-067): `from_records` + `from_store`, retirement dated `last_seen + stale_after`, relistings supported. Unticked because only D1 has data; D2/D3 wiring outstanding
 - [x] **Lookahead audit suite ×4 in CI, blocking  ← acceptance MET 2026-08-06** (D-067, PR #29). `tests/lookahead` = **36 passed, 0 skipped**; #1 future-NaN, #2 shuffle, #3 PIT-universe/delisted now have a real subject, #4 schema-contract unchanged. Integrator verified the oracle is falsifiable by re-implementing audit #1 independently and catching three leaks the worker never wrote (centered window, full-sample mean, shift(-1))
-- [ ] Nightly QC report generating
+- [ ] Nightly QC report generating — QC works (first reports 08-09, D-099/D-103 edge-aware); **unticked pending operator install of `deploy/` units** (#77)
 
 ### Phase 2 — Arena + cost stack
 - [x] **Event-driven backtester core** — `arena/` (D-069, PR #28): stream merged strictly on `known_ts`, sealed 4-field `EventContext`, injected cost model, portfolio with correct realized PnL on partial close/flip. Integrator verified `event_ts` is causally inert **and** that `known_ts` genuinely drives the loop (the converse, without which inertness is trivially true)
@@ -76,9 +76,9 @@
 - [x] **Impact model (square-root law, params documented)** — `costs/impact.py` (D-068): Y=1.0, *above* the cited literature band; `calibrate.py` deliberately ships **no** Y-from-data function so RULES §3's live-fills-only rule cannot be drifted around in code
 - [x] **Fees + funding accrual (per venue), Kalshi fee model** — `costs/fees.py` + `costs/funding.py` (D-068): Kraken entry tier 25/40 bps verified against RULES §3; Kalshi 100 @ 50¢ = $1.75 exact, rounds up; funding at recorded venue cadence (accrues on `event_ts` as outcome accounting — ratified in D-068, inert on spot)
 - [x] **Adverse-selection post-fill metric** — `costs/adverse.py` (D-068): markouts at +1s/+10s/+60s, each mid a PIT reconstruction
-- [ ] vectorbt sweep harness → MLflow (every cell = a trial)
+- [x] Sweep harness → MLflow (every cell = a trial) — **built as `sweep/` instead of vectorbt** (#42, D-085): every planned cell registered BEFORE execution; SystemExit mid-sweep still counts all 5
 - [ ] Fill sim validated against held-out recorded trades  ← acceptance — **blocked on real data**: every cost number so far is a documented GUESS and `costs.calibrate` has never run against the VPS store
-- [ ] Planted-leak strategy caught by shuffle test  ← acceptance — **substantially demonstrated** by Track F's audit #2 (full-peek and subtle 1s-peek pipelines both caught, ICs 0.24–1.0 vs honest 0.078), but left unticked honestly: that is the reference pipeline, not yet an Arena strategy running through `arena/`
+- [x] Planted-leak strategy caught by shuffle test  ← acceptance — **MET via a real Arena strategy** (#43, D-086): `_LeakyOracleStrategy` through the real Engine caught at full and subtle 1s peek; honest strategies pass; detection floor measured (~65% hit rate) and N_SHUFFLES retuned (D-092)
 
 ### Phase 3 — First tributes
 - [ ] T-0001 funding carry (D1) — manifest + full Arena output
@@ -87,14 +87,14 @@
 - [x] **Manifest linter in tools/** — `tools/lint_manifests.py` (D-056, PR #11): SPEC §7 required fields, enums, mechanism floor, kill_criteria pre-commitment, LOCKED holdout, status-conditional cryo/death blocks
 
 ### Phase 4 — Gamemakers
-- [ ] Purged K-fold CV with embargo (unit-tested vs. synthetic)
-- [ ] DSR reading N from MLflow (unit-tested: noise deflates to ~0)  ← acceptance
-- [ ] PBO via CSCV (unit-tested)
-- [ ] Sensitivity surface sweep + plateau check
-- [ ] Regime-split evaluation
-- [ ] LLM audit checklist (cheap tier) auto-filing reports
-- [ ] Prosecutor/defense workflow; one full cycle completed  ← acceptance
-- [ ] Planted overfit tribute killed by the gauntlet  ← acceptance
+- [x] Purged K-fold CV with embargo — `gamemaker/` (Track D + #47)
+- [x] DSR reading N from MLflow (noise deflates to ~0)  ← acceptance — `gamemaker/` + `cornucopia.trials` (#42/#47; revival increments N verified against the REAL registry, D-089)
+- [x] PBO via CSCV — `gamemaker/` (#47; planted overfit dies with cause `pbo`, #61)
+- [x] Sensitivity surface sweep + plateau check — `sweep/` + `gamemaker/plateau` (#42/#47; RULES Amendment 3)
+- [x] Regime-split evaluation — gauntlet step 5 (#47); planted regime failure freezes cryo/`wrong_regime` (#61)
+- [ ] LLM audit checklist (cheap tier) auto-filing reports — `audits/` MERGED with fake client, fail-closed (#52); **unticked only for the live cheap-tier client seam** (Round 12 Track BD)
+- [x] Prosecutor/defense workflow; one full cycle completed  ← acceptance — `prosecutor/` (#53) + full cycle inside the funnel (#61); charges cite planted evidence, clean dossier draws none
+- [x] Planted overfit tribute killed by the gauntlet  ← acceptance — #61: graveyard/`pbo` across five seeds; honest tribute ends `judged`, holdout `not run`
 
 ### Phase 5 — Victors' Village v1
 - [ ] Nautilus execution shell (D1) sharing the Arena feature package
@@ -106,19 +106,19 @@
 - [ ] 2 weeks live, zero reconciliation breaks / limit violations  ← acceptance
 
 ### Phase 6 — Mentors + lifecycle
-- [ ] Hypothesis grammar + Mentor pipeline (rate-limited, mechanism-required)
-- [ ] Cryochamber states + revival predicates in manifests
-- [ ] Warden nightly predicate evaluation + alerts
-- [ ] Backdated predicate-trip test auto-re-enters a tribute  ← acceptance
+- [x] Hypothesis grammar + Mentor pipeline (rate-limited, mechanism-required) — `mentors/` (#64): drafts only, zero cornucopia imports at runtime
+- [x] Cryochamber states + revival predicates in manifests — `lifecycle/` (#44, D-089)
+- [x] Warden nightly predicate evaluation + alerts — `flows/warden` (#54) wired for deploy (#77); ALL predicates must hold; alerts one-way
+- [x] Backdated predicate-trip test auto-re-enters a tribute  ← acceptance — #54: tripped predicates revive via `lifecycle.revival` (N increments); partial sets do NOT
 - [ ] Bench shadow-trading producing daily paper P&L  ← acceptance
-- [ ] MiroFish D3 integration; ≥5 pre-registered forecasts before resolution  ← acceptance
+- [ ] MiroFish D3 integration; ≥5 pre-registered forecasts before resolution — harness MERGED (#69: hash-chained, post-resolution writes impossible); **unticked pending 5 REAL registered forecasts** (operator + live contracts)
 - [ ] Mentor-authored tribute completes full funnel  ← acceptance
 
 ### Phase 7 — Risk model, allocator, Observatory
 - [ ] Barra-lite factor models (D1, D2) + Ledoit-Wolf shrinkage
 - [ ] Factor attribution on every judged tribute
 - [ ] Pod optimizer (cvxpy) with cost-model turnover penalty
-- [ ] Allocator: risk-parity base + live-performance scaling + DD ladder
+- [x] Allocator: risk-parity base + live-performance scaling + DD ladder — `allocator/` (#60, operator-approved): backtest evidence unrepresentable; + stress paths (#81)
 - [ ] Regime engine + labels backfilled
 - [ ] Rotation with hysteresis per RULES.md table; simulated flip test  ← acceptance
 - [ ] Dynamic-vs-static counterfactual line in Mission Control  ← acceptance
@@ -181,36 +181,32 @@
 ---
 
 
-## SESSION HANDOFF — 2026-08-09 (weekend push, read this first)
+## SESSION HANDOFF — 2026-08-09 (build-out complete, read this first)
 
-**Read `ops/operator-log.md` before asking the operator to run anything.**
+**Rounds 1-10 are FULLY MERGED (#1-#88).** The platform build-out is done:
+recorder+QC (edge-aware, D-103), full Gamemaker + 7-step gauntlet, Arena with
+queue fills and Amendment-4-measured costs, sweep/trials, intake→funnel→
+lifecycle, mentors, MiroFish, allocator (approved), village primitives +
+paper execution adapter, reconcile, chronicle, ledger, observatory (+vol
+input), options lab, MC pages wired to real records, schema+seam, D2, all
+five standing loops, stress paths, property harness. See D-085..D-108.
 
-**State**
-- **Gauntlet steps 1-7 ALL MERGED** — #51 Q intake, #52 R audits, #53 S
-  prosecutor, #54 T flows joined #47's steps 2-6. 2,226 tests on main. Step 8
-  (locked holdout) structurally unreachable, as designed.
-- **book_l2 rebuild VERIFIED**: 8,984,104 rows exact, 18.75 GB -> 0.193 GB
-  (D-094/D-096). Old store not yet freed; recorder still STOPPED pending the
-  operator's swap block. New 72h clock starts at the swap.
-- **Round 7 chartered** (docs/parallel-tracks.md, now newest-first): U funnel,
-  V calibration, W differential, X fills, Y regime, Z mentors, AA ledger.
-  Operator launching over the weekend. U was gated on Q/R/S — now UNBLOCKED.
-  V is gated on `fixtures/real/` landing (operator export block).
-- `tools/export_fixture.py` (D-096) brings real Kraken data into the repo;
-  RULES §1 check recorded — no tribute registered, so nothing is holdout.
+**Round 11 is GO**: AW (red team) + AX (paper) — top of parallel-tracks.md.
 
-**Integrator queue for the weekend**: review/merge Round 7 PRs as they land
-(seven possible); merge the `real-fixture` branch when the VPS pushes it;
-draft the bench-exit SPEC/RULES amendment (operator-approved, deliberate —
-D-089); MC read-only scan glob fix; keep the QC first-report push alive
-(`run_qc.py --once`, QC_WINDOW_HOURS=2 first — runbook §"Run the QC audit").
+**Integrator queue**: reconcile side/symbol matching fix (D-106 — property
+harness found fills match on qty+price only; must land before Phase 7);
+review/merge AW+AX; then draft the H1 manifest for operator approval — the
+first REAL trial spend, irreversible, operator-gated.
 
-**Still true**: CI is blind to native-dep tests (D-088) — run skip-gated suites
-by hand with arcticdb installed. Nothing validated against real data until
-Track V lands. `flush_max_seconds=5.0` mistuned for low-rate feeds (D-094).
+**Operator-gated tail**: H1 judgment; apply migrations to Supabase; install
+deploy/ systemd units; 72h acceptance completes ~2026-08-12 04:55 UTC (clock
+started 08-09 04:54:47 — do NOT restart the recorder before then); Phase 7+.
 
-**Standing obligation**: the D-065 status token has NO expiration — say so
-explicitly if the channel ever becomes unnecessary so the operator can revoke.
+**Watch out**: local pytest ghost-ERRORs after branch-hopping are stale
+__pycache__ — fresh-checkout CI is authoritative (bit twice: mirofish, tributes).
+Never pipe pytest to tail and read $? (three strikes this session). CI runs
+two numpy builds — derived tolerances must state "same binary" assumptions
+(D-107).
 
-**Known debt**: `sr_variance` caller-supplied (D-067); `_causal_frame` `ts_col`
-affordance (D-067); EDGAR unverified vs live SEC; no `config/d2_universe.yaml`.
+**Standing obligation**: D-065 status token has NO expiration — tell the
+operator explicitly if the channel becomes unnecessary.

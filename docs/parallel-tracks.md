@@ -114,6 +114,123 @@ the single highest-value item on the board.
 > workers from the top of this file; everything below Round 7 is historical
 > record. The integrator (Track C) lives at the very bottom.
 
+## Round 12 — closing the phase checklists (charted 2026-08-09, night)
+
+PROGRESS.md's phase boxes were reconciled against main (17 items ticked with PR
+refs). What follows is the remainder that a WORKER can close. Compatible with
+in-flight AW/AX and with each other; disjoint directories. **Follow FINISHING A
+TRACK above.** NOT chartable, so nobody wastes a session: D-007 equity data
+(external source decision), Deribit surface data (new recorder feed —
+integrator+operator), any tribute judgment (real trial spend — operator), the
+Phase 5 live items (capital, human approval), the 5 real MiroFish forecasts
+(operator + calendar), migrations/deploy installation (operator blocks).
+
+| Track | Model | Owns | Closes |
+|-------|-------|------|--------|
+| AY fill-sim validation | Opus · high | `tests/fillsim_validation/` | Phase 2 acceptance |
+| AZ the Bench | Opus · high | `bench/` + tests | Phase 6 acceptance |
+| BA factor models | Sonnet · high | `factors/` + tests | Phase 7 |
+| BB optimizer + rotation | Opus · high | `allocator/` + tests (BUILD-ONLY) | Phase 7 acceptances |
+| BC quarterly memo | Sonnet · medium | `observatory/memo*` + tests | Phase 7 |
+| BD live-LLM seam | Sonnet · high | `llmclients/` + tests | Phase 4 auto-filing |
+
+### Track AY — validate the fill simulator against held-out recorded trades
+
+> `git checkout -b claude/track-fillsim-val`. Read CLAUDE.md, SPEC §6, D-096,
+> `costs/taker.py`/`maker.py`, `arena/` fill models, `fixtures/real/`. Own ONLY
+> `tests/fillsim_validation/`; never edit the models you are validating — a
+> validator that can tune its subject proves nothing.
+>
+> The Phase 2 acceptance: hold out the recorded trades, reconstruct book state
+> at each trade's known_ts from the recorded book fixture, ask the simulator
+> what a marketable order would have gotten, and compare against what the
+> recorded trade actually got — price and size. Report the error distribution
+> per symbol and the DIRECTION of bias (a simulator that fills too generously
+> flatters every backtest — that direction is the dangerous one). If the
+> fixture window is too thin for a symbol, say NOT VALIDATABLE for that symbol
+> rather than averaging it away. The PR body states the measured bias plainly;
+> if the simulator is materially optimistic, that finding OUTRANKS a green
+> suite and goes in the first paragraph.
+
+### Track AZ — the Bench: shadow-trading with daily paper P&L
+
+> `git checkout -b claude/track-bench`. Read CLAUDE.md, SPEC §9/§12 (v1.4 Bench
+> exit, D-098), `execution/` (paper adapter), `lifecycle/`, `reconcile/`. Own
+> ONLY a new top-level `bench/` package and `tests/bench/`.
+>
+> Benched tributes shadow-trade on paper continuously: drive a strategy through
+> the paper ExecutionAdapter (every order still through the village gate),
+> produce an append-only DAILY paper P&L record per benched tribute, and expose
+> the re-promotion evidence RULES demands (benched shadow performance, never
+> stale backtests). Implement the D-098 exit HOOKS — the machinery that files a
+> bench→cryo or bench→graveyard (`shadow_refuted`) proposal WITH evidence — but
+> every exit remains a human decision: the package proposes, the operator
+> disposes, exactly like the allocator. Synthetic data in tests; a planted
+> deteriorating strategy must generate a shadow record that supports (not
+> triggers) `shadow_refuted`.
+
+### Track BA — Barra-lite factor models + Ledoit-Wolf shrinkage (SPEC §11)
+
+> `git checkout -b claude/track-factors`. Read CLAUDE.md, SPEC §11, and
+> `observatory/`. Own ONLY a new top-level `factors/` package and
+> `tests/factors/`.
+>
+> Cross-sectional factor model for D1 (market/size/momentum/carry exposures —
+> the D1-implementable subset), Ledoit-Wolf covariance shrinkage, and a factor
+> attribution function ready to run on any judged tribute's returns. Two-
+> timestamp rule throughout. Tests: shrinkage vs the closed-form single-factor
+> case; attribution on synthetic returns with PLANTED loadings recovers them;
+> a pure-noise portfolio attributes ~nothing to every factor (the false-
+> positive direction matters as much as recovery).
+
+### Track BB — pod optimizer + rotation hysteresis + counterfactual — BUILD-ONLY
+
+> `git checkout -b claude/track-optimizer`. Read CLAUDE.md, SPEC §11, RULES
+> (the hysteresis table), D-095, `allocator/`, `stress/`. Own `allocator/` +
+> `tests/allocator/`. **Capital logic (D-037): your PR will not merge without
+> explicit operator approval — say so in the PR body.**
+>
+> Three deliverables: (1) the cvxpy pod optimizer with the cost-model turnover
+> penalty (turnover priced by `costs.aggregate`, not a made-up bps); (2)
+> rotation with hysteresis EXACTLY per the RULES table — the simulated flip
+> test is the acceptance: a regime signal oscillating at the boundary must NOT
+> flip allocations each tick, and the test proves both the damping and that a
+> sustained regime change DOES rotate; (3) the dynamic-vs-static counterfactual
+> series Mission Control's line consumes. Same live-evidence-only input gate as
+> the base allocator; cvxpy skips in CI (D-088) — run by hand, say so.
+
+### Track BC — the Observatory quarterly memo (SPEC §13)
+
+> `git checkout -b claude/track-memo`. Read CLAUDE.md, SPEC §13/§15, and
+> `observatory/`, `chronicle/`, `bursar/`. Own `observatory/memo*` modules +
+> `tests/observatory/` additions only.
+>
+> Generate the quarterly top-down memo from records: regime history with the
+> interpretable feature evidence per label, allocator tilt history (proposals,
+> since nothing applies automatically), spend from the bursar, and open
+> Cryochamber predicates near tripping. Deterministic markdown out, Dataview-
+> valid frontmatter, renders correctly with ZERO history (the first quarter is
+> mostly empty and must not look broken). No LLM anywhere in this track.
+
+### Track BD — the live-LLM client seam (Phase 4 auto-filing)
+
+> `git checkout -b claude/track-llm-seam`. Read CLAUDE.md (LLM components:
+> ZERO write access to orders/allocations/risk; secrets in .env only, never
+> printed), `audits/`, `prosecutor/`, `mentors/`. Own ONLY a new top-level
+> `llmclients/` package and `tests/llmclients/`.
+>
+> The three LLM-shaped packages all take injected clients and ship only fakes.
+> Build the real adapter: an Anthropic-API client conforming to the SAME
+> injected-client protocol, model tier from config (cheap tier for audits per
+> SPEC), key from environment ONLY (constructor takes no key argument — read
+> at call time, never stored on the object, never logged, redacted from
+> reprs/exceptions), hard timeout, bounded retries, and a spend counter that
+> writes usage lines to `ledger/` for the bursar. OFF by default everywhere:
+> nothing constructs it unless an env flag is set, CI never does, and every
+> test runs against a transport fake — zero live calls in the suite. A
+> malformed/refused/truncated response must surface to the caller's existing
+> fail-closed handling, never be repaired in the adapter.
+
 ## Round 11 — the red team and the paper (charted 2026-08-09, evening; LAUNCH AFTER ROUNDS 9-10 MERGE)
 
 The buildout is ending: after Rounds 9-10, what remains is mostly gated on the

@@ -2175,3 +2175,39 @@ Also noted with approval: AU's paper adapter uses `__slots__` so `adapter.api_ke
 no attribute where a credential could live, a stronger claim than "unused"; and the AS/AT slate
 package ships its own contamination guard (a test scanning `tributes/` for `fixtures/real`,
 `data/arctic`, and trial-registry imports — currently NONE). OPEN until the merge wave completes.
+
+**D-107 · 2026-08-09 · A latent cross-build tolerance flake in AE's suite blocked every open PR; the bound's derivation was wrong, not its spirit — and the D-105 standard survives its first counterexample.**
+The American round-trip test derived its bound assuming the target price and the solver's internal
+tree evaluations round IDENTICALLY. True on one numpy build; on CI's py3.9/numpy-2.0 the two code
+paths differ by a few ulps of price, each worth one conditioning floor of vol. Measured worst case
+2.5 floors (6.1e-10 vs a 2.5e-10 floor, deep-OTM American put) — every open PR's py3.9 check failed
+on code none of them touched. Fix: 5 floors, with the derivation corrected in the comment rather
+than the number tuned; the European round-trip stays at 1 floor because its inversion is against
+the analytic formula (one code path — the lost assumption actually holds there). The lesson that
+extends D-105: a DERIVED tolerance is only as good as its stated assumptions, and "same binary both
+sides" is an assumption that must be stated, because CI runs two interpreter builds. FINAL.
+
+**D-108 · 2026-08-09 · Rounds 9 and 10 fully merged (#77-#88, eleven tracks): the platform build-out is complete. Round 11 (red team + paper) is GO.**
+Every Round 9/10 deliverable is on main: flows fully wired (all five standing loops real, AK/AV
+collision resolved per D-106), Amendment 4 applied (measured spreads/σ are the shipping defaults),
+stress paths, property harness (with its live reconcile finding), MC wired to real records with the
+system map, intake↔schema seam proven, calibrated costs proven to reach the Engine by reference,
+the RULES §4 slate implemented as code with its own contamination guard, the vol surface feeding
+the Observatory, and a structurally credential-free paper execution adapter behind the village
+gate. What remains is Round 11 (adversarial audit + the paper skeleton), the integrator-queued
+reconcile fix (D-106), and the operator-gated tail: H1 through the funnel, migrations applied,
+deploy/ units installed, the 72h acceptance (~08-12 04:55 UTC), and everything Phase 7+. FINAL.
+
+**D-109 · 2026-08-09 · PROGRESS phase checklists reconciled (17 items ticked with PR refs); Round 12 charters the true remainder; the not-chartable list is recorded so no session gets wasted on gated work.**
+The operator read the phase checklists and reasonably concluded large parts of the project were
+unfinished — but the boxes were ~4 rounds stale; most were merged with verification records
+(D-085..D-108). Reconciled: gauntlet/gamemaker items (Phase 4) all ticked, mentors/cryo/warden/
+revival (Phase 6), the Arena planted-leak acceptance (#43), the sweep harness (#42 — built as
+`sweep/`, not vectorbt), the allocator base (#60). Left honestly unticked with reasons: nightly QC
+(pending operator install of deploy/ units), MiroFish (pending 5 REAL forecasts), auto-filing
+(pending the live-LLM seam), fill-sim validation (pending Track AY), Bench P&L (pending Track AZ).
+
+Round 12 (AY/AZ/BA/BB/BC/BD) charters everything a worker can still close. Equally important, the
+charter records what is NOT chartable — D-007 data, Deribit feed, tribute judgments, Phase 5 live
+items, real forecasts, installs — each gated on the operator, external data, or calendar time, so
+enthusiasm cannot spend a session on work that cannot land. FINAL.
