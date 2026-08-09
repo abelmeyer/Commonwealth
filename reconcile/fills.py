@@ -106,6 +106,36 @@ def reconcile_fills(
 
         our_fill, venue_fill = ours[0], venues[0]
 
+        # Symbol and side are compared EXACTLY — no tolerance is meaningful on
+        # a categorical, and both were documented as compared but were not
+        # (D-106, found by Track AM's property suite). A side disagreement is a
+        # 2x position error; a symbol disagreement means these are not the same
+        # trade despite sharing a venue_fill_id. Both were reconciling cleanly.
+        if our_fill.symbol != venue_fill.symbol:
+            discrepancies.append(
+                Discrepancy(
+                    category=DiscrepancyCategory.SYMBOL_MISMATCH,
+                    symbol=our_fill.symbol,
+                    key=venue_fill_id,
+                    detail=(
+                        f"venue_fill_id={venue_fill_id!r} symbol mismatch: "
+                        f"ours={our_fill.symbol!r} venue={venue_fill.symbol!r}"
+                    ),
+                )
+            )
+        if our_fill.side != venue_fill.side:
+            discrepancies.append(
+                Discrepancy(
+                    category=DiscrepancyCategory.SIDE_MISMATCH,
+                    symbol=our_fill.symbol,
+                    key=venue_fill_id,
+                    detail=(
+                        f"venue_fill_id={venue_fill_id!r} side mismatch: "
+                        f"ours={our_fill.side!r} venue={venue_fill.side!r} "
+                        "— a side disagreement is a 2x position error"
+                    ),
+                )
+            )
         if not qty_tolerance.matches(our_fill.qty, venue_fill.qty):
             discrepancies.append(
                 Discrepancy(

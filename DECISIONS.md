@@ -2211,3 +2211,43 @@ Round 12 (AY/AZ/BA/BB/BC/BD) charters everything a worker can still close. Equal
 charter records what is NOT chartable — D-007 data, Deribit feed, tribute judgments, Phase 5 live
 items, real forecasts, installs — each gated on the operator, external data, or calendar time, so
 enthusiasm cannot spend a session on work that cannot land. FINAL.
+
+**D-110 · 2026-08-09 · The reconcile side/symbol bug is fixed, and the property-testing loop that found it is worth recording as a method, not just a patch.**
+`reconcile_fills` documented comparing symbol/side/qty/price and compared only qty and price. A fill
+booked BUY on our side and SELL on the venue's — same `venue_fill_id`, same qty, same price —
+**reconciled cleanly**. That is a 2x position error, the worst mundane reconciliation failure, and
+the exact class this package exists to catch. Every example-based test in `tests/reconcile/` missed
+it because every example fixture happened to agree on side. Fixed: `SIDE_MISMATCH` and
+`SYMBOL_MISMATCH` categories, compared exactly (no tolerance is meaningful on a categorical).
+
+**The method that found it is the finding.** Track AM was chartered to write properties over
+invariants; it found this on its first pass, and — correctly — reported it as a STRICT xfail rather
+than reaching outside its charter to fix another track's package. A strict xfail becomes a *failing*
+XPASS the moment the bug is fixed, so it was a tripwire that forced this PR rather than a TODO that
+would rot. The xfail is now a live property, kept as permanent regression armour rather than
+deleted. Generalization for future rounds: **example tests prove the cases someone imagined;
+properties find the cases nobody did — and the fixture that "happens to agree" is the shape of what
+example tests systematically cannot see.** FINAL.
+
+**D-111 · 2026-08-09 · H1 cannot be the first tribute; H2 is. And the first real trial waits for the 72h clock — the operator's call, recorded because deliberateness about trial #1 is part of the pre-registration story.**
+The integrator stated across several turns that H1 (cross-sectional funding carry) would be the
+first real trial. **That was wrong and the slate implementation caught it**: we record Kraken SPOT,
+which has no funding rate — funding is a perpetuals concept and the perp connector is ~Phase 4. The
+Track AS/AT worker implemented H1 faithfully and documented the data blocker rather than quietly
+substituting a proxy, which is precisely the behaviour the mechanism-paragraph rule exists to
+produce. Slate runnability against `fixtures/real/`, per the workers' own accounting:
+
+* **H2 order-flow imbalance — RUNNABLE** (needs trades + book depth; both recorded). Manifest
+  `T-0002` passes the linter, carries the RULES §4 mechanism verbatim, pre-commits kill criteria
+  (`dsr_below: 0.0`, `pbo_above: 0.5`, `live_dd_pct: 8`), `holdout_period: LOCKED`.
+* H3 implemented but cascades may not occur in a short window; H1/H4 blocked on unrecorded data
+  (funding; a second venue); H5/H6/H7 blocked on the D2 pipeline (D-063).
+
+**Operator decision, 2026-08-09: the first trial waits until the 72h acceptance completes
+(~2026-08-12 04:55 UTC).** Reasoning recorded because it will matter to the write-up: the trial
+counter is irreversible, three days of continuous data beats two days with a recorder gap (D-101's
+outage sits inside the current fixture window), the Phase 0 acceptance evidence lands first, and
+nothing else in the project is blocked by waiting. Choosing a better sample *before* spending the
+trial — rather than running immediately and rationalising the sample afterwards — is the
+pre-registration discipline applied to the operator's own impatience, which is the hardest place to
+apply it. FINAL.
