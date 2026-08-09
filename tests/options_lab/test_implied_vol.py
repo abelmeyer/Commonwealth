@@ -143,7 +143,19 @@ def test_american_round_trip_recovers_the_input_vol(spot, strike, maturity, vol,
         pytest.skip("priced at the exercise boundary — no volatility is identifiable there")
 
     recovered = implied_vol(target, terms, steps=_AMERICAN_STEPS)
-    assert abs(recovered - vol) <= DEFAULT_VOL_TOL + _conditioning_floor(terms, vol)
+    # 5x the conditioning floor, not 1x (integrator fix, D-107). The original
+    # bound assumed the target price and the solver's internal tree
+    # evaluations round IDENTICALLY, which holds only when both run through
+    # the same numpy build and code path. On CI's py3.9/numpy-2.0 the two
+    # paths differ by a few ulps of price, and each ulp of price is one
+    # conditioning floor of vol; measured worst case across builds is 2.5
+    # floors (6.1e-10 against a 2.5e-10 floor, deep-OTM American put). 5
+    # floors covers that with 2x margin while still failing loudly on any
+    # real solver regression, which sits orders of magnitude above this
+    # scale. The European round-trip above stays at 1x: its inversion is
+    # against the analytic formula, one code path, so the assumption the
+    # American bound lost actually holds there.
+    assert abs(recovered - vol) <= DEFAULT_VOL_TOL + 5 * _conditioning_floor(terms, vol)
 
 
 def test_american_price_at_the_exercise_boundary_is_flagged_not_guessed():
