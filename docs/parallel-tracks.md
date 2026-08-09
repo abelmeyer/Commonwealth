@@ -85,471 +85,209 @@ the single highest-value item on the board.
 
 ---
 
-## Track A — Options Lab (Phase 8 pull-forward)
+> **Ordering: newest round first** (operator request, 2026-08-09). Start new
+> workers from the top of this file; everything below Round 7 is historical
+> record. The integrator (Track C) lives at the very bottom.
 
-> First run: `git checkout -b claude/track-options-lab`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §14 (Options Lab) and docs/parallel-tracks.md Track A.
-> You are a WORKER session: own ONLY the new top-level `options_lab/` package
-> and branch `claude/track-options-lab`; never edit PROGRESS/DECISIONS/SPEC/
-> RULES/CLAUDE.md or cornucopia/. Build Black-Scholes, CRR binomial, and
-> Monte Carlo pricers with greeks, unit-tested against a QuantLib validation
-> grid (QuantLib as a dev-only dependency in a new requirements-optionslab.txt,
-> NOT in requirements-core). Acceptance: SPEC §18 Phase 8 pricer criterion.
-> Open a PR when green; put your full report IN THE PR BODY — what was built,
-> test counts, and any choice that needs a DECISIONS entry.
+## Round 7 — real data, the funnel rehearsal, and the remaining SPEC organs (charted 2026-08-09)
 
-## Track B — D2 Cornucopia: EDGAR loaders + D-007 analysis
+Everything from Rounds 1-6 is merged except Q/R/S/T, whose branches are pushed
+and under integrator review (PRs opened 2026-08-09). The D-094 rebuild shrank
+the store to ~200 MB, and `fixtures/real/` brings actual recorded Kraken data
+into the repo for the first time (D-096) — so "validate against real data"
+stops being blocked on logistics.
 
-> First run: `git checkout -b claude/track-d2-edgar`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §5 (Cornucopia, D2 lines) and docs/parallel-tracks.md
-> Track B. You are a WORKER session: own ONLY `cornucopia/edgar/` (new),
-> `tests/cornucopia/test_edgar*.py`, and branch `claude/track-d2-edgar`;
-> never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or other cornucopia
-> packages. Deliverables: (1) EDGAR fundamentals via edgartools keyed to
-> FILING timestamps (known_ts = filing time, never fiscal period end; pandera
-> schema in your own module, exported for later integration — do not touch the
-> recorder registry), heavy deps lazy-imported per D-031; (2)
-> `docs/D-007-equity-data-analysis.md` — survivorship-free daily equity data
-> sources (candidates, cost, delisted coverage, recommendation). Analysis only;
-> the user decides. Open a PR when green; full report IN THE PR BODY.
+**Concurrency guidance**: all seven tracks below own disjoint directories and
+are safe simultaneously. The integrator's review pace is the true ceiling —
+if in doubt, start V/W/X/Y first (independent), then Z/AA, then U once Q/R/S
+are merged.
 
-## Track D — Gamemaker statistics (Phase 4 pull-forward)
+**Common invariants** (unchanged, binding): synthetic or committed-fixture data
+only — never live keys, never the VPS; LLM components get ZERO write access to
+orders, allocations, or risk config; never edit PROGRESS/DECISIONS/SPEC/RULES/
+CLAUDE.md or another track's directories; every backtest-like run logs through
+`cornucopia.trials` where applicable.
 
-The highest-value decoupled track: pure statistics, no data dependency, and
-SPEC calls the Gamemaker the star of the project.
+### Round 7 tiering (D-050/D-062/D-082: tier by oracle, not stakes)
 
-> First run: `git checkout -b claude/track-gamemaker`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §8 (Gamemakers), RULES.md §2, DECISIONS D-003/D-010, and
-> docs/parallel-tracks.md Track D. You are a WORKER session: own ONLY the new
-> top-level `gamemaker/` package, `tests/gamemaker/`, and branch
-> `claude/track-gamemaker`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md
-> or cornucopia/. Implement from AFML ourselves (D-010 forbids importing these):
-> (1) purged K-fold CV with embargo, (2) Deflated Sharpe Ratio taking N from the
-> trial counter — read it via `cornucopia.trials.TrialRegistry.trial_count`, do
-> not reimplement counting, (3) PBO via CSCV, (4) the parameter-plateau check
-> from RULES §2. Every statistic needs unit tests against SYNTHETIC cases with
-> known answers (CLAUDE.md): pure-noise strategies must deflate to ~0 DSR, a
-> planted-overfit set must show PBO > 0.5, purging must provably remove leaked
-> neighbours. Do not touch live data. Open a PR when green; full report IN THE
-> PR BODY, flagging every methodology choice for a DECISIONS entry.
+| Track | Model | Why |
+|-------|-------|-----|
+| U funnel | Opus · high | Integration truth — subtle wiring mistakes, no oracle above it |
+| V calibration | Sonnet · high | Real data is the oracle; judgment in the statistics |
+| W differential | Sonnet · medium | empyrical IS the oracle |
+| X fill realism | Opus · high | Microstructure judgment; nothing downstream checks it |
+| Y regime engine | Sonnet · high | Labeled synthetic regimes give a partial oracle |
+| Z mentors | Sonnet · high | Enumerated pipeline against a fake LLM client |
+| AA ledger | Sonnet · low | Simple bookkeeping with exact expected values |
 
-## Track E — Tooling: manifest linter + synthetic market data
-
-Cheap, well-specified, good for a low-cost model; unblocks Phase 3 intake.
-
-> First run: `git checkout -b claude/track-tooling`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §7 (tribute manifest schema) and docs/parallel-tracks.md
-> Track E. You are a WORKER session: own ONLY `tools/lint_manifests.py`,
-> `tools/synth_market_data.py`, their tests, and branch `claude/track-tooling`;
-> never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or cornucopia/.
-> (1) A manifest linter validating tribute markdown+YAML frontmatter against
-> SPEC §7 — required fields, enum membership, mechanism paragraph present and
-> non-trivial (no mechanism = rejected at intake, a hard CLAUDE.md invariant),
-> kill_criteria pre-committed; exit-code contract and OK/XX output style copied
-> from tools/check_venue_access.py. (2) A synthetic L2/trade generator emitting
-> frames valid against `cornucopia.recorder.schemas` (import the registry, do
-> not redefine it), with controllable gaps and a planted-leak mode — the Arena
-> and lookahead suites need a data source that does not depend on recording.
-> Open a PR when green; full report IN THE PR BODY.
-
-## Round 2 tracks (opened 2026-08-05, after A/B/D/E all merged)
-
-Data now exists — D1 recording live on the VPS, D3 books+trades parsing — so
-Phase 1 and Phase 2 work is unblocked. **Critical constraint for this round:**
-F, G and H would deadlock if each waited for the others' APIs, so every track
-codes against the CANONICAL SCHEMA (`cornucopia.recorder.schemas`) and against
-Track E's synthetic generator (`tools/synth_market_data.py`), never against
-another in-flight track's module. The integrator wires them together after.
-
-### Track F — Phase 1 D1 loaders + PIT universe + the three real lookahead audits
-
-The highest-value round-2 track: `tests/lookahead/` audits #1–3 are honest
-skips today because their subject did not exist. This gives them one.
-
-**Model: frontier · Effort: high** — set `/model` before pasting. This track
-builds the oracle everything else is judged by; nothing downstream catches its
-mistakes.
-
-> First run: `git checkout -b claude/track-loaders`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §5, RULES.md §2, and docs/parallel-tracks.md Track F.
-> You are a WORKER session: own ONLY `cornucopia/loaders/` (new),
-> `tests/cornucopia/test_loaders*.py`, and the three SKIPPED tests in
-> `tests/lookahead/` (test_future_nan.py, test_shuffle.py,
-> test_universe_delisted.py); never edit PROGRESS/DECISIONS/SPEC/RULES/
-> CLAUDE.md, other cornucopia packages, or any lookahead test that currently
-> PASSES. Build point-in-time loaders over the recorded ArcticDB: read by
-> `known_ts` only, expose `load_book/load_trades(venue, symbol, start, end)`
-> and a PIT `universe(asof)` that INCLUDES delisted/retired symbols. Then turn
-> the three skipped audits into real tests against these loaders: (1) future-NaN
-> — set every row with `known_ts > t` to NaN and assert features at t are
-> byte-identical; (2) shuffle — a strategy on label-shuffled data must produce
-> ~0 IC; (3) universe — `universe(asof)` for a historical asof must contain
-> names that have since delisted. **A lookahead test that cannot fail is worse
-> than a skip**: prove each one catches a deliberately planted violation before
-> you call it done, and say in the PR body how you proved it. Use
-> `tools/synth_market_data.py` (it has a `planted_leak` mode built for exactly
-> this) so the tests do not depend on live recorded data. Open a PR when green;
-> full report IN THE PR BODY.
-
-### Track G — Phase 2 Arena: event-driven backtester core
-
-**Model: Sonnet · Effort: high** — set `/model` before pasting. The design is
-fixed by SPEC §6 and the synthetic generator is an exact oracle, but the engine
-is load-bearing enough to warrant high effort.
-
-> First run: `git checkout -b claude/track-arena`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §6, DECISIONS D-005, and docs/parallel-tracks.md Track G.
-> You are a WORKER session: own ONLY the new top-level `arena/` package and
-> `tests/arena/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
-> `cornucopia/`, `gamemaker/`, or `costs/`. Build the event-driven backtester
-> core: an event loop over time-ordered market events, a portfolio/position
-> ledger, order and fill objects, and per-run outputs (equity curve, per-trade
-> log, turnover). **Two hard constraints.** (1) The cost model is NOT yours —
-> take it as an injected callable with the SPEC §6 signature
-> `cost(asset, size, urgency, tod) -> (bps_expected, bps_std)`; Track H builds
-> the real one, and a trivial fake is what you test against. (2) Features must
-> compute on `known_ts` only — the two-timestamp rule is the whole point of the
-> project, and an engine that peeks makes every downstream statistic a lie.
-> Drive tests from `tools/synth_market_data.py`, not live data. Open a PR when
-> green; full report IN THE PR BODY.
-
-### Track H — Phase 2 cost stack (SPEC calls this the highest-signal component)
-
-**Model: frontier · Effort: high** — set `/model` before pasting. A cost model
-that is quietly too optimistic makes losing strategies look profitable, and no
-test downstream can tell the difference.
-
-> First run: `git checkout -b claude/track-costs`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §6 (cost stack), RULES.md §3, and
-> docs/parallel-tracks.md Track H. You are a WORKER session: own ONLY the new
-> top-level `costs/` package and `tests/costs/`; never edit PROGRESS/DECISIONS/
-> SPEC/RULES/CLAUDE.md, `cornucopia/`, `arena/`, or `gamemaker/`. Build, as pure
-> functions over book/trade frames validated by `cornucopia.recorder.schemas`:
-> (1) taker fill by walking the recorded L2 book, reporting realized slippage vs
-> mid; (2) maker fill via a queue-position model — join at the back of the
-> level, fill only when cumulative traded volume at that level exceeds the queue
-> ahead (FIFO, and DOCUMENT the assumption); (3) square-root impact
-> `cost ≈ σ·Y·√(Q/ADV)` with Y initialized from literature and the source cited
-> in a docstring; (4) fee and funding accrual per venue, Kraken spot fee tiers
-> from RULES §3; (5) the adverse-selection metric — post-fill mid drift at
-> +1s/+10s/+60s. Expose the SPEC §6 aggregate
-> `cost(asset, size, urgency, tod) -> (bps_expected, bps_std)`. Every parameter
-> that is a guess must say so in its docstring and name what would replace it
-> (our own live fills, §12). Open a PR when green; full report IN THE PR BODY.
-
-### Track I — Mission Control skeleton (D-045 Tier B, read-only)
-
-**Model: Sonnet · Effort: low** — set `/model` before pasting. Read-only UI over
-an existing schema, tested against a fake client; the one invariant that matters
-is visible in the diff.
-
-> First run: `git checkout -b claude/track-mission-control`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §15, DECISIONS D-045/D-017, and docs/parallel-tracks.md
-> Track I. You are a WORKER session: own ONLY the new top-level
-> `mission_control/` package and `tests/mission_control/`; never edit
-> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or any other package. Build the
-> Streamlit Tier-1 dashboard reading system state from Supabase (schema:
-> `supabase/migrations/20260803120000_system_of_record_v1.sql` plus
-> `20260805120000_mechanism_floor_and_sign.sql`) — tribute roster by status,
-> verdicts with DSR/PBO/n_trials, lifecycle history, the Graveyard and
-> Cryochamber, and the Ledger. **STRICTLY READ-ONLY**: this surface may never
-> write, and must contain no control that could move capital or change config
-> (D-045 rejects write-capable UI; D-019 and D-030 are the invariants).
-> Credentials come from env only (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`) — never
-> hardcoded, never committed, and add them to `.env.example` only as empty
-> placeholders. The supabase client is a lazy import in its own requirements
-> tier (`requirements-missioncontrol.txt`, D-040 pattern), so the CI install is
-> untouched. Test against a fake client with canned rows; no live database in
-> tests. Layout should work on a phone screen (D-045). Open a PR when green;
-> full report IN THE PR BODY.
-
-## Round 3 — validation + the sweep harness (charted 2026-08-06, overnight-safe)
-
-Round 2 built the machinery; round 3 makes it earn trust. **Every round-2
-package has only ever run on synthetic data, and every cost number is a
-documented GUESS.** These tracks run with zero operator interaction: they need
-no VPS, no credentials, no network beyond GitHub, and they code against merged
-main (all eight prior tracks are in). Non-overlapping file scopes; launch any
-subset in parallel. The integrator reviews and merges as PRs land.
-
-### Round 3 tiering (J/K/L)
-
-Applying D-050/D-062 (the tier question is "if this is subtly wrong, what
-catches it?"):
-
-| Track | Model | Effort | Why |
-|---|---|---|---|
-| J sweep harness | **frontier** | **high** | it feeds the trial counter; an undercounted N silently inflates every DSR |
-| K Arena validation | Sonnet | high | the shuffle audit is an exact oracle over it, but the wiring is load-bearing |
-| L Realtime + polish | Sonnet | low | read-only UI increment; invariants visible in the diff |
-
-Sequencing under scarce frontier capacity: J alone needs the frontier model;
-K and L run any time on Sonnet.
-
-### Track J — Phase 2 sweep harness: every cell is a trial
-
-**Model: frontier · Effort: high** — set `/model` before pasting. This track
-touches the statistic the whole project's honesty rests on: N, the number of
-trials ever attempted. A harness that under-logs N inflates every future DSR.
-
-> First run: `git checkout -b claude/track-sweep`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §§6-8, RULES §2, DECISIONS D-039 and D-054..D-070, and
-> docs/parallel-tracks.md Track J. You are a WORKER session: own ONLY a new
-> top-level `sweep/` package and `tests/sweep/`; never edit
-> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/` (you IMPORT
-> `cornucopia.trials`, never edit it), `arena/`, `costs/`, or `gamemaker/`.
-> Build the parameter-sweep harness: take a strategy factory + a parameter
-> grid, run each cell through `arena.Engine` with the real `costs` model, and
-> log EVERY cell to MLflow via `cornucopia.trials` — including failed, aborted
-> and abandoned cells; a cell that errors is still a trial (RULES §7). Expose
-> the per-cell results in the shape `gamemaker` expects (returns series +
-> metadata) so DSR/PBO can consume a sweep without glue. Grid hygiene: cells
-> are declared up front, the harness refuses to add cells mid-run, and the
-> PLANNED grid size is logged before the first cell runs — pre-registration
-> applied to sweeps. Use a fake MLflow client in tests (pattern:
-> tests/cornucopia/test_trials.py); prove with a test that a cell which
-> RAISES still increments the trial count, and say in the PR body how you
-> proved N cannot be under-counted. No live data; synthetic frames only. Open
-> a PR when green; full report IN THE PR BODY.
-
-### Track K — Arena validation: the planted-leak acceptance + real wiring
-
-**Model: Sonnet · Effort: high** — set `/model` before pasting.
-
-> First run: `git checkout -b claude/track-arena-validation`. Never commit or
-> push to main.
->
-> Read CLAUDE.md, SPEC §6, DECISIONS D-067..D-069, and docs/parallel-tracks.md
-> Track K. You are a WORKER session: own ONLY `arena/` (it is merged and
-> unowned; D-069 notes the debt you will fix), `tests/arena/`, and a new
-> `tests/lookahead/test_shuffle_arena.py`; never edit
-> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/`, `costs/` (import
-> it, never edit it), or the existing lookahead tests. Deliver: (1) validate
-> `Order.side` in `__post_init__` — coerce the strings "buy"/"sell" or raise
-> at construction; the current failure is `'str' object has no attribute
-> 'sign'` deep inside the engine (D-069). (2) Production wiring: a documented
-> path from `costs.aggregate.cost` into `arena.Engine` (the SPEC §6
-> signature), with a test that the wired engine and a hand-computed fill
-> agree. (3) Reference Arena strategies (momentum + mean-reversion) as
-> genuine `Strategy` callables. (4) The Phase 2 acceptance: an Arena strategy
-> with a PLANTED LEAK (reads the label) run through the engine must be caught
-> by the shuffle audit, and the honest strategies must pass it — this
-> completes what Track F demonstrated on the reference pipeline. A leak test
-> that cannot fail is worse than none: prove both directions and say in the
-> PR body how. Synthetic data only. Open a PR when green; report IN THE PR
-> BODY.
-
-### Track L — Mission Control: Realtime + the D-070 follow-ups
-
-**Model: Sonnet · Effort: low** — set `/model` before pasting.
-
-> First run: `git checkout -b claude/track-mc-realtime`. Never commit or push
-> to main.
->
-> Read CLAUDE.md, SPEC §15-16, DECISIONS D-070, and docs/parallel-tracks.md
-> Track L. You are a WORKER session: own ONLY `mission_control/` and
-> `tests/mission_control/`; never edit PROGRESS/DECISIONS/SPEC/RULES/
-> CLAUDE.md or any other package. Deliver: (1) Supabase Realtime
-> subscriptions so the dashboard updates without polling (SPEC §16), built
-> against a fake realtime client in tests — never a live database. (2) The
-> read-only invariant EXTENDED to the realtime path: the source-scan guard
-> test must cover the new module(s), and prove the guard still bites by
-> temporarily planting a write in a test fixture. (3) A `ledger` running-total
-> sparkline and status-badge polish, phone-first per D-045. The one invariant
-> that matters is D-019/D-030/D-045: this surface may NEVER write. Open a PR
-> when green; report IN THE PR BODY.
-
-**NOT chartered on purpose:** anything needing the VPS or real recorded data
-(calibration, fill-sim validation — integrator work once the store is
-readable), anything touching `cornucopia/` (integrator-owned), tribute
-manifests (pre-registration needs the operator awake), and RULES/risk/capital
-(D-037 carve-outs).
-
-## Round 4 — storage economics (charted 2026-08-06, prompted by D-078/D-079)
-
-The disk-full incident exposed a question the build never asked: **what does
-recorded data actually cost per row, and what is the sustainable architecture
-for keeping it?** Continuous L2 recording is unbounded by nature — no fixed
-disk survives it — so the answer is either recurring spend, a retention
-policy, or better encoding. These two tracks establish which, with numbers.
-
-Both are overnight-safe: no VPS access, no credentials, no live data. They
-work against synthetic frames and the canonical schema, and they **propose**
-rather than change — the live recording schema and any retention policy are
-operator/integrator decisions (D-079), not worker ones.
-
-| Track | Model | Effort | Why |
-|---|---|---|---|
-| M storage efficiency | **frontier** | **high** | it re-encodes the irreplaceable tape; a lossy "optimisation" would be unrecoverable |
-| N archival tooling | Sonnet | high | mechanical, but it moves the one asset that cannot be re-bought |
-
-### Track M — storage efficiency: measure, then propose an encoding
-
-**Model: frontier · Effort: high** — set `/model` before pasting.
-
-> First run: `git checkout -b claude/track-storage`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §5, DECISIONS D-011, D-078, D-079, and
-> docs/parallel-tracks.md Track M. You are a WORKER session: own ONLY a new
-> `tools/storage_bench.py` and `tests/tools/test_storage_bench.py`; never edit
-> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/` (you IMPORT
-> `cornucopia.recorder.schemas`, you do NOT edit it), or any other package.
->
-> The finding to test: every `book_l2` row stores `venue`, `symbol` and `side`
-> as full strings, though they hold 1, 3 and 2 distinct values across the whole
-> store. The numeric payload is ~34 bytes/row. Build a benchmark that generates
-> realistic book frames via `tools/synth_market_data.py`, writes them to a
-> TEMPORARY ArcticDB store under `tmp_path`, and measures **actual bytes/row**
-> for: (a) the current schema as-is; (b) low-cardinality string columns as
-> pandas `category` dtype; (c) `side` as bool/int8; (d) any ArcticDB encoding
-> or compression option that applies. Report a comparison table.
->
-> **The invariant that governs this track: any encoding you propose must be
-> exactly round-trippable.** Write, read back, assert the recovered frame is
-> equal to the original including dtypes and timestamp precision — a storage
-> saving that silently changes a price, a size or a timestamp corrupts the one
-> asset this project cannot re-buy (D-011). Prove round-tripping for every
-> candidate and say in the PR body how. Do NOT change the live schema; the
-> deliverable is a measured proposal the integrator can act on.
-
-### Track N — archival tooling: roll cold data off, verified, deleting nothing
-
-**Model: Sonnet · Effort: high** — set `/model` before pasting.
-
-> First run: `git checkout -b claude/track-archive`. Never commit or push to main.
->
-> Read CLAUDE.md, SPEC §5, DECISIONS D-011, D-078, D-079, and
-> docs/parallel-tracks.md Track N. You are a WORKER session: own ONLY a new
-> `tools/archive_store.py` and `tests/tools/test_archive_store.py`; never edit
-> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or any package under `cornucopia/`.
->
-> Build the tool that makes a rolling-window store sustainable: copy recorded
-> data older than a cutoff out of the live ArcticDB store into a portable,
-> compressed archive (parquet + manifest is the suggested shape), with a
-> checksum written for every archived unit and a `--verify` mode that re-reads
-> the archive and confirms it matches what was archived.
->
-> **Deletion is the dangerous half and is gated accordingly**: the tool NEVER
-> deletes as a side effect. Removal from the live store happens only under an
-> explicit `--prune` flag, only for units whose archive has been verified in
-> the same run, and it refuses entirely if verification did not pass. Default
-> behaviour with no flags is a dry run that reports what WOULD be archived and
-> how much space it would free. Resumability matters — an interrupted archive
-> must be safe to re-run. Test against a temporary store under `tmp_path`;
-> never touch a real store. Prove in the PR body that `--prune` cannot remove
-> anything unverified, including when the archive is corrupted mid-run.
-
-## Round 5 — the Phase 3/4 backbone (charted 2026-08-06)
-
-`gamemaker/` holds the four statistics (purged CV, DSR, PBO, plateau) but
-**nothing that turns them into a verdict**, and there is no lifecycle code at
-all. Those two gaps sit directly between the project and its first tribute.
-All three tracks here are composition against already-written specifications
-with already-tested primitives — which is precisely why **none of them needs
-the frontier tier** (see the tiering note below).
-
-| Track | Model | Effort | Why this tier |
-|---|---|---|---|
-| O gauntlet → verdict | **Opus** | high | thresholds are pre-registered in RULES §2 and the statistics are Track D's tested primitives — the judgment was already made, this composes it |
-| P lifecycle | Sonnet | high | SPEC §9 enumerates the taxonomy exhaustively; a state machine is exhaustively testable |
-| Q tribute intake | Sonnet | medium | `tools/lint_manifests.py` is an exact oracle for what a valid manifest is |
-
-### Track O — the Gamemaker gauntlet: statistics → verdict
+### Track U — the funnel rehearsal: one tribute end-to-end (START AFTER Q/R/S MERGE)
 
 **Model: Opus · Effort: high** — set `/model` before pasting.
 
-> First run: `git checkout -b claude/track-gauntlet`. Never commit or push to main.
+> First run: `git checkout -b claude/track-funnel`. Never commit or push to main.
 >
-> Read CLAUDE.md, SPEC §8, **RULES.md §2 (binding thresholds)**, DECISIONS
-> D-054/D-057, and docs/parallel-tracks.md Track O. You are a WORKER session:
-> own ONLY a new `gamemaker/gauntlet.py` (+ `gamemaker/verdict.py` if it helps)
-> and `tests/gamemaker/test_gauntlet.py`; never edit
-> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, the existing `gamemaker/*.py`
-> statistics (you IMPORT them), `cornucopia/`, `arena/`, or `costs/`.
+> Read CLAUDE.md, SPEC §7-§9, RULES §2, and docs/parallel-tracks.md Track U.
+> You are a WORKER session: own ONLY a new top-level `funnel/` package and
+> `tests/funnel/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or any
+> existing package — you IMPORT `intake/`, `audits/`, `gamemaker/`,
+> `prosecutor/`, `lifecycle/`, `sweep/`, and `cornucopia.trials`.
 >
-> Build the pipeline that takes a tribute's sweep output (returns series +
-> parameter grid + trial count) and runs SPEC §8 steps **2–6 only**: purged CV,
-> DSR, PBO, regime splits, sensitivity plateau. Emit a structured `Verdict`
-> carrying per-gate PASS / CONDITIONAL / FAIL with the numbers that produced it
-> and the RULES §2 threshold each was compared against — a verdict that cannot
-> be audited back to its inputs is not a verdict.
+> Build the orchestration that walks ONE tribute through the whole gauntlet:
+> manifest -> intake validation -> step-1 audit checklist -> sweep ->
+> steps 2-6 statistics -> step-7 prosecution/defense -> verdict -> lifecycle
+> transition, with every trial registered and every artifact filed on the
+> tribute record. Use synthetic data and the canonical fake LLM/MLflow/Supabase
+> clients throughout.
 >
-> **Three hard boundaries.** (1) **You may not build, read, or reference the
-> locked holdout** (SPEC §8 step 8, RULES §1) — it is read exactly once at
-> graduation and touching it early destroys the pre-registration; the gauntlet
-> stops at step 6 and returns "holdout not run". (2) Thresholds come from
-> RULES §2 as written — if a threshold seems wrong, say so in the PR body and
-> implement it as written anyway; RULES is binding and amending it is not a
-> worker action. (3) Steps 1 and 7 (LLM audit, Prosecutor) are NOT in scope.
->
-> Test with synthetic returns of known character: a genuinely good strategy
-> must pass, and **pure noise must fail** — the Track D result (undeflated PSR
-> 0.9996 → deflated DSR 0.67 → fail) is the behaviour to reproduce end-to-end
-> through the gauntlet. Say in the PR body how you proved noise cannot pass.
+> The acceptance test this track exists for (Phase 3 rehearsal): a synthetic
+> tribute with a KNOWN planted defect ends in `graveyard` or `cryo` with the
+> right taxonomy cause, and an honest synthetic tribute ends `judged` with
+> `holdout: not run` and steps 1+7 still listed as graduation blockers. Prove
+> BOTH directions — a funnel that cannot kill is worse than none. The locked
+> holdout must remain structurally unreachable; never import or simulate it.
 
-### Track P — lifecycle: kill taxonomy, Cryochamber, the Warden's predicates
+### Track V — costs.calibrate on real recorded data (needs `fixtures/real/`)
 
 **Model: Sonnet · Effort: high** — set `/model` before pasting.
 
-> First run: `git checkout -b claude/track-lifecycle`. Never commit or push to main.
+> First run: `git checkout -b claude/track-calibration`. Never commit or push
+> to main. If `fixtures/real/` does not exist yet, STOP and say so.
 >
-> Read CLAUDE.md, SPEC §9, RULES §5, and docs/parallel-tracks.md Track P. You
-> are a WORKER session: own ONLY a new top-level `lifecycle/` package and
-> `tests/lifecycle/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
-> `cornucopia/`, `gamemaker/`, `arena/`, or `costs/`.
+> Read CLAUDE.md, SPEC §6, D-080/D-090/D-094/D-096, and docs/parallel-tracks.md
+> Track V. You are a WORKER session: own `costs/` and `tests/costs/` plus a new
+> `tests/calibration/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
+> `arena/`, `cornucopia/`, or `fixtures/` (read-only input).
 >
-> Implement SPEC §9 as an explicit state machine: statuses and the legal
-> transitions between them, the **permanent-death taxonomy** (leakage
-> confirmed, no mechanism, failed holdout, PBO > 0.5, irreproducible →
-> Graveyard, never revivable) versus **conditional death** (costs exceed edge,
-> wrong regime, capacity, insufficient data, structural → Cryochamber with a
-> stored predicate). Add predicate evaluation — the Warden's nightly job —
-> as a pure function over injected Cornucopia/Observatory readings, plus
-> revival accounting: revival **increments the trial counter** (raising
-> everyone's DSR bar including its own) and requires the full gauntlet on data
-> that includes the death period.
+> Run `costs.calibrate` against the committed real Kraken data in
+> `fixtures/real/` and make the results the new documented defaults: measured
+> spread, measured σ, measured ADV proxies per symbol, replacing every
+> parameter currently marked as a guess. Record before/after values in the PR
+> body. Where the fixture window is too short for a parameter to be estimated
+> honestly, say NOT ESTIMABLE and keep the guess with its flag — a guess
+> relabeled as a measurement is worse than a guess.
 >
-> **The invariant to enforce structurally, not by convention: Graveyard is
-> terminal.** No transition out of it may exist in the machine — assert that
-> in a test that enumerates every state pair. **Out of scope and forbidden:**
-> anything touching allocation, position sizing, or capital (D-037 carve-out),
-> and any live-trading flag. Bench shadow-trading may be modelled as a status
-> but must not execute anything. Synthetic fixtures only.
+> Then the test that matters: the calibration must be REPRODUCIBLE (same
+> fixture -> byte-identical parameters) and SENSITIVE (a doctored fixture with
+> doubled spreads must move the spread parameter accordingly — prove the
+> pipeline is actually reading the data).
 
-### Track Q — tribute intake: manifest → validated, registered record
+### Track W — differential oracle: our statistics vs an independent implementation
 
 **Model: Sonnet · Effort: medium** — set `/model` before pasting.
 
-> First run: `git checkout -b claude/track-intake`. Never commit or push to main.
+> First run: `git checkout -b claude/track-differential`. Never commit or push
+> to main.
 >
-> Read CLAUDE.md, SPEC §7, DECISIONS D-041/D-056/D-070, and
-> docs/parallel-tracks.md Track Q. You are a WORKER session: own ONLY a new
-> top-level `intake/` package and `tests/intake/`; never edit
-> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `tools/lint_manifests.py` (you
-> IMPORT it), `mission_control/`, or any `cornucopia/` package.
+> Read CLAUDE.md, D-095, and docs/parallel-tracks.md Track W. You are a WORKER
+> session: own ONLY a new `tests/differential/` directory and a
+> `requirements-differential.txt`; never edit PROGRESS/DECISIONS/SPEC/RULES/
+> CLAUDE.md, `gamemaker/`, or any existing test.
 >
-> Build the path from a markdown+YAML tribute manifest to a registered record
-> in the Supabase system-of-record: parse, validate via the existing linter,
-> assign a tribute id, and write the row. **Build and test against a FAKE
-> Supabase client only** (pattern: `tests/mission_control/fakes.py`) — never
-> connect to the live database, and never modify the schema; if a column you
-> need does not exist, say so in the PR body rather than inventing a migration.
+> Differential-test every overlapping Gamemaker statistic against `empyrical`
+> (dev-dependency only, never imported by `gamemaker/`): Sharpe, Sortino, max
+> drawdown, annualized volatility, and any other shared metric, over synthetic
+> return series including the nasty edges — zero variance, 2-3 samples, all
+> negative, NaN-free but extreme. Where our definition INTENTIONALLY differs
+> (ddof, annualization convention, the DSR-feeding Sharpe), the test asserts
+> and DOCUMENTS the exact difference rather than papering over it.
 >
-> **The invariant from CLAUDE.md that this track exists to enforce: a tribute
-> without a mechanism paragraph is REJECTED at intake, no exceptions.** Prove
-> with a test that a manifest lacking one cannot be registered by any path
-> through your code, and that rejection is loud (raises with the reason, never
-> a silent skip). Registration must be idempotent — re-running intake on the
-> same manifest must not create a duplicate record.
+> These tests must skip cleanly when empyrical is absent (CI does not install
+> it — D-088 applies, and the PR body must say the suite was run by hand).
+
+### Track X — fill realism: queue position and latency (SPEC §6)
+
+**Model: Opus · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-fills`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §6, D-095, `docs/external-libraries.md` (the hftbacktest
+> section), and docs/parallel-tracks.md Track X. You are a WORKER session: own
+> `arena/` and `tests/arena/`; never edit PROGRESS/DECISIONS/SPEC/RULES/
+> CLAUDE.md, `costs/`, `cornucopia/`, or any lookahead test.
+>
+> The Engine currently fills any order that crosses the mid — it never asks
+> whether OUR order would have been reached in the queue. Add a queue-position
+> fill model: an order at price P joins behind the visible size at P; it fills
+> only after that size is consumed by trades or cancellations, with a
+> configurable conservative cancellation assumption (default 0: strictest).
+> Model feed latency and order latency as separate, configurable delays on
+> `known_ts`. Keep the existing immediate-fill model available as an explicit
+> optimistic baseline — the SPREAD between the two models on the same strategy
+> is itself the output that matters (it bounds fill-assumption risk).
+>
+> Design constraint (SPEC §6): ONE shared implementation — no Arena-only
+> shortcut that live execution would not share. Tests on synthetic books with
+> hand-computed expected fills, including: an order that a naive model fills
+> and the queue model correctly does NOT.
+
+### Track Y — the Observatory regime engine (SPEC §13)
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-regime`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §13 and §9, and docs/parallel-tracks.md Track Y. You are
+> a WORKER session: own ONLY a new top-level `observatory/` package and
+> `tests/observatory/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
+> `lifecycle/`, or `cornucopia/`.
+>
+> Build the regime engine: a SMALL, INTERPRETABLE model over growth/liquidity
+> proxies, realized-vol regime, and funding-stress measures, emitting a
+> discrete regime label + confidence. Interpretable means every label comes
+> with the feature values and thresholds that produced it — no black box, per
+> SPEC. Consumers are allocator tilts and Cryochamber predicates
+> (`lifecycle.predicates` reads metric names — define and document the metric
+> names you emit so predicates can reference them).
+>
+> Tests on synthetic data with PLANTED regimes (a constructed vol spike, a
+> constructed funding inversion) that the engine must label correctly, plus
+> the two-timestamp rule: labels computed strictly on known_ts data. No live
+> data, no Kronos yet (that is a later, gated input per D-028).
+
+### Track Z — Mentor pipeline: hypothesis grammar to tribute draft (SPEC §10)
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-mentors`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, SPEC §10 and §7, RULES §4, and docs/parallel-tracks.md
+> Track Z. You are a WORKER session: own ONLY a new top-level `mentors/`
+> package and `tests/mentors/`; never edit PROGRESS/DECISIONS/SPEC/RULES/
+> CLAUDE.md, `intake/`, or `cornucopia/`.
+>
+> Build the pipeline that turns a hypothesis (from the RULES §4 slate or a
+> Mentor prompt) into a DRAFT tribute manifest: hypothesis grammar validation,
+> mechanism-paragraph requirement enforced at draft time, family/district
+> assignment, and a rate limiter (SPEC: Mentor loop is rate-limited) that is
+> tested. Fake LLM client only, injected, deterministic tests — including a
+> malformed response, a refusal, and a draft missing its mechanism paragraph,
+> all of which must fail loudly rather than emit a manifest.
+>
+> A Mentor DRAFTS; it never registers. Output is a manifest file for intake/
+> to validate — the trial counter is untouched by anything in `mentors/`, and
+> nothing here may import `cornucopia.trials`. Prove that with a test the same
+> way mission_control proves read-only.
+
+### Track AA — the Ledger: spend tracking for the D-012 hardware gate (SPEC §15)
+
+**Model: Sonnet · Effort: low** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-ledger`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, SPEC §15, D-012, and docs/parallel-tracks.md Track AA. You
+> are a WORKER session: own ONLY a new top-level `bursar/` package and
+> `tests/bursar/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or
+> `ledger/` (that directory is raw cost-log data; you PARSE it, never write it).
+>
+> Build the Ledger: parse the append-only cost logs under `ledger/`, aggregate
+> token/API/infra spend by category and month, and emit the one number the
+> D-012 hardware decision gate needs (monthly run-rate vs the gate threshold)
+> plus a Mission Control-consumable summary table. Exact-arithmetic tests with
+> hand-computed totals; malformed log lines are reported and skipped, never
+> silently dropped, and never crash the aggregation.
+
 
 ## Round 6 — closing the gauntlet and starting the daemons (charted 2026-08-06)
 
@@ -668,6 +406,474 @@ Tiered by D-050/D-062/D-082: by whether an *oracle* exists, not by stakes.
 > satisfied does NOT trigger revival (SPEC §7's worked example is explicit:
 > ALL predicates must hold, not any), and that a Warden run which crashes
 > mid-sweep leaves no tribute half-transitioned.
+
+## Round 5 — the Phase 3/4 backbone (charted 2026-08-06)
+
+`gamemaker/` holds the four statistics (purged CV, DSR, PBO, plateau) but
+**nothing that turns them into a verdict**, and there is no lifecycle code at
+all. Those two gaps sit directly between the project and its first tribute.
+All three tracks here are composition against already-written specifications
+with already-tested primitives — which is precisely why **none of them needs
+the frontier tier** (see the tiering note below).
+
+| Track | Model | Effort | Why this tier |
+|---|---|---|---|
+| O gauntlet → verdict | **Opus** | high | thresholds are pre-registered in RULES §2 and the statistics are Track D's tested primitives — the judgment was already made, this composes it |
+| P lifecycle | Sonnet | high | SPEC §9 enumerates the taxonomy exhaustively; a state machine is exhaustively testable |
+| Q tribute intake | Sonnet | medium | `tools/lint_manifests.py` is an exact oracle for what a valid manifest is |
+
+### Track O — the Gamemaker gauntlet: statistics → verdict
+
+**Model: Opus · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-gauntlet`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §8, **RULES.md §2 (binding thresholds)**, DECISIONS
+> D-054/D-057, and docs/parallel-tracks.md Track O. You are a WORKER session:
+> own ONLY a new `gamemaker/gauntlet.py` (+ `gamemaker/verdict.py` if it helps)
+> and `tests/gamemaker/test_gauntlet.py`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, the existing `gamemaker/*.py`
+> statistics (you IMPORT them), `cornucopia/`, `arena/`, or `costs/`.
+>
+> Build the pipeline that takes a tribute's sweep output (returns series +
+> parameter grid + trial count) and runs SPEC §8 steps **2–6 only**: purged CV,
+> DSR, PBO, regime splits, sensitivity plateau. Emit a structured `Verdict`
+> carrying per-gate PASS / CONDITIONAL / FAIL with the numbers that produced it
+> and the RULES §2 threshold each was compared against — a verdict that cannot
+> be audited back to its inputs is not a verdict.
+>
+> **Three hard boundaries.** (1) **You may not build, read, or reference the
+> locked holdout** (SPEC §8 step 8, RULES §1) — it is read exactly once at
+> graduation and touching it early destroys the pre-registration; the gauntlet
+> stops at step 6 and returns "holdout not run". (2) Thresholds come from
+> RULES §2 as written — if a threshold seems wrong, say so in the PR body and
+> implement it as written anyway; RULES is binding and amending it is not a
+> worker action. (3) Steps 1 and 7 (LLM audit, Prosecutor) are NOT in scope.
+>
+> Test with synthetic returns of known character: a genuinely good strategy
+> must pass, and **pure noise must fail** — the Track D result (undeflated PSR
+> 0.9996 → deflated DSR 0.67 → fail) is the behaviour to reproduce end-to-end
+> through the gauntlet. Say in the PR body how you proved noise cannot pass.
+
+### Track P — lifecycle: kill taxonomy, Cryochamber, the Warden's predicates
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-lifecycle`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §9, RULES §5, and docs/parallel-tracks.md Track P. You
+> are a WORKER session: own ONLY a new top-level `lifecycle/` package and
+> `tests/lifecycle/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
+> `cornucopia/`, `gamemaker/`, `arena/`, or `costs/`.
+>
+> Implement SPEC §9 as an explicit state machine: statuses and the legal
+> transitions between them, the **permanent-death taxonomy** (leakage
+> confirmed, no mechanism, failed holdout, PBO > 0.5, irreproducible →
+> Graveyard, never revivable) versus **conditional death** (costs exceed edge,
+> wrong regime, capacity, insufficient data, structural → Cryochamber with a
+> stored predicate). Add predicate evaluation — the Warden's nightly job —
+> as a pure function over injected Cornucopia/Observatory readings, plus
+> revival accounting: revival **increments the trial counter** (raising
+> everyone's DSR bar including its own) and requires the full gauntlet on data
+> that includes the death period.
+>
+> **The invariant to enforce structurally, not by convention: Graveyard is
+> terminal.** No transition out of it may exist in the machine — assert that
+> in a test that enumerates every state pair. **Out of scope and forbidden:**
+> anything touching allocation, position sizing, or capital (D-037 carve-out),
+> and any live-trading flag. Bench shadow-trading may be modelled as a status
+> but must not execute anything. Synthetic fixtures only.
+
+### Track Q — tribute intake: manifest → validated, registered record
+
+**Model: Sonnet · Effort: medium** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-intake`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §7, DECISIONS D-041/D-056/D-070, and
+> docs/parallel-tracks.md Track Q. You are a WORKER session: own ONLY a new
+> top-level `intake/` package and `tests/intake/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `tools/lint_manifests.py` (you
+> IMPORT it), `mission_control/`, or any `cornucopia/` package.
+>
+> Build the path from a markdown+YAML tribute manifest to a registered record
+> in the Supabase system-of-record: parse, validate via the existing linter,
+> assign a tribute id, and write the row. **Build and test against a FAKE
+> Supabase client only** (pattern: `tests/mission_control/fakes.py`) — never
+> connect to the live database, and never modify the schema; if a column you
+> need does not exist, say so in the PR body rather than inventing a migration.
+>
+> **The invariant from CLAUDE.md that this track exists to enforce: a tribute
+> without a mechanism paragraph is REJECTED at intake, no exceptions.** Prove
+> with a test that a manifest lacking one cannot be registered by any path
+> through your code, and that rejection is loud (raises with the reason, never
+> a silent skip). Registration must be idempotent — re-running intake on the
+> same manifest must not create a duplicate record.
+
+## Round 4 — storage economics (charted 2026-08-06, prompted by D-078/D-079)
+
+The disk-full incident exposed a question the build never asked: **what does
+recorded data actually cost per row, and what is the sustainable architecture
+for keeping it?** Continuous L2 recording is unbounded by nature — no fixed
+disk survives it — so the answer is either recurring spend, a retention
+policy, or better encoding. These two tracks establish which, with numbers.
+
+Both are overnight-safe: no VPS access, no credentials, no live data. They
+work against synthetic frames and the canonical schema, and they **propose**
+rather than change — the live recording schema and any retention policy are
+operator/integrator decisions (D-079), not worker ones.
+
+| Track | Model | Effort | Why |
+|---|---|---|---|
+| M storage efficiency | **frontier** | **high** | it re-encodes the irreplaceable tape; a lossy "optimisation" would be unrecoverable |
+| N archival tooling | Sonnet | high | mechanical, but it moves the one asset that cannot be re-bought |
+
+### Track M — storage efficiency: measure, then propose an encoding
+
+**Model: frontier · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-storage`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §5, DECISIONS D-011, D-078, D-079, and
+> docs/parallel-tracks.md Track M. You are a WORKER session: own ONLY a new
+> `tools/storage_bench.py` and `tests/tools/test_storage_bench.py`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/` (you IMPORT
+> `cornucopia.recorder.schemas`, you do NOT edit it), or any other package.
+>
+> The finding to test: every `book_l2` row stores `venue`, `symbol` and `side`
+> as full strings, though they hold 1, 3 and 2 distinct values across the whole
+> store. The numeric payload is ~34 bytes/row. Build a benchmark that generates
+> realistic book frames via `tools/synth_market_data.py`, writes them to a
+> TEMPORARY ArcticDB store under `tmp_path`, and measures **actual bytes/row**
+> for: (a) the current schema as-is; (b) low-cardinality string columns as
+> pandas `category` dtype; (c) `side` as bool/int8; (d) any ArcticDB encoding
+> or compression option that applies. Report a comparison table.
+>
+> **The invariant that governs this track: any encoding you propose must be
+> exactly round-trippable.** Write, read back, assert the recovered frame is
+> equal to the original including dtypes and timestamp precision — a storage
+> saving that silently changes a price, a size or a timestamp corrupts the one
+> asset this project cannot re-buy (D-011). Prove round-tripping for every
+> candidate and say in the PR body how. Do NOT change the live schema; the
+> deliverable is a measured proposal the integrator can act on.
+
+### Track N — archival tooling: roll cold data off, verified, deleting nothing
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-archive`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §5, DECISIONS D-011, D-078, D-079, and
+> docs/parallel-tracks.md Track N. You are a WORKER session: own ONLY a new
+> `tools/archive_store.py` and `tests/tools/test_archive_store.py`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or any package under `cornucopia/`.
+>
+> Build the tool that makes a rolling-window store sustainable: copy recorded
+> data older than a cutoff out of the live ArcticDB store into a portable,
+> compressed archive (parquet + manifest is the suggested shape), with a
+> checksum written for every archived unit and a `--verify` mode that re-reads
+> the archive and confirms it matches what was archived.
+>
+> **Deletion is the dangerous half and is gated accordingly**: the tool NEVER
+> deletes as a side effect. Removal from the live store happens only under an
+> explicit `--prune` flag, only for units whose archive has been verified in
+> the same run, and it refuses entirely if verification did not pass. Default
+> behaviour with no flags is a dry run that reports what WOULD be archived and
+> how much space it would free. Resumability matters — an interrupted archive
+> must be safe to re-run. Test against a temporary store under `tmp_path`;
+> never touch a real store. Prove in the PR body that `--prune` cannot remove
+> anything unverified, including when the archive is corrupted mid-run.
+
+## Round 3 — validation + the sweep harness (charted 2026-08-06, overnight-safe)
+
+Round 2 built the machinery; round 3 makes it earn trust. **Every round-2
+package has only ever run on synthetic data, and every cost number is a
+documented GUESS.** These tracks run with zero operator interaction: they need
+no VPS, no credentials, no network beyond GitHub, and they code against merged
+main (all eight prior tracks are in). Non-overlapping file scopes; launch any
+subset in parallel. The integrator reviews and merges as PRs land.
+
+### Round 3 tiering (J/K/L)
+
+Applying D-050/D-062 (the tier question is "if this is subtly wrong, what
+catches it?"):
+
+| Track | Model | Effort | Why |
+|---|---|---|---|
+| J sweep harness | **frontier** | **high** | it feeds the trial counter; an undercounted N silently inflates every DSR |
+| K Arena validation | Sonnet | high | the shuffle audit is an exact oracle over it, but the wiring is load-bearing |
+| L Realtime + polish | Sonnet | low | read-only UI increment; invariants visible in the diff |
+
+Sequencing under scarce frontier capacity: J alone needs the frontier model;
+K and L run any time on Sonnet.
+
+### Track J — Phase 2 sweep harness: every cell is a trial
+
+**Model: frontier · Effort: high** — set `/model` before pasting. This track
+touches the statistic the whole project's honesty rests on: N, the number of
+trials ever attempted. A harness that under-logs N inflates every future DSR.
+
+> First run: `git checkout -b claude/track-sweep`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §§6-8, RULES §2, DECISIONS D-039 and D-054..D-070, and
+> docs/parallel-tracks.md Track J. You are a WORKER session: own ONLY a new
+> top-level `sweep/` package and `tests/sweep/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/` (you IMPORT
+> `cornucopia.trials`, never edit it), `arena/`, `costs/`, or `gamemaker/`.
+> Build the parameter-sweep harness: take a strategy factory + a parameter
+> grid, run each cell through `arena.Engine` with the real `costs` model, and
+> log EVERY cell to MLflow via `cornucopia.trials` — including failed, aborted
+> and abandoned cells; a cell that errors is still a trial (RULES §7). Expose
+> the per-cell results in the shape `gamemaker` expects (returns series +
+> metadata) so DSR/PBO can consume a sweep without glue. Grid hygiene: cells
+> are declared up front, the harness refuses to add cells mid-run, and the
+> PLANNED grid size is logged before the first cell runs — pre-registration
+> applied to sweeps. Use a fake MLflow client in tests (pattern:
+> tests/cornucopia/test_trials.py); prove with a test that a cell which
+> RAISES still increments the trial count, and say in the PR body how you
+> proved N cannot be under-counted. No live data; synthetic frames only. Open
+> a PR when green; full report IN THE PR BODY.
+
+### Track K — Arena validation: the planted-leak acceptance + real wiring
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-arena-validation`. Never commit or
+> push to main.
+>
+> Read CLAUDE.md, SPEC §6, DECISIONS D-067..D-069, and docs/parallel-tracks.md
+> Track K. You are a WORKER session: own ONLY `arena/` (it is merged and
+> unowned; D-069 notes the debt you will fix), `tests/arena/`, and a new
+> `tests/lookahead/test_shuffle_arena.py`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `cornucopia/`, `costs/` (import
+> it, never edit it), or the existing lookahead tests. Deliver: (1) validate
+> `Order.side` in `__post_init__` — coerce the strings "buy"/"sell" or raise
+> at construction; the current failure is `'str' object has no attribute
+> 'sign'` deep inside the engine (D-069). (2) Production wiring: a documented
+> path from `costs.aggregate.cost` into `arena.Engine` (the SPEC §6
+> signature), with a test that the wired engine and a hand-computed fill
+> agree. (3) Reference Arena strategies (momentum + mean-reversion) as
+> genuine `Strategy` callables. (4) The Phase 2 acceptance: an Arena strategy
+> with a PLANTED LEAK (reads the label) run through the engine must be caught
+> by the shuffle audit, and the honest strategies must pass it — this
+> completes what Track F demonstrated on the reference pipeline. A leak test
+> that cannot fail is worse than none: prove both directions and say in the
+> PR body how. Synthetic data only. Open a PR when green; report IN THE PR
+> BODY.
+
+### Track L — Mission Control: Realtime + the D-070 follow-ups
+
+**Model: Sonnet · Effort: low** — set `/model` before pasting.
+
+> First run: `git checkout -b claude/track-mc-realtime`. Never commit or push
+> to main.
+>
+> Read CLAUDE.md, SPEC §15-16, DECISIONS D-070, and docs/parallel-tracks.md
+> Track L. You are a WORKER session: own ONLY `mission_control/` and
+> `tests/mission_control/`; never edit PROGRESS/DECISIONS/SPEC/RULES/
+> CLAUDE.md or any other package. Deliver: (1) Supabase Realtime
+> subscriptions so the dashboard updates without polling (SPEC §16), built
+> against a fake realtime client in tests — never a live database. (2) The
+> read-only invariant EXTENDED to the realtime path: the source-scan guard
+> test must cover the new module(s), and prove the guard still bites by
+> temporarily planting a write in a test fixture. (3) A `ledger` running-total
+> sparkline and status-badge polish, phone-first per D-045. The one invariant
+> that matters is D-019/D-030/D-045: this surface may NEVER write. Open a PR
+> when green; report IN THE PR BODY.
+
+**NOT chartered on purpose:** anything needing the VPS or real recorded data
+(calibration, fill-sim validation — integrator work once the store is
+readable), anything touching `cornucopia/` (integrator-owned), tribute
+manifests (pre-registration needs the operator awake), and RULES/risk/capital
+(D-037 carve-outs).
+
+## Round 2 tracks (opened 2026-08-05, after A/B/D/E all merged)
+
+Data now exists — D1 recording live on the VPS, D3 books+trades parsing — so
+Phase 1 and Phase 2 work is unblocked. **Critical constraint for this round:**
+F, G and H would deadlock if each waited for the others' APIs, so every track
+codes against the CANONICAL SCHEMA (`cornucopia.recorder.schemas`) and against
+Track E's synthetic generator (`tools/synth_market_data.py`), never against
+another in-flight track's module. The integrator wires them together after.
+
+### Track F — Phase 1 D1 loaders + PIT universe + the three real lookahead audits
+
+The highest-value round-2 track: `tests/lookahead/` audits #1–3 are honest
+skips today because their subject did not exist. This gives them one.
+
+**Model: frontier · Effort: high** — set `/model` before pasting. This track
+builds the oracle everything else is judged by; nothing downstream catches its
+mistakes.
+
+> First run: `git checkout -b claude/track-loaders`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §5, RULES.md §2, and docs/parallel-tracks.md Track F.
+> You are a WORKER session: own ONLY `cornucopia/loaders/` (new),
+> `tests/cornucopia/test_loaders*.py`, and the three SKIPPED tests in
+> `tests/lookahead/` (test_future_nan.py, test_shuffle.py,
+> test_universe_delisted.py); never edit PROGRESS/DECISIONS/SPEC/RULES/
+> CLAUDE.md, other cornucopia packages, or any lookahead test that currently
+> PASSES. Build point-in-time loaders over the recorded ArcticDB: read by
+> `known_ts` only, expose `load_book/load_trades(venue, symbol, start, end)`
+> and a PIT `universe(asof)` that INCLUDES delisted/retired symbols. Then turn
+> the three skipped audits into real tests against these loaders: (1) future-NaN
+> — set every row with `known_ts > t` to NaN and assert features at t are
+> byte-identical; (2) shuffle — a strategy on label-shuffled data must produce
+> ~0 IC; (3) universe — `universe(asof)` for a historical asof must contain
+> names that have since delisted. **A lookahead test that cannot fail is worse
+> than a skip**: prove each one catches a deliberately planted violation before
+> you call it done, and say in the PR body how you proved it. Use
+> `tools/synth_market_data.py` (it has a `planted_leak` mode built for exactly
+> this) so the tests do not depend on live recorded data. Open a PR when green;
+> full report IN THE PR BODY.
+
+### Track G — Phase 2 Arena: event-driven backtester core
+
+**Model: Sonnet · Effort: high** — set `/model` before pasting. The design is
+fixed by SPEC §6 and the synthetic generator is an exact oracle, but the engine
+is load-bearing enough to warrant high effort.
+
+> First run: `git checkout -b claude/track-arena`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §6, DECISIONS D-005, and docs/parallel-tracks.md Track G.
+> You are a WORKER session: own ONLY the new top-level `arena/` package and
+> `tests/arena/`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md,
+> `cornucopia/`, `gamemaker/`, or `costs/`. Build the event-driven backtester
+> core: an event loop over time-ordered market events, a portfolio/position
+> ledger, order and fill objects, and per-run outputs (equity curve, per-trade
+> log, turnover). **Two hard constraints.** (1) The cost model is NOT yours —
+> take it as an injected callable with the SPEC §6 signature
+> `cost(asset, size, urgency, tod) -> (bps_expected, bps_std)`; Track H builds
+> the real one, and a trivial fake is what you test against. (2) Features must
+> compute on `known_ts` only — the two-timestamp rule is the whole point of the
+> project, and an engine that peeks makes every downstream statistic a lie.
+> Drive tests from `tools/synth_market_data.py`, not live data. Open a PR when
+> green; full report IN THE PR BODY.
+
+### Track H — Phase 2 cost stack (SPEC calls this the highest-signal component)
+
+**Model: frontier · Effort: high** — set `/model` before pasting. A cost model
+that is quietly too optimistic makes losing strategies look profitable, and no
+test downstream can tell the difference.
+
+> First run: `git checkout -b claude/track-costs`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §6 (cost stack), RULES.md §3, and
+> docs/parallel-tracks.md Track H. You are a WORKER session: own ONLY the new
+> top-level `costs/` package and `tests/costs/`; never edit PROGRESS/DECISIONS/
+> SPEC/RULES/CLAUDE.md, `cornucopia/`, `arena/`, or `gamemaker/`. Build, as pure
+> functions over book/trade frames validated by `cornucopia.recorder.schemas`:
+> (1) taker fill by walking the recorded L2 book, reporting realized slippage vs
+> mid; (2) maker fill via a queue-position model — join at the back of the
+> level, fill only when cumulative traded volume at that level exceeds the queue
+> ahead (FIFO, and DOCUMENT the assumption); (3) square-root impact
+> `cost ≈ σ·Y·√(Q/ADV)` with Y initialized from literature and the source cited
+> in a docstring; (4) fee and funding accrual per venue, Kraken spot fee tiers
+> from RULES §3; (5) the adverse-selection metric — post-fill mid drift at
+> +1s/+10s/+60s. Expose the SPEC §6 aggregate
+> `cost(asset, size, urgency, tod) -> (bps_expected, bps_std)`. Every parameter
+> that is a guess must say so in its docstring and name what would replace it
+> (our own live fills, §12). Open a PR when green; full report IN THE PR BODY.
+
+### Track I — Mission Control skeleton (D-045 Tier B, read-only)
+
+**Model: Sonnet · Effort: low** — set `/model` before pasting. Read-only UI over
+an existing schema, tested against a fake client; the one invariant that matters
+is visible in the diff.
+
+> First run: `git checkout -b claude/track-mission-control`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §15, DECISIONS D-045/D-017, and docs/parallel-tracks.md
+> Track I. You are a WORKER session: own ONLY the new top-level
+> `mission_control/` package and `tests/mission_control/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or any other package. Build the
+> Streamlit Tier-1 dashboard reading system state from Supabase (schema:
+> `supabase/migrations/20260803120000_system_of_record_v1.sql` plus
+> `20260805120000_mechanism_floor_and_sign.sql`) — tribute roster by status,
+> verdicts with DSR/PBO/n_trials, lifecycle history, the Graveyard and
+> Cryochamber, and the Ledger. **STRICTLY READ-ONLY**: this surface may never
+> write, and must contain no control that could move capital or change config
+> (D-045 rejects write-capable UI; D-019 and D-030 are the invariants).
+> Credentials come from env only (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`) — never
+> hardcoded, never committed, and add them to `.env.example` only as empty
+> placeholders. The supabase client is a lazy import in its own requirements
+> tier (`requirements-missioncontrol.txt`, D-040 pattern), so the CI install is
+> untouched. Test against a fake client with canned rows; no live database in
+> tests. Layout should work on a phone screen (D-045). Open a PR when green;
+> full report IN THE PR BODY.
+
+## Round 1 — foundations (opened 2026-08-04; A/B/D/E all merged)
+
+## Track A — Options Lab (Phase 8 pull-forward)
+
+> First run: `git checkout -b claude/track-options-lab`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §14 (Options Lab) and docs/parallel-tracks.md Track A.
+> You are a WORKER session: own ONLY the new top-level `options_lab/` package
+> and branch `claude/track-options-lab`; never edit PROGRESS/DECISIONS/SPEC/
+> RULES/CLAUDE.md or cornucopia/. Build Black-Scholes, CRR binomial, and
+> Monte Carlo pricers with greeks, unit-tested against a QuantLib validation
+> grid (QuantLib as a dev-only dependency in a new requirements-optionslab.txt,
+> NOT in requirements-core). Acceptance: SPEC §18 Phase 8 pricer criterion.
+> Open a PR when green; put your full report IN THE PR BODY — what was built,
+> test counts, and any choice that needs a DECISIONS entry.
+
+## Track B — D2 Cornucopia: EDGAR loaders + D-007 analysis
+
+> First run: `git checkout -b claude/track-d2-edgar`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §5 (Cornucopia, D2 lines) and docs/parallel-tracks.md
+> Track B. You are a WORKER session: own ONLY `cornucopia/edgar/` (new),
+> `tests/cornucopia/test_edgar*.py`, and branch `claude/track-d2-edgar`;
+> never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or other cornucopia
+> packages. Deliverables: (1) EDGAR fundamentals via edgartools keyed to
+> FILING timestamps (known_ts = filing time, never fiscal period end; pandera
+> schema in your own module, exported for later integration — do not touch the
+> recorder registry), heavy deps lazy-imported per D-031; (2)
+> `docs/D-007-equity-data-analysis.md` — survivorship-free daily equity data
+> sources (candidates, cost, delisted coverage, recommendation). Analysis only;
+> the user decides. Open a PR when green; full report IN THE PR BODY.
+
+## Track D — Gamemaker statistics (Phase 4 pull-forward)
+
+The highest-value decoupled track: pure statistics, no data dependency, and
+SPEC calls the Gamemaker the star of the project.
+
+> First run: `git checkout -b claude/track-gamemaker`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §8 (Gamemakers), RULES.md §2, DECISIONS D-003/D-010, and
+> docs/parallel-tracks.md Track D. You are a WORKER session: own ONLY the new
+> top-level `gamemaker/` package, `tests/gamemaker/`, and branch
+> `claude/track-gamemaker`; never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md
+> or cornucopia/. Implement from AFML ourselves (D-010 forbids importing these):
+> (1) purged K-fold CV with embargo, (2) Deflated Sharpe Ratio taking N from the
+> trial counter — read it via `cornucopia.trials.TrialRegistry.trial_count`, do
+> not reimplement counting, (3) PBO via CSCV, (4) the parameter-plateau check
+> from RULES §2. Every statistic needs unit tests against SYNTHETIC cases with
+> known answers (CLAUDE.md): pure-noise strategies must deflate to ~0 DSR, a
+> planted-overfit set must show PBO > 0.5, purging must provably remove leaked
+> neighbours. Do not touch live data. Open a PR when green; full report IN THE
+> PR BODY, flagging every methodology choice for a DECISIONS entry.
+
+## Track E — Tooling: manifest linter + synthetic market data
+
+Cheap, well-specified, good for a low-cost model; unblocks Phase 3 intake.
+
+> First run: `git checkout -b claude/track-tooling`. Never commit or push to main.
+>
+> Read CLAUDE.md, SPEC §7 (tribute manifest schema) and docs/parallel-tracks.md
+> Track E. You are a WORKER session: own ONLY `tools/lint_manifests.py`,
+> `tools/synth_market_data.py`, their tests, and branch `claude/track-tooling`;
+> never edit PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md or cornucopia/.
+> (1) A manifest linter validating tribute markdown+YAML frontmatter against
+> SPEC §7 — required fields, enum membership, mechanism paragraph present and
+> non-trivial (no mechanism = rejected at intake, a hard CLAUDE.md invariant),
+> kill_criteria pre-committed; exit-code contract and OK/XX output style copied
+> from tools/check_venue_access.py. (2) A synthetic L2/trade generator emitting
+> frames valid against `cornucopia.recorder.schemas` (import the registry, do
+> not redefine it), with controllable gaps and a planted-leak mode — the Arena
+> and lookahead suites need a data source that does not depend on recording.
+> Open a PR when green; full report IN THE PR BODY.
 
 ## Track C — integrator (the long-running session)
 
