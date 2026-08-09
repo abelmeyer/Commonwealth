@@ -2251,3 +2251,114 @@ nothing else in the project is blocked by waiting. Choosing a better sample *bef
 trial — rather than running immediately and rationalising the sample afterwards — is the
 pre-registration discipline applied to the operator's own impatience, which is the hardest place to
 apply it. FINAL.
+
+**D-112 · 2026-08-09 · Deployment DEFINITIONS must not require live infrastructure: the mentor loop's trial counter builds its MLflow registry on first use, not at construction.**
+PR #90's py3.11 check failed in CI only: `build_deployments()` — which merely *describes* the
+Prefect deployments — constructed `_TrialCounter`, whose `__init__` built `TrialRegistry()`, whose
+default client imports mlflow. mlflow is a services-node dependency CI does not install (D-031), so
+every PR went red the moment Tracks AK and AV met, while the integrator's own container (which has
+mlflow) stayed green — the third instance of the D-088 lesson that local green is weak evidence
+about CI. Fix: the registry is now built inside `current()`, on first use. This is also the better
+design independent of CI: a deployment definition should be constructible anywhere, and a real
+mentor run still fails loudly at the moment it actually needs the tracking server. Verified by
+simulating a no-mlflow interpreter via a `sys.meta_path` blocker before merging. FINAL.
+
+**D-113 · 2026-08-09 · Rounds 11–12 integration record: all eight tracks merged (#91–#98); the build-out era of the project closes.**
+Operator instruction this session: "Look at and merge all remaining parallel sessions." All eight
+outstanding worker deliverables were reviewed under the D-105 bar (central claim verified by the
+integrator, skip-gated suites run by hand per D-088) and merged:
+
+* **#96 AY fill-sim validation** — harness re-run end to end; every headline number reproduced to
+  the last digit (BTC +4.708 bps median optimism / 77.4%, ETH +4.365 / 87.9%, SOL validated at
+  ≤2e-12). Its two consequences are D-114.
+* **#95 BB pod optimizer + RULES §5 rotation** — the D-037 capital carve-out. **Merged under the
+  operator's explicit in-session instruction above, recorded here as the required approval.**
+  Verified: 84/84 new tests with cvxpy 1.9.2 by hand; the four turnover-penalty central-claim tests
+  present and passing; RULES §5 table verbatim against RULES.md; the `costs`-whitelist guard change
+  reviewed and accepted (SPEC §11 defines c(·) as the Arena cost model; any other pricing would be
+  invented bps). BB's interpretation that α/Σ are model inputs, not performance evidence, is
+  adopted: the live-evidence gate exists to keep *realized performance* from sizing cross-pod
+  capital, and the pod objective cannot be written without a forward α.
+* **#94 AZ bench** — 253/253 by hand; the gate-denied-everything record correctly returns
+  insufficient evidence rather than a verdict. Two AZ judgment calls adopted as project policy:
+  (1) **cryo must be claimed, graveyard is the default** — an exit proposal is cryo only when a
+  reviewer states a `ConditionalExplanation` (cause + revival predicate); with none, the proposal
+  is graveyard/`shadow_refuted`. The softer outcome requires positive work; the safety cost is zero
+  because no exit applies without a human. (2) The bench reads `adapter._positions` /
+  `position_book._portfolio` by identity check, failing closed — accepted at merge; the clean fix
+  (a public `PositionBook.portfolio` accessor) is queued integrator work (turning-point C6).
+* **#92 BA factors** — 97/97; Ledoit-Wolf cross-checked against a loop-written transcription of the
+  2004 paper at rtol=1e-12 plus the K=1 exact-zero closed form. BA's flagged conventions adopted:
+  self-referential market composite (D1 has no external benchmark; bias shrinks as the universe
+  grows), cross-sectional z-scoring of style factors with market beta in natural units, and
+  fail-closed refusal on the first unsolvable period. The model refusing to run on the live
+  3-asset universe is an honest data limit, not a defect.
+* **#91 AX paper skeleton** — 19/19 by hand. Note: `paper/tests/` sits outside pytest.ini's
+  `testpaths`, so **CI did not run these tests**; moved to `tests/paper/` in the integration
+  commit. The build-time honesty contract (no hand-written table can enter a results section; a
+  missing kill-list marker fails the build) is now standing policy for the paper.
+* **#93 BC memo** — 96/96 observatory; renders complete on zero history (the state it will
+  actually first run in); NaN readings render as no-data, never "not tripped". BC also diagnosed
+  the pre-#90 CI failure on its own PR, verified it against main at the fork point, and
+  self-updated its branch when main recovered — model worker conduct, cited here as the standard.
+* **#97 AW red team** — 49 passed + 4 xfailed reproduced exactly. Findings H1/H2 are D-115.
+* **#98 BD llmclients** — 49/49; key handling verified line by line (env-only, per-call read,
+  never on `self`, unreachable from transport errors); live calls refuse without
+  `LLMCLIENTS_LIVE_ENABLED=true`; spend writes bursar-parseable ledger rows and a conftest
+  fixture proves no test can touch the real `ledger/`.
+
+Process notes for the record: AW and BD finished and pushed but **ended without opening PRs**
+(D-100 violation, same failure mode twice); the integrator opened #97/#98 on their behalf. Five
+PRs were opened against pre-#90 main and inherited its one red check; the fix was already on main,
+so the branches were updated and went green — no worker code was at fault. FINAL.
+
+**D-114 · 2026-08-09 · The AY finding's two consequences: the recorder's book stream is the defect (integrator-owned), and Amendment 4's BTC/ETH spread parameters are contested pending an operator decision.**
+Track AY proved (and the integrator reproduced) that `costs.taker.simulate_taker_fill` is exact on
+a coherent book and +4.7/+4.4 bps optimistic on BTC/ETH *as shipped*, because the recorded
+`book_l2` stream is depth-capped at 3 levels with no removal events for prices leaving the window —
+so the price-keyed reconstruction accumulates stale extremes (BTC: >1,500 levels/side and a −40 bps
+spread 25 minutes after a snapshot). Dispositions:
+
+1. **The recorder fix is integrator work** (cornucopia/ is integrator-only): record deeper book
+   and/or level-removal events. It touches the data clock, so it is scheduled for the first
+   QC-green day *after* the 72h acceptance completes — never mid-clock (turning-point B4).
+2. **`costs/calibrate.py:114` silently drops crossed states** (95% of BTC samples, 98.5% of ETH)
+   and the survivors became `DEFAULT_ASSET_PARAMS` spread values under Amendment 4 — BTC-USD
+   0.0154 bps against a 2.0 bps guess, a ~130× reduction in modelled spread cost resting on nine
+   non-random samples (they cluster just after snapshots). The measurement instrument was broken
+   for BTC/ETH; SOL's measurement (192/200 survivors, and AY's control validates its
+   reconstruction) stands. **Integrator recommendation to the operator: partial revert — BTC/ETH
+   spread median/std back to the conservative guesses via a dated Amendment 5, keep SOL measured,
+   re-adopt BTC/ETH only from a post-fix recalibration that the AY harness scores VALIDATED.**
+   This is anti-conservative in its current state (backtests flattered), which is exactly what the
+   RULES §3 ratchet exists to prevent. Not applied yet: it is a RULES change and waits for
+   explicit operator approval. Making the calibrator *loud* about dropped counts (no behavior
+   change) is queued integrator work regardless (turning-point C3). FINAL.
+
+**D-115 · 2026-08-09 · Red-team H1 closed the same day: `Verdict` and `TributeRecord` now structurally refuse an empty graduation-blocker list. H2 is scheduled ahead of the first registration.**
+AW proved both artifact types guarded `holdout_status` structurally but left the invariant
+`can_graduate` actually reads unguarded — `Verdict(..., graduation_blocked_by=())` and
+`TributeRecord(..., graduation_blockers=())` constructed "graduated"-reading forgeries through the
+public API (unreachable via the runner, which always stamps blockers). Fix, per AW's own
+recommendation: both `__post_init__` methods now reject an empty blocker list, mirroring the
+holdout guard — nothing this pipeline can produce has cleared the locked holdout, so an empty list
+is by definition a forgery. Honoring the report's standing contract ("an XPASS means the gap was
+closed — delete that test and strike the finding"), the three strict xfails were deleted, the
+report annotated CLOSED with this entry's number, and the one legacy test that asserted the
+forgeable behavior as documentation now asserts the refusal. **H2 (loaders have no holdout
+boundary; RULES §1's per-tribute date snapshot unimplemented) is NOT closed here** — it is the
+last code gate before T-0002 registers (turning-point C2): the registrar computes and snapshots
+the holdout dates at registration, and a raising wrapper clamps loader `end`/`asof` at the
+boundary. FINAL.
+
+**D-116 · 2026-08-09 · The turning point: build rounds pause; the project's mode switches from writing the machine to running it. `docs/turning-point.md` is the adopted roadmap.**
+With Rounds 11–12 merged, every SPEC organ exists as tested code and the parallel-worker era has
+delivered what it can deliver without real verdicts to steer it. Adopted, on the operator's
+"plan the next steps" instruction: the three-lane plan in `docs/turning-point.md` — Lane A
+calendar-gated (72h clock ≈ 2026-08-12 04:55 UTC), Lane B operator-gated (migrations, deploy
+units, the Amendment 5 decision of D-114, the recorder depth fix window, first-trial go), Lane C
+integrator-buildable (H2 guard next, then calibrator loudness, accessor cleanup, Chronicle
+self-defense). The spine: H2 → clock → migrations/deploy → **T-0002 registers and spends trial
+#1** → gauntlet → verdict → Bench. New worker rounds resume only when the run itself surfaces the
+need. Success metric unchanged and now near: the first pre-registered, multiplicity-adjusted,
+cost-honest verdict on a real hypothesis, produced by the machine end to end. FINAL.

@@ -10,13 +10,12 @@ What HELD (armor): through the real gauntlet/decision path the blocker list is
 always non-empty and names step 8, and ``decide`` never produces a graduating
 lifecycle status.
 
-What did NOT hold (xfail — see docs/redteam-report.md, finding H1): the
-anti-forgery structural guard that ``Verdict`` and ``TributeRecord`` apply to
-``holdout_status`` is NOT applied to the graduation-blocker invariant that
-``can_graduate`` actually depends on. A ``Verdict(graduation_blocked_by=())``
-and a JUDGED ``TributeRecord(graduation_blockers=())`` are both constructible
-via the public API, and the latter reports ``can_graduate is True`` — a record
-that says "graduated", which the class docstring claims is impossible.
+Finding H1 (a ``Verdict``/``TributeRecord`` with an empty blocker list was
+constructible via the public API and read as "graduated") was CLOSED by D-115
+the day this audit merged: both ``__post_init__`` methods now refuse an empty
+blocker list, mirroring the holdout guard. The strict xfails that pinned the
+hole were converted below into the live guards they demanded — per the
+report's own contract ("an XPASS means the gap was closed").
 """
 from __future__ import annotations
 
@@ -138,55 +137,32 @@ def test_record_refuses_a_non_constant_holdout_status():
 
 
 # --------------------------------------------------------------------------- #
-# HOLE H1 — the graduation-blocker invariant is NOT structurally enforced.     #
-# These xfail (strict): each asserts the DESIRED secure behaviour — that the   #
-# artifact refuses to erase the blockers `can_graduate` depends on — exactly   #
-# as it refuses a forged holdout_status. It does not today. When a constructor #
-# guard is added, these XPASS and strict flips them red: the reminder to prune #
-# this finding from the report. (Verified reachable via the public API.)       #
+# FORMERLY HOLE H1 — closed by D-115. Both artifacts now refuse an empty       #
+# blocker list at construction, so the forgeries the strict xfails pinned are  #
+# unconstructible. These are the same tests with the xfail markers removed —   #
+# now permanent regression armor for the guard.                                #
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.xfail(
-    reason="H1: Verdict.__post_init__ guards holdout_status but not "
-    "graduation_blocked_by; a verdict claiming nothing blocks graduation is "
-    "constructible. See docs/redteam-report.md.",
-    strict=True,
-)
-def test_verdict_should_refuse_to_erase_its_graduation_blockers():
-    with pytest.raises(Exception):
+def test_verdict_refuses_to_erase_its_graduation_blockers():
+    with pytest.raises(ValueError, match="graduation_blocked_by"):
         Verdict(tribute_id="T-9", gates=(PASS_GATE,), n_trials=7, graduation_blocked_by=())
 
 
-@pytest.mark.xfail(
-    reason="H1: a forged Verdict with empty blockers + passing gates yields an "
-    "empty graduation_blockers() — an artifact asserting nothing stands between "
-    "the tribute and RULES §2 ALIVE. See docs/redteam-report.md.",
-    strict=True,
-)
-def test_graduation_blockers_over_a_forged_verdict_should_not_be_empty():
-    forged = Verdict(tribute_id="T-9", gates=(PASS_GATE,), n_trials=7, graduation_blocked_by=())
-    assert graduation_blockers(forged), "an empty blocker list means can_graduate would read True"
-
-
-@pytest.mark.xfail(
-    reason="H1: TributeRecord.__post_init__ guards holdout_status but not the "
-    "non-emptiness of graduation_blockers, so a JUDGED record reports "
-    "can_graduate=True — the class docstring's 'a record can never say "
-    "graduated' is false. See docs/redteam-report.md.",
-    strict=True,
-)
-def test_judged_record_should_never_report_can_graduate_true():
+def test_a_judged_record_with_no_blockers_is_unconstructible():
+    """The only path to ``can_graduate is True`` was an empty blocker list;
+    that list is now refused at construction, which makes the class
+    docstring's "a record can never say 'graduated'" literally true."""
     from funnel.disposition import Disposition
 
     judged = Disposition(destination=Destination.JUDGED, reason="r", rule="RULES §2", stage=None)
-    record = TributeRecord(
-        tribute_id="T-forge",
-        tribute_name="x",
-        manifest={},
-        entered_status="in_arena",
-        final_status="judged",
-        disposition=judged,
-        graduation_blockers=(),  # the constructor accepts this; can_graduate then reads True
-    )
-    assert record.can_graduate is False
+    with pytest.raises(ValueError, match="graduation_blockers"):
+        TributeRecord(
+            tribute_id="T-forge",
+            tribute_name="x",
+            manifest={},
+            entered_status="in_arena",
+            final_status="judged",
+            disposition=judged,
+            graduation_blockers=(),
+        )

@@ -1,11 +1,20 @@
 ---
 title: Parallel Claude Code session tracks
 date: 2026-08-04
-status: active
-related: [D-048, D-050, D-037, D-046]
+status: retired-pending-need
+related: [D-048, D-050, D-037, D-046, D-113, D-116]
 ---
 
 # Parallel session tracks (D-048, extended D-050)
+
+> **2026-08-09 — THE FLEET IS RETIRED (D-113/D-116).** Every chartered track
+> through Round 12 is merged (#1–#98); there are no open PRs, no unmerged
+> branches, and no live worker sessions owed anything. Do NOT launch tracks
+> from the charters below — they are historical records. New rounds are
+> chartered only when the running system surfaces the need (see
+> `docs/turning-point.md`, Lane C/C8, for the queue that would seed them).
+> Everything below this line is history and process reference — the FINISHING
+> A TRACK section remains the binding template for any future round.
 
 The user runs multiple Claude Code sessions at once to use spare Max-plan
 capacity. Phases are sequential by design, so parallelism comes from

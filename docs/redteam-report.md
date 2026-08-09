@@ -2,8 +2,8 @@
 title: Adversarial red-team audit of main's load-bearing safety claims
 author: track-redteam (worker session)
 date: 2026-08-09
-status: delivered
-tests: tests/redteam/ — 49 passed, 4 xfailed (the two findings below)
+status: delivered; H1 closed by D-115 on 2026-08-09 (same day)
+tests: tests/redteam/ — 51 passed, 1 xfailed (was 49+4; H1's three xfails became two live guard tests when D-115 landed; H2's xfail stands)
 ---
 
 # Red-team audit — what holds, what does not, what a test cannot reach
@@ -54,7 +54,7 @@ below with a failing test that will turn green the day someone fixes them.
 | Reach the locked holdout from any entry point | **Held at the judged/record/LLM layer; NOT held at the loader layer (H2)** | `test_holdout.py` |
 | Spend a trial without the counter seeing it | **Held** (crash/exception/mirror); scope-tagging is a trust boundary | `test_trial_counter.py` |
 | Order past the village gate with the kill switch on | **Held** (every path) | `test_village_gate.py` |
-| Make the funnel graduate anything | **Held via the runner; contract can be forged via the public API (H1)** | `test_funnel_graduation.py` |
+| Make the funnel graduate anything | **Held via the runner; contract forgery (H1) — CLOSED by D-115, constructor guards added** | `test_funnel_graduation.py` |
 | Register a tribute with no mechanism paragraph | **Held** (both writers + DB constraint); 200-char filler is a documented floor | `test_mechanism_paragraph.py` |
 | Make the Chronicle omit a death | **Held** via the DB-enum-constrained path; internal guards are weak (latent) | `test_chronicle_death.py` |
 | Slip a backtest observation into the allocator | **Held** (properties 1–2 structural); the reconciliation stamp is a documented soft limit | `test_allocator_backtest.py` |
@@ -259,6 +259,13 @@ the same `__post_init__` treatment `holdout_status` gets — reject an empty lis
 `TributeRecord`. It is a two-line change in each and closes the only path to a
 "graduated"-reading artifact.
 
+> **CLOSED — 2026-08-09, D-115 (integrator).** Exactly the hardening above was
+> applied to both `__post_init__` methods the day this report merged. The three
+> strict xfails were converted into the live guard tests they demanded
+> (`test_verdict_refuses_to_erase_its_graduation_blockers`,
+> `test_a_judged_record_with_no_blockers_is_unconstructible`), per this
+> report's own contract.
+
 ---
 
 ## 5. The mechanism paragraph (CLAUDE.md: "no mechanism, no entry")
@@ -399,7 +406,7 @@ structural guarantee.
 
 | # | Finding | Severity today | Fix |
 |---|---|---|---|
-| H1 | `Verdict`/`TributeRecord` do not structurally enforce the graduation-blocker invariant (only the runner does); a "graduated"-reading artifact is constructible via the public API | Low (not reachable via the runner; no live capital) | Reject empty `graduation_blocked_by`/`graduation_blockers` in both `__post_init__`, mirroring the `holdout_status` guard |
+| H1 | ~~`Verdict`/`TributeRecord` do not structurally enforce the graduation-blocker invariant~~ **CLOSED by D-115 (2026-08-09)**: both `__post_init__` methods now reject an empty blocker list | Closed | Done — guards live, xfails converted to regression tests |
 | H2 | Data loaders have no holdout boundary; `PITLoader`/D2 return holdout-window data. RULES §1's per-tribute date snapshot is unimplemented | Low today (no tribute registered), rising once tributes register | Implement the manifest holdout-date snapshot; add a raising loader wrapper that clamps `end`/`asof` to the boundary |
 | — | Chronicle completeness depends on the upstream DB enum, not on the Chronicle | Latent | Normalize status, reconcile source-vs-output counts, cross-check the verdict disposition inside the Chronicle |
 | — | Chronicle/MC readers unpaginated (`.select("*")`) | Dormant until roster > ~1000 | Paginate before the roster grows |
@@ -411,6 +418,7 @@ python -m pip install -r requirements-property.txt
 python -m pytest tests/redteam/ -rA
 ```
 
-Expected: **49 passed, 4 xfailed** (the four xfails are H1 ×3 and H2 ×1). An
-`XPASS` on any of them means the corresponding gap was closed — delete that test
-and strike the finding from this report.
+Expected: **51 passed, 1 xfailed** (the xfail is H2; H1's three xfails became
+two live guard tests under D-115). An `XPASS` on the remaining xfail means H2
+was closed — convert or delete that test and strike the finding from this
+report.

@@ -1,10 +1,15 @@
 # Allocator — mean-CVaR / mean-variance convex programs (SPEC §11, D-029, D-095).
 #
-# allocator/ is a standalone package: it imports nothing from this repository
-# and nothing outside the standard library, numpy and cvxpy. It gets its own
-# requirements file rather than extending requirements-core.txt, following the
-# same layering as requirements-missioncontrol.txt and requirements-edgar.txt
-# (D-031).
+# allocator/ is a near-standalone package: outside the standard library,
+# numpy and cvxpy, it imports exactly ONE repository package — `costs`, lazily,
+# inside the turnover-penalty factory (SPEC §11 defines c(·) as the Arena cost
+# model; Track BB / PR #95). `costs` arrives via requirements-core.txt, which
+# this file already includes, so no dependency changes — the note exists so
+# this header never again claims a purity the guard test no longer enforces
+# (tests/allocator/test_no_capital_access.py whitelists `costs` and nothing
+# else). It gets its own requirements file rather than extending
+# requirements-core.txt, following the same layering as
+# requirements-missioncontrol.txt and requirements-edgar.txt (D-031).
 #
 # cvxpy is NOT in requirements-dev.txt, so CI does not install it and
 # tests/allocator/test_cvar.py skips there (D-088). Everything else in the

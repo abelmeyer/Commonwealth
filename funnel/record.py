@@ -126,6 +126,23 @@ class TributeRecord:
             if status not in STATUSES:
                 raise ValueError(f"unknown lifecycle status {status!r}; expected one of {STATUSES}")
 
+        if not self.graduation_blockers:
+            # Mirrors the holdout guard above (red-team H1, D-115). The class
+            # docstring promises "a record can never say 'graduated'", and
+            # ``can_graduate`` derives from this list — so an empty list is the
+            # one state that could break the promise, and it is only ever
+            # produced by hand-building a record outside the runner (which
+            # always stamps at least the locked-holdout blocker). Refuse it at
+            # construction; the ``()`` field default exists only so the field
+            # can sit among the other defaulted fields, and omitting it is an
+            # error by design, not a convenience.
+            raise ValueError(
+                "graduation_blockers must never be empty: a record can never "
+                "say 'graduated', and the runner always names at least the "
+                "locked holdout — an empty list is a hand-built forgery "
+                "(red-team H1, D-115)"
+            )
+
         keys = [a.key for a in self.artifacts]
         if len(set(keys)) != len(keys):
             raise ValueError(f"duplicate artifact keys on the record: {sorted(keys)}")

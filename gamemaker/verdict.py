@@ -242,6 +242,18 @@ class Verdict:
                 "holdout_status is a constant: this pipeline stops at SPEC §8 "
                 "step 6 and never reads the locked holdout (RULES §1)"
             )
+        if not self.graduation_blocked_by:
+            # Mirrors the holdout guard above (red-team H1, D-115): no verdict
+            # this pipeline can produce has cleared the locked holdout, so an
+            # empty blocker list is a forged "graduated" artifact, not a
+            # judgment. The runner always stamps at least the out-of-scope
+            # conditions; this makes that invariant structural rather than a
+            # property of one call site.
+            raise ValueError(
+                "graduation_blocked_by must never be empty: nothing this "
+                "pipeline produces has cleared the locked holdout (RULES §1), "
+                "so a blocker-free verdict cannot exist (red-team H1, D-115)"
+            )
 
     # -- aggregate ---------------------------------------------------------
 

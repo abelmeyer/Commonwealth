@@ -29,7 +29,7 @@ at build time from the system of record by the Chronicle (`chronicle/`, RULES §
 code), whose renderers structurally cannot drop a dead tribute
 (`tests/chronicle/test_honesty.py`), and the paper's assembler fails closed if a results
 section carries a hand-written table or omits a generated page (`paper/build.py`,
-`paper/tests/test_build.py`).
+`tests/paper/test_build.py`).
 
 ## How to read this paper in ten minutes
 

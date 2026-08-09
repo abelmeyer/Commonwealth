@@ -31,7 +31,7 @@ byte-identical output. ``n_trials_global`` is always caller-supplied, mirroring
 
 The zero-tribute build is a first-class product, not an error state: RULES §7
 makes the "everything died" edition a legitimate final paper, and
-``paper/tests/test_build.py`` renders it on every run.
+``tests/paper/test_build.py`` renders it on every run.
 """
 from __future__ import annotations
 
