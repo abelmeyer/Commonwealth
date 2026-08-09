@@ -13,6 +13,13 @@ Track AR added an optional fourth input: a fitted ``options_lab`` vol
 surface's level/skew/term slope (``observatory.vol_regime``), on the same
 interpretable footing as the original four features. Still no Kronos.
 
+Track BC added the quarterly top-down memo generator (SPEC §13,
+``observatory.memo_generator`` / ``observatory.memo_render`` /
+``observatory.memo_records``): a deterministic, LLM-free Markdown renderer
+over regime history, allocator tilt *proposals*, Bursar spend, and
+Cryochamber predicate proximity. See ``observatory.memo_generator
+.generate_memo``.
+
 Public surface:
 
 * ``RegimeEngine.label(price=..., funding=..., volume=..., eval_ts=...,
@@ -24,11 +31,20 @@ Public surface:
 * ``observatory.metrics`` — the documented, append-only metric-name contract.
 * ``observatory.vol_regime`` — the vol-surface feature extraction
   ``RegimeEngine.label`` calls when given a surface.
+* ``observatory.memo_generator.generate_memo`` — the quarterly memo.
 """
 from __future__ import annotations
 
 from . import metrics
 from .engine import EngineConfig, RegimeEngine, RegimeReading
+from .memo_generator import generate_memo, quarter_label, spend_from_ledger, write_memo
+from .memo_records import (
+    NEAR_TRIPPING_THRESHOLD,
+    PredicateGauge,
+    TiltProposal,
+    predicate_gauges,
+    tilt_proposal_from_allocation,
+)
 from .timeseries import TwoTimestampViolation, validate_pit_frame
 from .vol_regime import VolRegimeFeatures, vol_regime_features
 
@@ -41,4 +57,14 @@ __all__ = [
     "VolRegimeFeatures",
     "vol_regime_features",
     "metrics",
+    # Track BC: the quarterly memo
+    "generate_memo",
+    "quarter_label",
+    "spend_from_ledger",
+    "write_memo",
+    "TiltProposal",
+    "tilt_proposal_from_allocation",
+    "PredicateGauge",
+    "predicate_gauges",
+    "NEAR_TRIPPING_THRESHOLD",
 ]
