@@ -1,0 +1,130 @@
+---
+track: AM
+owns: tests/property/, requirements-property.txt
+spec_refs: [SPEC §3, SPEC §5, SPEC §7, SPEC §9, SPEC §11, SPEC §12]
+rules_refs: [RULES §2, RULES §7]
+---
+
+# Property-based tests
+
+## What this suite is for
+
+An example-based test proves the cases somebody thought of. That is most of what
+this repo has, and it is the right default — a synthetic case with a known
+answer is the only way to check a Gamemaker statistic at all.
+
+But several of the load-bearing claims in SPEC and in the code's own docstrings
+are **universally quantified**, and a quantifier cannot be discharged by
+examples:
+
+| Claim | Where | Quantifier |
+|---|---|---|
+| the Graveyard is "never revived" | SPEC §9 | over all lifecycle *paths* |
+| "any check that errors blocks the order, never passes it" | SPEC §12, D-030 | over all orders and all failures |
+| "any mismatch alerts and halts new orders" | SPEC §12 | over all statement pairs |
+| N "only grows" | SPEC §3 rule 2, RULES §7 | over all operation sequences |
+| features compute on `known_ts`, never `event_ts` | SPEC §5 | over all recorded events |
+
+`hypothesis` generates inputs, finds a counterexample if one exists, and shrinks
+it to the smallest input that still fails. Where a claim says *any* or *never*,
+that is the tool that matches the claim.
+
+## Running it
+
+```
+pip install -r requirements-property.txt
+python -m pytest tests/property -q
+```
+
+Roughly 25 seconds. Every test is marked `property`, so `-m property` selects
+exactly this directory and `-m "not property"` excludes it.
+
+To actually hunt for new counterexamples — 1000 examples per property,
+randomized — run the deep profile deliberately:
+
+```
+HYPOTHESIS_PROFILE=hunt python -m pytest tests/property -q
+```
+
+A few minutes. `--hypothesis-profile=hunt` works too.
+
+## Why the default profile is deterministic
+
+`derandomize=True` in the `ci` profile: every run draws the same inputs from the
+same seed. The trade is explicit and worth stating rather than burying.
+
+* **What it buys.** This suite cannot go red on an unrelated pull request
+  because hypothesis rolled a new input that day. A merge gate that fails at
+  random gets ignored, and an ignored gate is worse than no gate.
+* **What it costs.** A deterministic suite only ever finds what its seed finds.
+  New counterexamples come from the `hunt` profile, which is why that profile
+  exists and why it is worth running at each phase boundary.
+
+`deadline=None` in both profiles: hypothesis's per-example deadline is
+wall-clock, so on a loaded runner a slow example raises `DeadlineExceeded` and
+reports as a **failed property** — indistinguishable at a glance from a real
+counterexample, and triaged like one. These properties are about correctness,
+never latency. Slowness is left to the CI job timeout, which cannot be mistaken
+for a falsified invariant.
+
+## CI status — action needed from an integrator
+
+`tests/property` currently **skips in CI**, visibly:
+
+```
+SKIPPED [1] tests/property/test_lifecycle.py:14: hypothesis is not installed
+           — pip install -r requirements-property.txt
+```
+
+`.github/workflows/ci.yml` installs `requirements-dev.txt`, which does not
+include hypothesis, and Track AM owns neither that workflow nor that
+requirements file — adding a dependency to the environment of the blocking
+merge gate is not a worker's call to make. Each module therefore begins with
+`pytest.importorskip("hypothesis", reason=...)` so the absence is *reported*
+rather than silent; the `lookahead` job already runs `-rs`, which prints skip
+reasons, and the same flag shows these.
+
+To turn the suite on, an integrator adds `-r requirements-property.txt` to the
+`tests` job's install step. Nothing else needs to change.
+
+## What each module covers
+
+| Module | Invariant |
+|---|---|
+| `test_lifecycle.py` | Graveyard is terminal under **any** walk, not just any single step; `transition` and `is_legal_transition` never disagree; no status transitions to itself; any unknown status raises `UnknownStatusError` from either side; a `DeathRecord` rejects any off-taxonomy cause, any non-ISO date, any anonymous tribute |
+| `test_village_gate.py` | With the kill switch engaged **no** order passes — including the canonical valid one, pinned with `@example` so the property cannot pass vacuously; the gate's malformed verdict matches an independent re-derivation of the rules in **both** directions; `evaluate` never raises and never allows against any of 11 sabotaged collaborators; an ALLOW implies every limit recomputed independently from the book; every decision lands in the ledger exactly once in a chain that verifies |
+| `test_reconcile.py` | Every fill id is either clean or flagged, never neither; category counts sum to the discrepancy count; a statement reconciled against itself is clean; swapping the two sides mirrors the report exactly; netting conserves signed quantity under exact `Decimal` arithmetic |
+| `test_trial_counter.py` | N never decreases under any interleaving of register / soft-delete / fail / read — driven by a `RuleBasedStateMachine` over generated operation sequences; family × district scopes partition the global count; a refused registration moves the counter in neither direction; pagination never truncates the count |
+| `test_schemas.py` | A conforming frame survives validation unchanged; validation is idempotent; any extra column, any missing column, any out-of-bound value is rejected; an unknown channel raises rather than validating everything; and `normalize_* → validate` holds the two-timestamp rule on every emitted row — `known_ts` is always the receipt time and `event_ts_imputed` is true exactly when the venue gave no timestamp |
+| `test_allocator.py` | **No allocator exists on main** (SPEC §18 Phase 7). Covered today: the loop skeleton refuses for *any* arguments rather than improvising an allocation. Written now and skipped with a stated reason until the subject lands: weights non-negative, finite, summing to 1; the drawdown ladder monotone and honouring SPEC §11's −5%/−8% rungs |
+
+## Open finding
+
+`test_reconcile.py::test_a_side_or_symbol_flip_is_reported` is a **strict
+xfail** — a real defect this suite found, left unfixed on purpose.
+
+`reconcile_fills` compares only `qty` and `price`. A fill booked as a BUY on our
+side and a SELL on the venue's — same `venue_fill_id`, same quantity, same price
+— reconciles clean, as does one booked against a different symbol. Both
+`reconcile/fills.py` and `reconcile/records.py` document the opposite
+("symbol/side/qty/price are compared, never used for matching").
+
+A side flip is a 2× position error, and there is no `DiscrepancyCategory` to
+report it under, so the fix is a design call for the owner of `reconcile/`.
+Track AM owns `tests/property/` and does not edit packages. `strict=True` means
+the moment somebody fixes it this test XPASSes and **fails the suite**, which is
+the reminder to delete it.
+
+## Adding a property
+
+Two rules, both learned the hard way in this suite:
+
+1. **Write the oracle independently.** A property that checks a function against
+   itself checks nothing. `test_village_gate.py` re-derives the well-formedness
+   rules and recomputes the projected book from the fixture snapshot; if the
+   re-derivation and the gate ever disagree, one of them is wrong and the test
+   says which inputs separate them.
+2. **Pair every "nothing passes" property with a "something passes" one.** A
+   gate that denied unconditionally would satisfy every safety property in
+   `test_village_gate.py`. `test_an_order_inside_every_limit_is_allowed` is what
+   stops the whole file from being vacuously true.
