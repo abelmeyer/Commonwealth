@@ -1,28 +1,38 @@
-"""Every standing loop (SPEC §16) declares real schedule + dependency
-metadata. Mentor and allocator are still honest skeletons — no pretending to
-work. QC and recorder-health are wired (see test_qc_and_recorder_wiring.py
-for proof they delegate to the real cornucopia.qc.flows machinery).
-"""
+"""After Tracks T, AK and AV no standing loop is a skeleton any longer; this
+module keeps the skeleton CONTRACT tested (schedule/dependency declaration,
+loud NotImplementedError, registration-before-body) against a synthetic
+skeleton, so the shape stays honest for any future loop that starts life here.
+Wiring proofs live in ``test_qc_and_recorder_wiring.py`` (Track AK) and
+``test_mentor_flow.py``/``test_allocator_flow.py`` (Track AV)."""
 from __future__ import annotations
 
 import pytest
 
-from flows.allocator_flow import ALLOCATOR_LOOP, allocator_flow
-from flows.mentor_flow import MENTOR_LOOP, mentor_flow
+from flows.allocator_flow import ALLOCATOR_LOOP
+from flows.mentor_flow import MENTOR_LOOP
 from flows.qc_flow import QC_LOOP, qc_flow
 from flows.recorder_flow import RECORDER_LOOP, recorder_flow
+from flows.skeleton import LoopSkeleton
 
 ALL_LOOPS = (
     (RECORDER_LOOP, recorder_flow),
     (QC_LOOP, qc_flow),
-    (MENTOR_LOOP, mentor_flow),
-    (ALLOCATOR_LOOP, allocator_flow),
+    (MENTOR_LOOP, None),
+    (ALLOCATOR_LOOP, None),
 )
 
-HONEST_SKELETONS = (
-    (MENTOR_LOOP, mentor_flow),
-    (ALLOCATOR_LOOP, allocator_flow),
+# No standing loop is a skeleton after Tracks T/AK/AV. The CONTRACT stays
+# tested against a synthetic one, so any future loop that starts life here
+# still cannot pretend to work.
+_SYNTHETIC = LoopSkeleton(
+    name="future-loop",
+    spec_ref="SPEC §16",
+    schedule="0 4 * * *",
+    depends_on=("recorder-health",),
+    not_implemented_reason="synthetic: exists only to pin the skeleton contract",
 )
+
+HONEST_SKELETONS = ((_SYNTHETIC, _SYNTHETIC.run),)
 
 
 @pytest.mark.parametrize("loop,fn", ALL_LOOPS, ids=[s.name for s, _ in ALL_LOOPS])
@@ -34,14 +44,6 @@ def test_loop_declares_a_schedule(loop, fn):
 def test_skeleton_does_not_pretend_to_work(skeleton, fn):
     with pytest.raises(NotImplementedError):
         fn()
-
-
-def test_allocator_depends_on_warden_and_qc_and_recorder():
-    assert set(ALLOCATOR_LOOP.depends_on) == {"recorder-health", "nightly-qc", "warden-sweep"}
-
-
-def test_mentor_depends_on_qc():
-    assert "nightly-qc" in MENTOR_LOOP.depends_on
 
 
 def test_qc_depends_on_recorder():

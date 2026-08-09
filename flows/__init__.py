@@ -1,23 +1,19 @@
 """Prefect flow definitions for the five standing loops (SPEC §16, §9; D-042 continues here).
 
 Owned exclusively by this package (and ``tests/flows/``) — nothing here edits
-``lifecycle/``, ``cornucopia/``, or any other existing package; it only
-imports them. As of this writing ``lifecycle/`` (Phase 6, SPEC §9) has not
-been built yet by whichever track owns it, so every integration point this
-package needs from it — the Cryochamber registry, single-predicate
-evaluation, and re-entry — is expressed as a small duck-typed contract in
-``flows.contracts`` and imported lazily, at call time, exactly the way
-``cornucopia/qc/flows.py`` already imports ``prefect`` lazily so the rest of
-the package works without it installed. ``flows/warden.py`` is wired
-end-to-end natively; ``recorder_flow`` and ``qc_flow`` are wired too, but by
-delegation — they import and call the existing, working
-``cornucopia.qc.flows`` machinery (``check_health`` / ``run_once``) rather
-than reimplementing it, with schedules read from
-``cornucopia.qc.config.QCConfig`` so they can never drift from the real
-config. ``mentor_flow`` and ``allocator_flow`` remain honest skeletons: real
-schedule + dependency metadata, ``NotImplementedError`` bodies — Phase 6/7
-work that does not exist yet. Nothing in this package is registered against a
-live Prefect server by importing it — that only happens in
+``lifecycle/``, ``cornucopia/``, ``mentors/``, ``allocator/``, ``reconcile/``,
+or any other existing package; it only imports them. Integration points are
+expressed as small duck-typed contracts in ``flows.contracts`` and imported
+lazily, at call time, the way ``cornucopia/qc/flows.py`` already imports
+``prefect`` lazily. After Tracks T, AK and AV, ALL FIVE standing loops are
+real: the Warden (``flows/warden.py``, wired end-to-end natively),
+``recorder_flow`` and ``qc_flow`` (Track AK — wired by DELEGATION to the
+existing ``cornucopia.qc.flows`` machinery, ``check_health``/``run_once``,
+schedules read from ``QCConfig`` so they can never drift from the real
+config), and ``mentor_flow`` and ``allocator_flow`` (Track AV — real bodies:
+rate-limited drafting that never registers, and a report that PROPOSES
+allocations and never applies them). Nothing in this package is registered
+against a live Prefect server by importing it — that only happens in
 ``flows.deploy.serve``.
 
 Two hard invariants apply to every module in this package (CLAUDE.md,

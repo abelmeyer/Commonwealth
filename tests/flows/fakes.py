@@ -125,6 +125,64 @@ class _FakeFlowHandle:
         return FakeDeployment(flow_name=self.name, deployment_name=name, cron=cron, interval=interval)
 
 
+# -- Mentor loop fakes (the two genuinely-unbuilt pieces; mentors/ itself is
+#    real and tested, so tests use the real RateLimiter/FakeLlmClient/
+#    Hypothesis from mentors/ rather than re-faking an already-built package)
+# ------------------------------------------------------------------------
+
+class FakeCandidateSource:
+    """Hands back up to ``limit`` queued candidates, in order."""
+
+    def __init__(self, candidates):
+        self._candidates = list(candidates)
+        self.requested_limits: "list[int]" = []
+
+    def next_batch(self, limit: int):
+        self.requested_limits.append(limit)
+        return list(self._candidates[:limit])
+
+
+class FakeIdMinter:
+    """Mints predictable, incrementing ids: T-0001, T-0002, ..."""
+
+    def __init__(self, prefix: str = "T-"):
+        self._prefix = prefix
+        self._n = 0
+        self.minted: "list[str]" = []
+
+    def mint(self) -> str:
+        self._n += 1
+        tribute_id = f"{self._prefix}{self._n:04d}"
+        self.minted.append(tribute_id)
+        return tribute_id
+
+
+class FakeTrialCounter:
+    def __init__(self, count: int = 0):
+        self.count = count
+
+    def current(self) -> int:
+        return self.count
+
+
+# -- Allocator/Report loop fakes ---------------------------------------------
+
+class FakeLiveRecordSource:
+    def __init__(self, records=()):
+        self._records = list(records)
+
+    def live_track_records(self):
+        return list(self._records)
+
+
+class FakeReconciliationSource:
+    def __init__(self, reports=None):
+        self._reports = dict(reports or {})
+
+    def latest_reports(self):
+        return dict(self._reports)
+
+
 class FakePrefect(SimpleNamespace):
     """Minimal stand-in for the ``prefect`` module: just enough of ``flow``
     and ``.to_deployment(...)`` for flows.deploy.build_deployments to be

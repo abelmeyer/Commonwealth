@@ -1,21 +1,21 @@
-"""Shared shapes for the standing loops (SPEC §16): ``LoopSkeleton`` for the
-two genuinely not-yet-built loops, ``WiredLoop`` for loops whose real logic
-already lives elsewhere and is only delegated to here.
+"""Shared shapes for the standing loops (SPEC §16).
 
-An honest skeleton declares its schedule and its dependencies on the other
-loops and says so — it does not pretend to run. Calling ``.run()`` always
-raises ``NotImplementedError`` naming what is missing; ``deploy.py`` still
-registers the flow (with its real cron/interval) so the schedule exists in
-Prefect even before the body does, matching CLAUDE.md's "no half-finished
-implementations" by making the incompleteness explicit and machine-visible
-rather than papering over it with a body that looks like it works.
+Three kinds, one per stage of a loop's life. ``LoopSkeleton``: genuinely not
+built — declares schedule and dependencies, ``.run()`` raises loudly, so
+incompleteness is explicit and machine-visible rather than papered over.
+``WiredLoop`` (Track AK): the real logic lives elsewhere and is delegated to —
+``flows/qc_flow.py`` and ``flows/recorder_flow.py`` call straight through to
+``cornucopia.qc.flows`` rather than reimplementing it. ``LoopMeta``
+(Track AV): the loop has a real body of its own (``mentor_flow``,
+``allocator_flow``). All three carry the same public shape
+(``name``/``spec_ref``/``schedule``/``depends_on``) so ``deploy.py``
+registers every kind uniformly.
 
-A wired loop carries the same public shape (``name``/``spec_ref``/
-``schedule``/``depends_on``/``run``) so ``deploy.py`` can register both kinds
-uniformly, but ``.run()`` delegates to an injected implementation instead of
-raising — see ``flows/qc_flow.py`` and ``flows/recorder_flow.py``, which wire
-straight through to ``cornucopia.qc.flows`` rather than reimplementing it.
+Integrated by the C track from Tracks AK and AV, which developed
+concurrently against the same charter files; this docstring describes the
+union, which neither branch's text alone did.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -53,3 +53,18 @@ class WiredLoop:
 
     def run(self, *args, **kwargs):
         return self._impl(*args, **kwargs)
+
+
+@dataclass(frozen=True)
+class LoopMeta:
+    """Schedule + dependency metadata for a loop that has graduated from a
+    ``LoopSkeleton`` placeholder to real code (``flows/mentor_flow.py``,
+    ``flows/allocator_flow.py``). Same four descriptive fields as
+    ``LoopSkeleton`` minus the ``NotImplementedError`` body and
+    ``not_implemented_reason`` — there is nothing dishonest left to declare.
+    """
+
+    name: str
+    spec_ref: str
+    schedule: str  # cron expression or "every Ns"
+    depends_on: "tuple[str, ...]" = field(default_factory=tuple)
