@@ -20,7 +20,12 @@ WRITE_METHOD_NAMES = ("insert", "update", "delete", "upsert", "rpc")
 # where a write would most plausibly appear later — was unguarded for exactly
 # that reason. Discovery means a module added to the package is covered the day
 # it lands, not the day someone recalls this tuple exists.
-GUARDED_MODULES = tuple(sorted(str(p) for p in Path("mission_control").glob("*.py")))
+#
+# Recursive ("**/*.py"), not "*.py": a flat glob only sees mission_control/'s
+# direct children, so mission_control/pages/ (SPEC §15 sub-pages) would land
+# unguarded despite this docstring's own claim otherwise — the same silent
+# gap the #41 follow-up closed for app.py, one directory level deeper.
+GUARDED_MODULES = tuple(sorted(str(p) for p in Path("mission_control").glob("**/*.py")))
 
 
 def test_guard_discovers_the_whole_package():
@@ -30,6 +35,14 @@ def test_guard_discovers_the_whole_package():
     assert "mission_control/app.py" in GUARDED_MODULES
     assert "mission_control/data.py" in GUARDED_MODULES
     assert "mission_control/realtime.py" in GUARDED_MODULES
+
+
+def test_guard_discovers_the_pages_subpackage():
+    """The recursive glob must reach mission_control/pages/, not just the
+    package's top-level files — a flat glob would silently skip it."""
+    assert any(p.startswith("mission_control/pages/") for p in GUARDED_MODULES), (
+        f"expected mission_control/pages/*.py in the guarded set, found {GUARDED_MODULES}"
+    )
 
 
 def _write_capable_calls(source: str) -> "list[str]":
