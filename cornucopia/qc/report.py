@@ -44,6 +44,13 @@ log = logging.getLogger("qc")
 class Gap:
     start: pd.Timestamp
     end: pd.Timestamp
+    # Where the silence sits relative to the audit window (D-103). "interior"
+    # is a real dropout by construction. "leading"/"trailing" touch the window
+    # edge, where the honest question is not "was there silence" but "did the
+    # feed exist on the other side of it" — a window opening before a feed's
+    # first-ever row is an artifact of the window, not of the feed, and two
+    # restart-straddling audits (D-099, D-101) failed on exactly that.
+    kind: str = "interior"
 
     @property
     def seconds(self) -> float:
@@ -59,10 +66,33 @@ class FeedQC:
     gaps: List[Gap] = field(default_factory=list)
     schema_ok: bool = True
     schema_error: Optional[str] = None
+    # Verdict inputs for edge gaps (D-103). ``expected`` mirrors the audit's
+    # own split: expected feeds (the D1 universe) must be alive, so a trailing
+    # silence is an alarm; observed-only feeds (D3 contracts) legitimately end
+    # at resolution, so theirs is a note. ``existed_before_window`` is None when
+    # the reader cannot say — and None counts as a finding, because an audit
+    # that excuses what it cannot verify is not fail-closed.
+    expected: bool = True
+    existed_before_window: Optional[bool] = None
+
+    def _counts(self, gap: Gap) -> bool:
+        if gap.kind == "interior":
+            return True
+        if gap.kind == "leading":
+            return self.existed_before_window is not False
+        return self.expected  # trailing
+
+    @property
+    def findings(self) -> List[Gap]:
+        return [g for g in self.gaps if self._counts(g)]
+
+    @property
+    def edge_notes(self) -> List[Gap]:
+        return [g for g in self.gaps if not self._counts(g)]
 
     @property
     def ok(self) -> bool:
-        return self.schema_ok and not self.gaps
+        return self.schema_ok and not self.findings
 
 
 @dataclass
@@ -105,15 +135,24 @@ class QCReport:
         for f in self.feeds:
             schema = "ok" if f.schema_ok else "BREACH"
             lines.append(
-                f"| {f.venue} | {f.channel} | {f.symbol} | {f.rows} | {len(f.gaps)} | {schema} |"
+                f"| {f.venue} | {f.channel} | {f.symbol} | {f.rows} | {len(f.findings)} | {schema} |"
             )
-        gapped = [f for f in self.feeds if f.gaps]
+        gapped = [f for f in self.feeds if f.findings]
         if gapped:
             lines.append("")
             lines.append("## Gap detail")
             for f in gapped:
-                for g in f.gaps:
-                    lines.append(f"- {f.venue} {f.channel} {f.symbol}: {g.start} → {g.end} ({g.seconds:.0f}s)")
+                for g in f.findings:
+                    lines.append(f"- {f.venue} {f.channel} {f.symbol}: {g.start} → {g.end} ({g.seconds:.0f}s, {g.kind})")
+        noted = [f for f in self.feeds if f.edge_notes]
+        if noted:
+            lines.append("")
+            lines.append("## Edge notes (informational, not findings — D-103)")
+            lines.append("Window edges where the feed verifiably did not exist yet")
+            lines.append("(leading) or legitimately ended (trailing, observed-only feeds).")
+            for f in noted:
+                for g in f.edge_notes:
+                    lines.append(f"- {f.venue} {f.channel} {f.symbol}: {g.start} → {g.end} ({g.seconds:.0f}s, {g.kind})")
         breached = [f for f in self.feeds if not f.schema_ok]
         if breached:
             lines.append("")
@@ -149,14 +188,14 @@ def find_gaps(
     even though its consecutive rows are dense."""
     tolerance = pd.Timedelta(seconds=tolerance_seconds)
     if known_ts.empty:
-        return [Gap(window_start, window_end)]
+        return [Gap(window_start, window_end, kind="leading")]
     ts = known_ts.sort_values().reset_index(drop=True)
     gaps: List[Gap] = []
     if ts.iloc[0] - window_start > tolerance:
-        gaps.append(Gap(window_start, ts.iloc[0]))
+        gaps.append(Gap(window_start, ts.iloc[0], kind="leading"))
     gaps.extend(_interior_gaps(ts, tolerance))
     if window_end - ts.iloc[len(ts) - 1] > tolerance:
-        gaps.append(Gap(ts.iloc[len(ts) - 1], window_end))
+        gaps.append(Gap(ts.iloc[len(ts) - 1], window_end, kind="trailing"))
     return gaps
 
 
@@ -209,7 +248,8 @@ class GapScanner:
         first = ts.iloc[0]
         prior = self.window_start if self._last is None else self._last
         if first - prior > self.tolerance:
-            self.gaps.append(Gap(prior, first))
+            kind = "leading" if self._last is None else "interior"
+            self.gaps.append(Gap(prior, first, kind=kind))
         self.gaps.extend(_interior_gaps(ts, self.tolerance))
         self._last = ts.iloc[len(ts) - 1]
 
@@ -219,9 +259,9 @@ class GapScanner:
 
     def finish(self) -> List[Gap]:
         if self._last is None:
-            return [Gap(self.window_start, self.window_end)]
+            return [Gap(self.window_start, self.window_end, kind="leading")]
         if self.window_end - self._last > self.tolerance:
-            self.gaps.append(Gap(self._last, self.window_end))
+            self.gaps.append(Gap(self._last, self.window_end, kind="trailing"))
         return self.gaps
 
 
@@ -250,6 +290,7 @@ def _audit_feed(
     window_end: pd.Timestamp,
     chunk: Optional[pd.Timedelta] = None,
     chunk_threshold_rows: int = 250_000,
+    expected: bool = True,
 ) -> Optional[FeedQC]:
     """Audit one feed, slicing the window only when the feed is large enough to need it.
 
@@ -274,7 +315,19 @@ def _audit_feed(
         chunk = window_end - window_start + pd.Timedelta(seconds=1)  # one slice
 
     scanner = GapScanner(tolerance_seconds, window_start, window_end)
-    feed = FeedQC(venue=venue, channel=channel, symbol=symbol, rows=0)
+    feed = FeedQC(venue=venue, channel=channel, symbol=symbol, rows=0,
+                  expected=expected)
+    # D-103: a leading-edge silence is only a finding if the feed existed
+    # before the window. One head-row read settles it; an unreadable answer
+    # stays None and the verdict treats None as a finding (fail-closed).
+    first_ts_fn = getattr(reader, "first_known_ts", None)
+    if callable(first_ts_fn):
+        try:
+            first_ever = first_ts_fn(channel, venue, symbol)
+        except Exception:  # noqa: BLE001 - unknown stays unknown, which fails closed
+            first_ever = None
+        if first_ever is not None:
+            feed.existed_before_window = bool(first_ever < window_start)
     seen_any = False
     boundary_last: Optional[pd.Timestamp] = None
 
@@ -355,7 +408,7 @@ def qc_report(
         for i, (venue, symbol) in enumerate(observed, start=1):
             feed = _audit_feed(
                 reader, venue, channel, symbol, tolerances[channel],
-                window_start, window_end, chunk,
+                window_start, window_end, chunk, expected=False,
             )
             if feed is not None:
                 report.feeds.append(feed)

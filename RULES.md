@@ -171,3 +171,45 @@ binding rule after the fact would be illegitimate.
 delegated back by the user ("your strongest recommendation") on 2026-08-05. Recorded in full at
 DECISIONS D-057. The original §2 text above is unchanged, per this document's own rule that
 pre-registration is amended by dated addition and never by edit.
+
+## Amendment 4 — 2026-08-09 — Adopt the measured D1 microstructure parameters (spread and σ) in place of the pre-registered guesses
+
+§3's original text is unchanged, per this document's own rule. §3 says: "Costs may be made MORE
+conservative at any time; making them LESS conservative requires an amendment with justification
+independent of any strategy's performance."
+
+**What changes.** The D1 cost model's pre-registered guesses for `spread_bps_median`,
+`spread_bps_std` (all three symbols) and `sigma_daily` (BTC-USD, SOL-USD) are replaced by the
+values measured from our own recorded Kraken order books and trades (`fixtures/real/`, D-096;
+calibration methodology and outage-aware estimators per PR #68 / DECISIONS D-102). These
+measurements are LESS conservative than the guesses — the recorded spreads are far tighter (e.g.
+BTC-USD median ≈ 0.015 bps vs the guessed 2.0 bps) — which is precisely why the calibrating worker
+withheld them pending this amendment rather than applying them on its own authority.
+
+**Justification, independent of any strategy's performance — the only kind §3 accepts.** No
+strategy has ever been evaluated under either parameter set: the trial counter shows the sweeps to
+date are harness-acceptance runs on synthetic data, so there exists no strategy whose verdict this
+change could rescue, and no backtest that motivated it. The justification is purely metrological:
+the guesses were placeholders written before any data existed; the measurements come from ~74k-195k
+reconstructed book states per symbol of our own venue-local recording — the exact quantity §3's
+D1 clause says slippage must come from ("recorded-L2 fill simulation — never a flat assumption").
+Keeping a guess we have measured to be wrong by two orders of magnitude is not conservatism, it is
+a different model of the world, and one we now know to be false. Conservatism against fill-model
+optimism is retained where it belongs: the queue-position fill model (Track X) bounds fill
+assumptions structurally, and the adverse-selection term remains a deliberately pessimistic guess
+until measured from our own live fills, exactly as §3 prescribes.
+
+**Bounds on this amendment.** (1) It adopts measurements from the D-096 fixture window only;
+future re-calibrations from longer windows are new dated amendments or, once live, follow §3's
+own live-fill recalibration clause. (2) `tod_spread_mult` stays at its flat guess — it was
+honestly NOT ESTIMABLE from the fixture's 4-of-24 covered hours and this amendment does not
+invent it. (3) The paired median/std ship from the same window together, per the calibrator's
+lockstep rule. (4) Applying the values is mechanical (re-run `costs.calibration_report` with
+withheld-by-§3 values now permitted) and lands as an ordinary reviewed PR; this amendment is the
+authorization, not the application.
+
+**Provenance.** Measured by the Track V worker session (#68), which surfaced the conflict and
+declined to author this amendment itself; drafted by the integrator; **approved explicitly by the
+operator in-session, 2026-08-09** ("approve the track v / rules 3 amendment stuff"). Recorded at
+DECISIONS D-104.
+
