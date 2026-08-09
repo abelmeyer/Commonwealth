@@ -2060,3 +2060,48 @@ never a worker bug. The same failure shape as D-088 (CI green over skipped tests
 Also recorded: Track X pushed identical content to two branches
 (`claude/track-fills`, `claude/queue-position-fills-rmlfpy`, commit `c15e9b3`); the duplicate is
 harmless and can be deleted. FINAL.
+
+**D-101 · 2026-08-09 · The "recorder blackout" never happened; the journal corrects two of my inferences, and the letter accounting finds exactly one absent track.**
+The one-line journal is the whole story: `Aug 09 04:54:42 systemd: Started commonwealth-recorder`.
+The recorder was not started at ~02:55 as I had inferred — I read the first QC window's *start* as
+the recorder's start, when it is merely "now minus two hours." First row landed at 04:54:47, five
+seconds after start, and the journal shows **zero reconnects and zero errors since**. There was no
+silent two-hour blackout; there was a recorder that had not yet been started, audited by windows
+that opened before it existed. Both QC FAILs are leading-edge artifacts and nothing more.
+
+**Corrections this forces**: (1) the 72h clock runs 2026-08-09 04:54:47 → **~2026-08-12 04:55 UTC**;
+(2) my previous claim that the recorder "reported active while writing nothing for two hours" is
+WITHDRAWN — systemd reported exactly the truth. The QC edge-gap design flaw stands (a window
+predating feed start always fails; the nightly at 03:30 UTC on 08-10 will fail spuriously ONCE and
+ping Slack — expected, ignore it; the 08-11 nightly should be clean) and its fix is integrator-owned
+work (`cornucopia/qc`), queued next. Also noted: the operator's home wifi cannot affect the tape —
+the recorder lives on the droplet; wifi outages affect only the operator's terminal.
+
+**Letter accounting** (operator asked whether a run was ignored): every chartered letter U→AJ is
+accounted for — merged, PR'd, or (V, AC, AD, AF, AG, AI, AJ) delivered in wave 3 — **except AE
+(Options Lab), which has no branch and no PR.** Either its session was never launched or it is still
+working; the operator is checking. The two Track X branches are one commit (`c15e9b3`) pushed under
+two names by one session — not a duplicated run, no wasted credits. FINAL.
+
+**D-102 · 2026-08-09 · Wave 3 merged (#67-#73): calibration, schema, D2, MC pages, village, chronicle, MiroFish. Two workers exceeded their charters in the direction that matters.**
+All seven octopus-merge cleanly; combined suite green locally; every PR carried three green checks.
+
+The two worth recording:
+- **Track V (#68)** ran `costs.calibrate` on `fixtures/real/` — the first real-data validation in
+  the project — and it BIT, twice: the 50.6h recorder outage was being counted as a single
+  one-second return (88% of SOL's measured variance came from that artifact), and the ADV time base
+  was diluted the same way. Both fixed with an outage-aware `max_gap`. Then the discipline: the
+  worker applied only the measurements that RAISE modelled costs, and **withheld every measurement
+  that would lower costs** (all six spread values, two of three sigmas) pending a RULES §3 amendment
+  it explicitly declined to author. A worker refusing to loosen pre-registered conservatism on its
+  own authority is the culture this project is trying to build. The tod multiplier is honestly
+  NOT ESTIMABLE (4 of 24 UTC hours covered) and stays flat with its flag.
+- **Track AG (#70)** was verified fail-closed DYNAMICALLY at review: a gate pointed at a nonexistent
+  mandate denied with `mandate_missing` and wrote the denial to the audit ledger unprompted.
+- **Track AF (#73)** upgraded the integrator's own read-only guard (flat glob → recursive) because
+  its `pages/` subpackage would otherwise have landed unguarded — the D-100 finishing discipline
+  propagating downhill after one round.
+
+Open questions for the operator carried forward: the RULES §3 amendment Track V's withheld
+measurements now motivate (tighter spreads and lower vol are REAL measurements sitting unused —
+adopting them needs a dated amendment); AB (#60) awaiting explicit approval. FINAL.
