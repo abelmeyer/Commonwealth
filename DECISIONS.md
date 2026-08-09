@@ -1986,3 +1986,30 @@ Review method per D-085's standard — attack the sharpest claim, not the whole 
 With #47 (steps 2-6) already merged, SPEC §8 steps 1-7 all exist and are wired to the same Verdict
 shape. Step 8 (the locked holdout) remains structurally unreachable, as designed. Track U (the
 funnel rehearsal) is unblocked. FINAL.
+
+**D-098 · 2026-08-09 · Bench exit designed and drafted (SPEC v1.4): two exits mirroring the taxonomy, edges now, policy with Phase 6.**
+D-089 recorded the gap: `bench` led only back to `victor`, so a strategy that shadow-trades badly
+forever stayed benched — an immortal zombie the kill taxonomy could never reach. The operator
+approved an exit in principle (2026-08-07) and asked for diligence over speed. The design:
+
+**Two exits, not one, because the Bench can fail two different ways** — the same split the §9
+taxonomy already draws. A benched tribute failing for *conditional* reasons (wrong regime, costs
+exceeding edge at current conditions) goes **bench → cryo**, frozen with machine-checkable
+predicates like any other cryo entry, revivable only through the full re-entry gauntlet (counter
+increments, death period included). A benched tribute whose shadow record *refutes* the edge goes
+**bench → graveyard** with the new cause **`shadow_refuted`** — sustained shadow losses are the
+live-data analogue of a failed holdout, and pretending that is "conditional" would let a dead
+strategy queue for revival forever.
+
+**Deliberately narrow**: this lands the state-machine *edges* and the taxonomy cause. The *policy* —
+what shadow-performance threshold takes which exit, on what review cadence — ships with the Phase 6
+Bench shadow-trading implementation, and every exit is a human decision until then. Encoding a
+threshold today would be inventing a number with zero shadow-trading data to calibrate it, exactly
+the kind of silent methodology invention this project exists to prevent.
+
+Not a RULES amendment: RULES mentions the Bench only in the allocation drawdown ladder; the exit was
+never pre-registered there. SPEC §9 prose + §20 Changelog v1.4 + `lifecycle/states.py` +
+`lifecycle/taxonomy.py` + the state-table oracle test updated as one change. Graveyard remains
+terminal; bench → in_arena remains illegal (the only ways into the Arena are submission and cryo
+revival). Suite green. **Merge itself awaits the operator's explicit go on the PR (D-037: SPEC
+methodology carve-out), consistent with the approval already given in-session.**

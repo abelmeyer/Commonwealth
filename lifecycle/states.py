@@ -23,6 +23,10 @@ The legal transition set is derived from the SPEC prose, not invented:
   demoted by regime tilt go to the Bench."
 * ``bench -> victor``: SPEC §9 — "Re-promotion requires benched shadow
   performance, not stale backtests."
+* ``bench -> cryo`` / ``bench -> graveyard``: SPEC §9 Bench exit (v1.4,
+  D-098) — the Bench is a probation, not a retirement home. Conditional
+  shadow failure freezes with predicates; a shadow record that *refutes*
+  the edge is permanent death (cause ``shadow_refuted``).
 
 ``graveyard`` has no outgoing transition anywhere in this table — permanent
 death is structural, not a convention any caller has to remember (SPEC §9:
@@ -42,7 +46,7 @@ _TRANSITIONS = {
     "in_arena": frozenset({"judged", "cryo", "graveyard"}),
     "judged": frozenset({"victor", "cryo", "graveyard"}),
     "victor": frozenset({"bench"}),
-    "bench": frozenset({"victor"}),
+    "bench": frozenset({"victor", "cryo", "graveyard"}),
     "cryo": frozenset({"in_arena"}),
     "graveyard": frozenset(),
 }
