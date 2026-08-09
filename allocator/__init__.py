@@ -10,9 +10,13 @@ style drawdown ladder, and regime-tilt hooks with hysteresis.
 
 **What it is not, structurally and permanently.** No order placement, no
 exchange access, no execution imports, no filesystem, no network, no risk-config
-reads. This package imports nothing outside the standard library, numpy, and
-(lazily) cvxpy — not even another package in this repository.
-``tests/allocator/test_no_capital_access.py`` proves it by parsing every
+reads. This package imports nothing outside the standard library, numpy,
+(lazily) cvxpy, and — lazily, and for exactly one purpose — ``costs``, the
+Arena cost aggregate that SPEC §11 mandates as the pod optimizer's turnover
+penalty ("c(·) = Arena cost model"; Track BB). ``costs.aggregate`` is pure
+arithmetic over its own parameter table — no I/O, no venue access — and it is
+the ONLY repository package this one may touch.
+``tests/allocator/test_no_capital_access.py`` proves all of it by parsing every
 module's AST and scanning its source, the way ``mission_control`` proves itself
 read-only, and plants a violation in a throwaway copy to prove the guard can
 actually fail. Turning weights into orders is a separate, human-approved step
@@ -92,6 +96,11 @@ from allocator.performance import (
     require_live_track_records,
     scenarios_from_live,
 )
+from allocator.pod import (
+    FactorExposureBands,
+    PodOptimization,
+    pod_optimizer_weights,
+)
 from allocator.policy import (
     METHOD_MEAN_CVAR,
     METHOD_MEAN_VARIANCE,
@@ -116,12 +125,30 @@ from allocator.risk_parity import (
     risk_parity_weights,
     validate_covariance,
 )
+from allocator.rotation import (
+    FAMILY_CARRY,
+    FAMILY_MOMENTUM,
+    FAMILY_REVERSAL,
+    REGIME_CHOP_LOW_TREND,
+    REGIME_RISK_ON_LOW_VOL,
+    REGIME_STRESS_DELEVERAGING,
+    RotationPath,
+    RotationRow,
+    RotationStep,
+    RotationTable,
+    rules_rotation_table,
+    simulate_rotation,
+)
 from allocator.scaling import (
     PerformanceScale,
     ScalingPolicy,
     as_multiplier_map,
     performance_multiplier,
     performance_multipliers,
+)
+from allocator.turnover import (
+    TurnoverPenalty,
+    turnover_penalty_from_cost_model,
 )
 
 __all__ = [
@@ -181,6 +208,25 @@ __all__ = [
     "tilt_multipliers",
     "DEFAULT_PERSISTENCE_DAYS",
     "DEFAULT_MIN_DAYS_BETWEEN_ROTATIONS",
+    # RULES §5 rotation (gross + family tilts) with hysteresis
+    "RotationRow",
+    "RotationTable",
+    "RotationStep",
+    "RotationPath",
+    "rules_rotation_table",
+    "simulate_rotation",
+    "REGIME_RISK_ON_LOW_VOL",
+    "REGIME_STRESS_DELEVERAGING",
+    "REGIME_CHOP_LOW_TREND",
+    "FAMILY_CARRY",
+    "FAMILY_REVERSAL",
+    "FAMILY_MOMENTUM",
+    # pod optimizer + cost-model turnover penalty (SPEC §11, Track BB)
+    "pod_optimizer_weights",
+    "PodOptimization",
+    "FactorExposureBands",
+    "TurnoverPenalty",
+    "turnover_penalty_from_cost_model",
     # counterfactuals
     "compare_dynamic_vs_static",
     "walk_forward_weights",

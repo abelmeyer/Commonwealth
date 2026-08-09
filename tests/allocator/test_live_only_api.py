@@ -67,6 +67,12 @@ RESULT_TYPES = frozenset(
         "MVvsCVaRCounterfactual",
         "DynamicVsStatic",
         "CounterfactualLine",
+        # Track BB additions, same classification test as above: built by the
+        # package, read by callers. PodOptimization records a solved program;
+        # RotationStep/RotationPath record what the hysteresis gate decided.
+        "PodOptimization",
+        "RotationStep",
+        "RotationPath",
     }
 )
 

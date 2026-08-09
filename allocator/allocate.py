@@ -11,6 +11,11 @@ ordering is load-bearing, so it is stated here rather than left implicit:
                   gets more of the book, not how much book there is.
     3. TILT       multiply by the hysteresis-gated regime tilts,
                   RENORMALISE to 1. Also relative, same reasoning.
+    3b. GROSS     (only when the policy carries a RULES §5 rotation table)
+                  multiply every weight by the regime's absolute gross,
+                  **NO RENORMALISATION**: "stress -> 60% gross" takes 40% of
+                  the book off the table, so the released weight goes to cash
+                  exactly as the ladder's does.
     4. LADDER     multiply by the drawdown rung (1.0 / 0.5 / 0.0),
                   **NO RENORMALISATION**. This stage is *absolute*: capital cut
                   from a drawn-down pod is released to cash, not handed to its
@@ -296,22 +301,55 @@ def allocate(
         current_regime=current_regime,
         last_rotation_on=last_rotation_on,
     )
-    tilts = tilt_multipliers(active.tilt_table, decision, pod_ids)
-    tilted = _normalise({pod: scaled[pod] * tilts[pod] for pod in pod_ids})
-    stages.append(
-        StageWeights(
-            "regime_tilt",
-            tilted,
-            f"tilt table {active.tilt_table.preregistration_ref!r}: {decision.reason}",
+    if active.rotation_table is not None:
+        # RULES §5 path: family-keyed relative tilts, then an ABSOLUTE gross.
+        tilts = active.rotation_table.pod_multipliers(
+            decision.effective_regime, active.pod_families, pod_ids
         )
-    )
+        tilted = _normalise({pod: scaled[pod] * tilts[pod] for pod in pod_ids})
+        stages.append(
+            StageWeights(
+                "regime_tilt",
+                tilted,
+                f"rotation table {active.rotation_table.preregistration_ref!r}: "
+                f"{decision.reason}",
+            )
+        )
+        # --- Stage 3b: regime gross (absolute; releases to cash) ------------
+        # "Stress -> 60% gross" means the whole book shrinks and the released
+        # 40% goes to cash. Renormalising here would keep the book fully
+        # invested through a deleveraging regime, inverting the row's purpose
+        # — same reasoning as the ladder, so the same no-renormalisation rule.
+        gross = active.rotation_table.gross_for(decision.effective_regime)
+        released_by_gross = 1.0 - gross
+        pre_ladder = {pod: w * gross for pod, w in tilted.items()}
+        stages.append(
+            StageWeights(
+                "regime_gross",
+                pre_ladder,
+                f"gross {gross:.0%} for regime {decision.effective_regime!r}; "
+                f"released {released_by_gross:.4f} to cash (not redistributed)",
+            )
+        )
+    else:
+        tilts = tilt_multipliers(active.tilt_table, decision, pod_ids)
+        tilted = _normalise({pod: scaled[pod] * tilts[pod] for pod in pod_ids})
+        stages.append(
+            StageWeights(
+                "regime_tilt",
+                tilted,
+                f"tilt table {active.tilt_table.preregistration_ref!r}: {decision.reason}",
+            )
+        )
+        released_by_gross = 0.0
+        pre_ladder = tilted
 
     # --- Stage 4: drawdown ladder (absolute; releases to cash) --------------
     if active.apply_ladder:
         drawdowns = drawdowns_from_live(recs)
-        outcome = apply_ladder(tilted, drawdowns)
+        outcome = apply_ladder(pre_ladder, drawdowns)
         final = outcome.weights
-        cash = outcome.cash_weight
+        cash = released_by_gross + outcome.released_weight
         rungs = outcome.rungs
         stages.append(
             StageWeights(
@@ -321,8 +359,8 @@ def allocate(
             )
         )
     else:
-        final = dict(tilted)
-        cash = 0.0
+        final = dict(pre_ladder)
+        cash = released_by_gross
         rungs = {pod: LadderRung.FULL for pod in pod_ids}
         stages.append(
             StageWeights(
