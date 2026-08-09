@@ -103,7 +103,7 @@ To turn the suite on, an integrator adds `-r requirements-property.txt` to the
 | `test_reconcile.py` | Every fill id is either clean or flagged, never neither; category counts sum to the discrepancy count; a statement reconciled against itself is clean; swapping the two sides mirrors the report exactly; netting conserves signed quantity under exact `Decimal` arithmetic |
 | `test_trial_counter.py` | N never decreases under any interleaving of register / soft-delete / fail / read — driven by a `RuleBasedStateMachine` over generated operation sequences; family × district scopes partition the global count; a refused registration moves the counter in neither direction; pagination never truncates the count |
 | `test_schemas.py` | A conforming frame survives validation unchanged; validation is idempotent; any extra column, any missing column, any out-of-bound value is rejected; an unknown channel raises rather than validating everything; and `normalize_* → validate` holds the two-timestamp rule on every emitted row — `known_ts` is always the receipt time and `event_ts_imputed` is true exactly when the venue gave no timestamp |
-| `test_allocator.py` | **No allocator exists on main** (SPEC §18 Phase 7). Covered today: the loop skeleton refuses for *any* arguments rather than improvising an allocation. Written now and skipped with a stated reason until the subject lands: weights non-negative, finite, summing to 1; the drawdown ladder monotone and honouring SPEC §11's −5%/−8% rungs |
+| `test_allocator.py` | The ladder is monotone in drawdown on **any pair** of inputs, and every multiplier matches SPEC §11's inclusive −5%/−8% rungs re-derived independently; the ladder conserves weight between the book and cash (`sum(weights) + cash_weight == 1`, *not* `sum(weights) == 1`); **deepening one pod's drawdown never levers up its neighbours**; risk-parity weights sum to 1, are never negative, and are scale-invariant; uncorrelated pods get the closed-form inverse-volatility weights; an allocation always accounts for the whole book; a reported rung always matches the weight the pod actually got; a backdated `as_of` is always refused |
 
 ## Open finding
 
@@ -121,6 +121,27 @@ report it under, so the fix is a design call for the owner of `reconcile/`.
 Track AM owns `tests/property/` and does not edit packages. `strict=True` means
 the moment somebody fixes it this test XPASSes and **fails the suite**, which is
 the reminder to delete it.
+
+## The one invariant worth reading twice
+
+After the drawdown ladder the weights **do not sum to 1**. They sum to
+`1 − cash_weight`.
+
+Stages 2 and 3 of the pipeline renormalise, because they are *relative* — they
+decide who gets more of the book. Stage 4, the ladder, does not, because it is
+*absolute* — it decides how much book there is. Capital cut from a drawn-down
+pod is released to cash and is **not** redistributed.
+
+This matters because the obvious "fix" is the bug. If the ladder renormalised,
+a pod hitting −8% would make every surviving pod larger and total portfolio risk
+would be unchanged — by a rule whose entire purpose is to cut risk after losses.
+So `test_the_ladder_conserves_weight_between_the_book_and_cash` asserts
+`sum(weights) + cash_weight == pre_ladder_total`, and
+`test_deepening_one_pods_drawdown_never_levers_up_its_neighbours` asserts the
+semantic directly: bench any one pod and every other pod's weight is unchanged.
+
+A suite that naively asserted `sum(weights) == 1` here would push whoever next
+touched the allocator into introducing exactly that bug to make the tests pass.
 
 ## Adding a property
 
