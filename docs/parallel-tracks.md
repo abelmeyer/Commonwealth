@@ -11,6 +11,31 @@ The user runs multiple Claude Code sessions at once to use spare Max-plan
 capacity. Phases are sequential by design, so parallelism comes from
 **decoupled tracks**, not phase-per-session.
 
+## FINISHING A TRACK — every worker, every round
+
+**When your work is done: push your branch AND open a pull request against
+`main`.** Pushing alone is not finishing. This was omitted from the Round 3-8
+charters and eleven completed tracks sat invisible until the integrator went
+looking for orphaned branches — twice. The branch is not the deliverable; the
+PR is, because the PR is what carries your report to review.
+
+Your PR body is evidence, not advertising. State plainly:
+
+* what you built and which directories you touched;
+* **the central claim** the reviewer should attack — the one thing that, if
+  wrong, makes the rest worthless;
+* how you proved it, including the test that would FAIL if the claim were
+  false (a test that cannot fail proves nothing);
+* what you did NOT do, what you assumed, and anything you are unsure about.
+  A flagged doubt costs a sentence; an unflagged one costs a bad merge.
+* if any of your tests **skip in CI** (anything needing arcticdb, QuantLib,
+  empyrical, cvxpy — D-088), say so explicitly and confirm you ran them by
+  hand. CI going green over a skipped suite has already nearly waved a
+  data-destroying tool through once (D-087).
+
+Do not merge your own PR. The integrator reviews, verifies the central claim
+independently, and merges. Then your session is finished and can be closed.
+
 ## Rules that make this safe
 
 1. **One track = one session = one branch = one directory.** A session never

@@ -2036,3 +2036,27 @@ webhook (SPEC §16) has never been set up; optional operator item, alerts curren
 VPS venv (never installed — every prior parquet write happened on the dev container); chain died
 before any git action, so the redo is clean. **Track AB (allocator) chartered build-only** at the
 operator's request: merge explicitly gated on operator approval per D-037. FINAL.
+
+**D-100 · 2026-08-09 · Eleven finished tracks sat invisible because no charter ever told a worker to open a PR. Fixed at the template, not per-track.**
+Q/R/S/T pushed complete branches and closed without PRs; the integrator found them only by enumerating
+orphaned remote branches. **The same thing then happened again** with Round 7 — U, X, Y, Z, AA, AH all
+finished and pushed, and only W and AB opened PRs of their own accord. Eleven tracks total, twice, and
+the operator noticed before the process did (workers reported "we weren't asked to provide a PR" —
+they were right).
+
+Root cause: every charter said "never commit or push to main" and none said "open a pull request when
+you are done." The workers followed their instructions exactly. This is a defect in my charter
+template, and per-track patching would leave the next round exposed, so the fix goes at the top of
+`docs/parallel-tracks.md` as a **FINISHING A TRACK** section binding on every worker in every round:
+push AND open a PR; the PR body states the central claim to attack, the test that would fail if the
+claim were false, what was NOT done, and any suite that skips in CI (D-088). Do not self-merge.
+
+The general lesson, and the reason this gets a decision entry rather than a quiet edit: **an
+instruction set is not a specification of the goal — it is the whole of what will happen.** A worker
+that does exactly what it was told and still leaves the work stranded is a charter bug every time,
+never a worker bug. The same failure shape as D-088 (CI green over skipped tests) and D-087
+(verification that was not coverage): the checked property was not the property that mattered.
+
+Also recorded: Track X pushed identical content to two branches
+(`claude/track-fills`, `claude/queue-position-fills-rmlfpy`, commit `c15e9b3`); the duplicate is
+harmless and can be deleted. FINAL.
