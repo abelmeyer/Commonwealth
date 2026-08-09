@@ -1942,3 +1942,47 @@ learn that); the backtesting engines, since the Arena exists and shares code wit
 `ccxt`, since `cryptofeed` works; and the AI-agent trading platforms, none of which are built around
 CLAUDE.md's rule that LLM components get zero write access to orders, allocations or risk config.
 FINAL.
+
+**D-096 · 2026-08-09 · Real recorded data enters the repo as committed fixtures — the rebuild made it possible, and RULES §1 permits it.**
+The D-094 rebuild collapsed the store to its true size: **8,984,104 book rows + 52,359 trades in
+0.195 GB** (18.75 GB → 0.193 GB for book_l2 alone, 1.0% of original, every row verified by count,
+all three feeds ORDERED). At that size the logistics blocker on "validate against real data" is
+gone: the ENTIRE trades channel is ~2 MB — smaller than some docs in this repo — so the store can
+come to the code instead of the code begging the operator for pasted output.
+
+`tools/export_fixture.py` writes `fixtures/real/`: all trades rows plus a 3h book_l2 tail per
+symbol, zstd parquet, hard 40 MB cap so the repo never becomes a data warehouse (bulk archival
+stays object-storage per D-080). The VPS commits and pushes the fixtures on a branch using the
+D-065 token.
+
+**The pre-registration check, done before the tool was written**: RULES §1's locked holdout is
+per-tribute — forward holdout is data recorded AFTER a tribute's registration timestamp,
+crystallized at registration. No tribute is registered as of this export, so no recorded byte is
+anyone's holdout, and a static committed fixture can never contain a future tribute's forward
+holdout by construction. Recorded here so nobody re-litigates it: committing THIS fixture is
+clean; any future fixture exported AFTER tributes exist must re-run this check against their
+crystallized dates. FINAL.
+
+**D-097 · 2026-08-09 · Tracks Q, R, S, T reviewed and merged (#51-#54): the seven-step gauntlet is complete on main.**
+All four sessions pushed finished branches without opening PRs; the integrator opened, reviewed,
+and merged them. All four merge cleanly together (octopus merge, no cross-track conflicts) and the
+combined suite passes — 2,226 tests on main.
+
+Review method per D-085's standard — attack the sharpest claim, not the whole diff:
+- **Q intake (#51)**: the mechanism-paragraph rejection attacked with four variants (None, empty,
+  whitespace, single word) through the public path — all refused with `IntakeRejected`, so it
+  demands a real paragraph, not mere key-presence. Worker's own suite covers idempotency
+  (triple-run, one row) and the loader-bypassing paths.
+- **R audits (#52)**: static sweep confirms no live LLM client anywhere; an omitted check reads
+  NOT_RUN and blocks a pass (the D-088-class failure of defaulting to PASS is absent).
+- **S prosecutor (#53)**: the planted-defect tests are real, not tautologies — a 12-trade sample
+  draws a charge citing `gauntlet.n_trades` with value "12", regime charges name the specific
+  failing regimes, and a clean dossier draws ZERO charges (a prosecutor that charges everything is
+  as useless as one that charges nothing).
+- **T flows (#54)**: the only "restart" references in the package are the invariant being *stated*;
+  no process control exists and the package's own invariants test enforces it. Partially satisfied
+  predicate sets do not revive; a crashed revive is never alerted as a success.
+
+With #47 (steps 2-6) already merged, SPEC §8 steps 1-7 all exist and are wired to the same Verdict
+shape. Step 8 (the locked holdout) remains structurally unreachable, as designed. Track U (the
+funnel rehearsal) is unblocked. FINAL.
