@@ -23,9 +23,24 @@ Estimator notes (each choice is the simple, hard-to-fool one):
   the 1s grid; a fancier estimator (e.g. realized kernels) can replace this
   when it matters, and would be a conservative-direction change only if it
   raises measured σ.
-* ADV is total traded value in the frame scaled to 24h by the frame's span.
-  Short frames extrapolate noisily — the function refuses spans under
-  ``min_span`` rather than returning a confident number from thin data.
+* ADV is total traded value in the frame scaled to 24h by the frame's
+  *active* span — see ``max_gap`` below.
+* ``max_gap`` guards both of the above against recorder outages, which are a
+  real property of recorded frames (not a market fact): the 1s grid above is
+  built by resampling then dropping empty seconds, so a gap in the recording
+  — the feed dropped, the process restarted — collapses to a single missing-
+  to-present price step and gets counted as one ordinary 1-second return.
+  Found on the first real fixture (D-096): a shared ~50.6h recorder gap
+  across all three Kraken symbols produced a single return that was 88% of
+  SOL-USD's total return variance — an outage counted as a single second of
+  realized volatility. Any step in the 1s grid wider than ``max_gap`` is
+  excluded from the σ sample and from the ADV span (so ADV divides traded
+  value by time the recorder was actually up, not by wall-clock elapsed
+  time). This is a no-op on gap-free frames (synthetic fixtures, live
+  continuous recording): every step is well under the default 10-minute
+  ``max_gap``, which sits an order of magnitude above the largest organic
+  inter-trade gap seen on real data (~200s on the illiquid end) and two
+  orders below the smallest genuine outage observed (~17 min).
 """
 from __future__ import annotations
 
@@ -47,6 +62,7 @@ def calibrate_asset_params(
     *,
     max_samples: int = 200,
     min_span: pd.Timedelta = pd.Timedelta(minutes=1),
+    max_gap: pd.Timedelta = pd.Timedelta(minutes=10),
     fee_volume_30d_usd: float = 0.0,
     validate: bool = True,
 ) -> AssetCostParams:
@@ -58,6 +74,10 @@ def calibrate_asset_params(
         max_samples: cap on book reconstructions for the spread statistics.
         min_span: minimum ``known_ts`` span of ``trades_df`` — shorter frames
             raise instead of extrapolating ADV/σ from almost nothing.
+        max_gap: 1s-grid steps wider than this are treated as recorder
+            outages, not real 1-second returns — excluded from both the σ
+            sample and the active time ADV is scaled by. See module
+            docstring.
         fee_volume_30d_usd: passed through to the result (0 = entry tier,
             the RULES §3 backtest tier).
         validate: run the pandera schemas on entry.
@@ -105,22 +125,37 @@ def calibrate_asset_params(
         for h in range(24)
     )
 
-    # --- sigma and ADV from trades ---
+    # --- sigma and ADV from trades, excluding recorder-outage grid steps ---
+    # kind="stable": known_ts ties (batched prints sharing one feed timestamp
+    # — common in real data, ~45% of rows on the SOL-USD fixture) must break
+    # by row order, i.e. feed-delivery order, matching the two-timestamp-rule
+    # convention costs.book already documents and tests. An unstable sort
+    # would let resample(...).last() pick an arbitrary tied price depending
+    # on incidental input row order.
     px = (
         trades_df.set_index(S.KNOWN_TS)[S.PRICE]
-        .sort_index()
+        .sort_index(kind="stable")
         .resample("1s")
         .last()
         .dropna()
     )
     if len(px) > 2:
-        rets = np.log(px).diff().dropna()
-        sigma_daily = float(rets.std(ddof=1) * math.sqrt(_SECONDS_PER_DAY))
+        step_seconds = px.index.to_series().diff().dt.total_seconds()
+        rets = np.log(px).diff()
+        is_gap = step_seconds > max_gap.total_seconds()
+        good_rets = rets[~is_gap].dropna()
+        if len(good_rets) < 2:
+            raise ValueError("too few non-gap 1s price points to measure sigma")
+        sigma_daily = float(good_rets.std(ddof=1) * math.sqrt(_SECONDS_PER_DAY))
+        outage_seconds = float(step_seconds[is_gap].sum())
     else:
         raise ValueError("too few 1s price points to measure sigma")
 
+    active_seconds = span.total_seconds() - outage_seconds
+    if active_seconds <= 0:
+        raise ValueError("recorder outages consume the entire span; cannot measure ADV")
     traded_value = float((trades_df[S.PRICE] * trades_df[S.SIZE]).sum())
-    adv_usd = traded_value * (_SECONDS_PER_DAY / span.total_seconds())
+    adv_usd = traded_value * (_SECONDS_PER_DAY / active_seconds)
 
     return AssetCostParams(
         venue=str(book_df[S.VENUE].iloc[0]).lower(),
