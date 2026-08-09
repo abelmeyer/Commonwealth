@@ -112,6 +112,7 @@ CLAUDE.md or another track's directories; every backtest-like run logs through
 
 | Track | Model | Why |
 |-------|-------|-----|
+| AB allocator | Opus · high | Capital logic; merge gated on explicit operator approval (D-037) |
 | U funnel | Opus · high | Integration truth — subtle wiring mistakes, no oracle above it |
 | V calibration | Sonnet · high | Real data is the oracle; judgment in the statistics |
 | W differential | Sonnet · medium | empyrical IS the oracle |
@@ -119,6 +120,41 @@ CLAUDE.md or another track's directories; every backtest-like run logs through
 | Y regime engine | Sonnet · high | Labeled synthetic regimes give a partial oracle |
 | Z mentors | Sonnet · high | Enumerated pipeline against a fake LLM client |
 | AA ledger | Sonnet · low | Simple bookkeeping with exact expected values |
+
+### Track AB — the allocator: risk parity + mean-CVaR (SPEC §11) — BUILD-ONLY
+
+**Model: Opus · Effort: high** — set `/model` before pasting. *(Added 2026-08-09
+after the initial Round 7 launch, operator-approved as build-only.)*
+
+> First run: `git checkout -b claude/track-allocator`. Never commit or push to
+> main.
+>
+> Read CLAUDE.md, SPEC §11 (v1.3 additions included) and §3 hard rules, D-095,
+> and docs/parallel-tracks.md Track AB. You are a WORKER session: own ONLY a
+> new top-level `allocator/` package and `tests/allocator/`; never edit
+> PROGRESS/DECISIONS/SPEC/RULES/CLAUDE.md, `risk.yaml`, or any other package.
+>
+> **This is capital logic — a D-037 carve-out. Your PR will NOT be merged
+> without the operator's explicit approval on the PR itself. Say so in the PR
+> body.** Build the allocation MATH only: input is per-pod live risk-adjusted
+> performance + regime label, output is target weights. No order placement, no
+> exchange access, no execution imports, nothing that could move capital —
+> prove that with a source-scan test the way mission_control proves read-only.
+>
+> Deliverables per SPEC §11: (1) risk-parity baseline across victor pods;
+> (2) the mean-CVaR variant (use `cvxpy`; `riskfolio-lib` optional) and the
+> MV-vs-CVaR counterfactual comparison; (3) the Millennium-style drawdown
+> ladder — −5% pod drawdown → allocation halved, −8% → benched — as exact,
+> exhaustively tested rules; (4) scaling on LIVE performance only — the API
+> must not even accept a backtest Sharpe as input (make the wrong call
+> unrepresentable, not merely discouraged); (5) regime-tilt hooks with
+> hysteresis, interface-only until the Observatory lands.
+>
+> Tests against closed-form cases: equal-vol uncorrelated assets must produce
+> equal risk-parity weights; the CVaR program checked against a hand-built
+> cvxpy reference formulation; ladder boundary cases (exactly −5%, exactly
+> −8%) pinned. cvxpy goes in a `requirements-allocator.txt` — CI will skip
+> these tests (D-088), so state in the PR body that the suite was run by hand.
 
 ### Track U — the funnel rehearsal: one tribute end-to-end (START AFTER Q/R/S MERGE)
 

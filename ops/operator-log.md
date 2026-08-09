@@ -69,3 +69,7 @@ happen, as far as every other session and every future session is concerned.
   18.75 GB -> 0.193 GB (1.0%). All feeds ORDERED. Old store not yet freed; recorder still stopped.
 - 2026-08-09 ~03:30 UTC — INTEGRATOR: opened + reviewed + merged Q/R/S/T (#51-#54) and #49/#50.
   Gauntlet steps 1-7 all on main; 2,226 tests. Round 7 chartered (U-AA), tracks doc newest-first.
+- 2026-08-09 ~05:00 UTC — OPERATOR: store swap OK (21G free, recorder active, NEW 72h CLOCK from
+  ~02:55 UTC -> completes ~08-12). QC first report EVER: FAIL explained by restart-straddling
+  window (D-099); next in-clock run is the real test. Fixture export failed: no pyarrow in VPS
+  venv; redo block issued. All Round 7 tracks launched; AB chartered build-only; #55 merged.

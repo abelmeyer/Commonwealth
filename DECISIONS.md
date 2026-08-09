@@ -2013,3 +2013,26 @@ never pre-registered there. SPEC §9 prose + §20 Changelog v1.4 + `lifecycle/st
 terminal; bench → in_arena remains illegal (the only ways into the Arena are submission and cryo
 revival). Suite green. **Merge itself awaits the operator's explicit go on the PR (D-037: SPEC
 methodology carve-out), consistent with the approval already given in-session.**
+
+**D-099 · 2026-08-09 · SPEC v1.4 (Bench exit) merged with explicit operator approval; the QC audit produced its FIRST report ever — and its FAIL verdict is the audit working, not the pipeline failing.**
+**PR #55 merged** on the operator's explicit in-session approval ("PR #55 looks good"), recorded here
+per the D-037 carve-out procedure. `shadow_refuted` is live in the taxonomy; every Bench exit remains
+a human decision until Phase 6 ships thresholds.
+
+**The QC milestone**: after the OOM (D-071), the ~700-feed hang (D-075) and the venue-case bug
+(D-076), `run_qc.py --once` completed end-to-end on the droplet and wrote
+`data/qc/2026-08-09.md`. Verdict: QC FAIL — 5 feeds audited, 1 missing, 5 with findings, window
+02:55→04:55 UTC. **Every finding is explained by the window straddling the recorder restart**: the
+recorder started mid-window at the store swap, so each feed shows exactly one gap (the pre-start
+span), and `trades ETH-USD` — the sparsest feed — reads MISSING because it had no post-restart rows
+in-window yet. This is precisely the report a correct audit should produce for that window. The real
+acceptance is the NEXT run over a fully in-clock window, which should be clean; if it still shows
+gaps, that is a genuine recorder problem and D-077's CPU-starvation hypothesis comes back on the
+table. One operational note from the run: `alert (no webhook configured)` — the Telegram/Discord
+webhook (SPEC §16) has never been set up; optional operator item, alerts currently reach logs only.
+
+**New 72h clock: started 2026-08-09 at the store swap, completes ~2026-08-12.** Disk after swap:
+21 GB free (14% used) on the pruning writer. The fixture export failed on a missing `pyarrow` in the
+VPS venv (never installed — every prior parquet write happened on the dev container); chain died
+before any git action, so the redo is clean. **Track AB (allocator) chartered build-only** at the
+operator's request: merge explicitly gated on operator approval per D-037. FINAL.
