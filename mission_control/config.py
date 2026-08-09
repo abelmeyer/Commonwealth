@@ -26,6 +26,16 @@ class MissionControlConfig(BaseSettings):
     supabase_url: Optional[str] = Field(default=None, alias="SUPABASE_URL")
     supabase_service_key: Optional[str] = Field(default=None, alias="SUPABASE_SERVICE_KEY")
 
+    # Local, file-based read-only sources (Track AN, D-045): bursar and
+    # village have no Supabase table — they are parsed straight off disk.
+    # Both default to the repo-relative locations their own packages
+    # document (``ledger/README.md``, ``village/README.md``'s worked
+    # example) but stay overridable so a real deploy can point elsewhere.
+    ledger_dir: str = Field(default="ledger", alias="MC_LEDGER_DIR")
+    village_audit_ledger_path: Optional[str] = Field(
+        default=None, alias="MC_VILLAGE_AUDIT_LEDGER_PATH"
+    )
+
 
 class CredentialsNotConfigured(RuntimeError):
     """Raised when Mission Control is opened with no Supabase credentials set."""

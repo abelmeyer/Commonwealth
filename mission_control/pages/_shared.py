@@ -37,3 +37,13 @@ def _client() -> Any:
 @st.cache_resource
 def reader() -> MissionControlReader:
     return MissionControlReader(_client())
+
+
+@st.cache_resource
+def local_config() -> MissionControlConfig:
+    """Shared config for the file-based sources in ``mission_control.local_sources``.
+
+    Separate from ``reader()``'s Supabase client: bursar and village read
+    off disk, not a table, so they need paths, not a client.
+    """
+    return MissionControlConfig()
