@@ -16,8 +16,9 @@ what changes passively is the spread term and the adverse-selection term.
 
 Parameter provenance — the honest part
 --------------------------------------
-The default parameter table below is a set of **labelled guesses** so the
-Arena has a working cost model on day one. Each guess names its replacement:
+The default parameter table below is a set of **labelled guesses and
+measurements** so the Arena has a working cost model on day one. Each field
+names its source:
 
 * spread level/dispersion and time-of-day multipliers → measured from OUR
   recorded Kraken spot book (``costs.calibrate.calibrate_asset_params``),
@@ -27,7 +28,12 @@ Arena has a working cost model on day one. Each guess names its replacement:
   a dated amendment).
 
 Per RULES §3, any replacement that LOWERS modelled costs requires an
-amendment justified independently of strategy performance.
+amendment justified independently of strategy performance. RULES Amendment 4
+(2026-08-09, DECISIONS D-104) is that amendment for ``spread_bps_median``/
+``spread_bps_std`` (all three D1 symbols) and ``sigma_daily`` (BTC-USD,
+SOL-USD) — see :data:`DEFAULT_ASSET_PARAMS`'s docstring for the full
+per-field provenance and ``costs.calibration_report`` for the mechanical
+gate that produced these values.
 """
 from __future__ import annotations
 
@@ -61,17 +67,22 @@ class AssetCostParams:
     """
 
     venue: str
-    #: Median top-of-book spread in bps. GUESS (all three D1 symbols): Track
-    #: V measured this from the recorded book but every symbol measured
-    #: tighter than the guess, which would lower modelled cost — withheld
-    #: pending a RULES §3 amendment. See ``costs.calibration_report``.
+    #: Median top-of-book spread in bps. MEASURED (all three D1 symbols) from
+    #: the recorded Kraken book, applied under RULES Amendment 4 (2026-08-09,
+    #: D-104): every symbol measured far tighter than the original guess,
+    #: which Track V correctly withheld pending an amendment (RULES §3); the
+    #: amendment is that authorization. See ``costs.calibration_report`` for
+    #: the per-field gate and :data:`DEFAULT_ASSET_PARAMS` for provenance
+    #: (window, row counts) per symbol.
     spread_bps_median: float
-    #: 1-σ dispersion of the spread in bps. GUESS, withheld alongside its
-    #: paired median — see above.
+    #: 1-σ dispersion of the spread in bps. MEASURED, applied in lockstep
+    #: with its paired median under the same Amendment 4 authorization — see
+    #: above.
     spread_bps_std: float
-    #: Daily volatility (fraction/day). MEASURED from recorded trades where
-    #: that raises modelled cost (ETH-USD); GUESS elsewhere (BTC-USD,
-    #: SOL-USD measured lower than the guess, withheld per RULES §3).
+    #: Daily volatility (fraction/day). MEASURED on all three D1 symbols:
+    #: applied under the plain RULES §3 test where the measurement raised
+    #: modelled cost (ETH-USD), applied under RULES Amendment 4 (D-104)
+    #: elsewhere (BTC-USD, SOL-USD — measured lower than the guess).
     sigma_daily: float
     #: Average daily traded value on OUR venue, USD (impact is venue-local;
     #: global volume overstates it). MEASURED from recorded trades on all
@@ -83,12 +94,16 @@ class AssetCostParams:
     #: roughly breaks even, so the earned half-spread is assumed given back to
     #: informed takers — a GUESS that deliberately zeroes the maker's spread
     #: edge until measured markouts (``costs.adverse`` on our fills) replace it.
-    #: Out of Track V's scope by design (needs fills, not raw frames).
+    #: Out of Track V's scope by design (needs fills, not raw frames), and
+    #: explicitly out of RULES Amendment 4's scope too — the amendment
+    #: replaces only the spread/σ fields it names, and stays a deliberately
+    #: pessimistic guess per RULES §3 until measured from our own live fills.
     maker_adverse_bps: Optional[float] = None
     #: Hour-of-day (UTC) multipliers on the spread terms, index 0–23. GUESS:
     #: flat 1.0. Track V found this NOT ESTIMABLE from ``fixtures/real/`` — a
     #: shared ~50.6h recorder gap leaves only two short bursts covering 4 of
-    #: 24 UTC hours, not enough for an honest intraday shape.
+    #: 24 UTC hours, not enough for an honest intraday shape. RULES Amendment
+    #: 4 explicitly does not invent this value; it stays the flat guess.
     tod_spread_mult: tuple[float, ...] = _FLAT_TOD
     #: Trailing 30-day volume for fee-tier lookup. 0 = entry tier, the tier
     #: RULES §3 binds for backtests. Not a guess — a pessimistic floor.
@@ -126,47 +141,81 @@ class CostEstimate(NamedTuple):
 
 
 #: Day-one parameter table for the D1 universe on Kraken spot (D-036),
-#: Track V-calibrated (D-096/D-098) against ``fixtures/real/`` — see
+#: Track V-calibrated (D-096/D-098) against ``fixtures/real/`` and, as of
+#: 2026-08-09, RULES Amendment 4-applied (DECISIONS D-104, Track AQ) — see
 #: ``costs.calibration_report`` for the measure-vs-guess-vs-apply table this
-#: was generated from and the PR that introduced it.
+#: was generated from and the PR that introduced it. Regenerating this table
+#: from the same fixture is byte-identical (``tests/calibration``):
+#: ``costs.calibrate`` is a pure function of the committed parquet files, so
+#: the only way these numbers change is the fixture window changing (a new
+#: dated amendment/recalibration) or the estimator changing (a code review).
 #:
-#: Every field is one of three states, decided per RULES §3 ("costs may be
+#: Every field is one of four states, decided per RULES §3 ("costs may be
 #: made MORE conservative at any time; making them LESS conservative
 #: requires an amendment with justification independent of any strategy's
-#: performance" — a worker session cannot author that amendment, so it can
-#: only ever apply a measurement that raises modelled cost):
+#: performance") and, where §3 alone withholds, per RULES Amendment 4 (which
+#: names exactly which of the withheld fields it authorizes):
 #:
-#: * ``adv_usd`` — MEASURED and applied on all three symbols: the recorded
-#:   value is smaller than the original guess on every symbol (thinner
-#:   venue-local volume than assumed), which RAISES modelled impact cost
-#:   (impact ~ 1/sqrt(ADV)) — conservative, so it ships freely.
-#: * ``sigma_daily`` — MEASURED and applied only where it raises cost
-#:   (ETH-USD: 0.0467 > guess 0.04). BTC-USD (0.0213 < 0.03) and SOL-USD
-#:   (0.0592 < 0.06) measured LOWER than the guess and stay GUESS, pending
-#:   a RULES §3 amendment.
-#: * ``spread_bps_median`` / ``spread_bps_std`` — MEASURED on all three
-#:   (from ~74k-195k reconstructed book states each) but every symbol
-#:   measured far tighter than the guess (e.g. BTC-USD: 0.015 bps vs. guess
-#:   2.0 bps) — applying it would lower modelled cost, so all six values
-#:   stay GUESS pending the same amendment. (The pair is withheld together
-#:   even where one component alone might read as conservative, so the
-#:   shipped median/std always come from the same window.)
-#: * ``tod_spread_mult`` — NOT ESTIMABLE on all three: the ``fixtures/real/``
-#:   book_l2 window has a shared ~50.6h recorder gap leaving only two short
-#:   bursts (~1.7h combined) touching hours {1,2,4,5} UTC of 24 — stays the
-#:   flat 1.0 guess.
+#: * ``adv_usd`` — MEASURED and applied on all three symbols under the plain
+#:   RULES §3 test (untouched by Amendment 4): the recorded value is smaller
+#:   than the original guess on every symbol (thinner venue-local volume
+#:   than assumed), which RAISES modelled impact cost (impact ~
+#:   1/sqrt(ADV)) — conservative, so it ships freely.
+#:     - BTC-USD: 56,950,916.78 (guess 150,000,000.00), from 29,622 trades
+#:       (span 3d 09:45:16, 2026-08-05T19:33:31Z -> 2026-08-09T05:18:48Z).
+#:     - ETH-USD: 28,332,503.15 (guess 60,000,000.00), from 13,967 trades
+#:       (span 3d 09:45:25, 2026-08-05T19:33:37Z -> 2026-08-09T05:19:03Z).
+#:     - SOL-USD: 8,660,019.95 (guess 30,000,000.00), from 9,262 trades
+#:       (span 3d 09:45:33, 2026-08-05T19:33:31Z -> 2026-08-09T05:19:04Z).
+#: * ``sigma_daily`` — MEASURED on all three symbols, from the same
+#:   trades/spans as ``adv_usd`` above (1s-grid log-return std, outage-gap
+#:   excluded per ``costs.calibrate``'s ``max_gap``).
+#:     - BTC-USD: 0.021303129511102307 (guess 0.03) — LOWER than guess;
+#:       applied under RULES Amendment 4 (D-104), not the plain §3 test.
+#:     - ETH-USD: 0.046709888335696254 (guess 0.04) — HIGHER than guess;
+#:       applied under the plain RULES §3 test (conservative on its own).
+#:     - SOL-USD: 0.05916955170080071 (guess 0.06) — LOWER than guess;
+#:       applied under RULES Amendment 4 (D-104), not the plain §3 test.
+#: * ``spread_bps_median`` / ``spread_bps_std`` — MEASURED on all three (book
+#:   reconstructed at up to 200 evenly-spaced sampled cutoffs per symbol, out
+#:   of the unique ``known_ts`` values available; every symbol measured far
+#:   tighter than the guess, e.g. BTC-USD: 0.015 bps vs. guess 2.0 bps).
+#:   Withheld under the plain RULES §3 test (would lower modelled cost);
+#:   applied on all three symbols under RULES Amendment 4 (2026-08-09,
+#:   D-104), which names this exact pair of fields on exactly these three
+#:   symbols. The pair always ships from the same window (paired
+#:   withhold/apply rule in ``costs.calibration_report``).
+#:     - BTC-USD: median 0.015448560541525316, std 0.05699611067112618
+#:       (guesses 2.0 / 1.5), from 90,249 book rows / 74,163 unique
+#:       timestamps (span 2d 04:16:06, 2026-08-07T01:03:00Z ->
+#:       2026-08-09T05:19:07Z).
+#:     - ETH-USD: median 0.05231753605327444, std 0.1208208308706256
+#:       (guesses 3.0 / 2.0), from 195,562 book rows / 122,364 unique
+#:       timestamps (span 2d 04:15:45, 2026-08-07T01:03:22Z ->
+#:       2026-08-09T05:19:07Z).
+#:     - SOL-USD: median 1.375988992088767, std 0.5869085089457681 (guesses
+#:       5.0 / 3.0), from 45,606 book rows / 41,982 unique timestamps (span
+#:       2d 03:20:06, 2026-08-07T01:59:06Z -> 2026-08-09T05:19:12Z).
+#: * ``tod_spread_mult`` — NOT ESTIMABLE on all three, unchanged by Amendment
+#:   4 (which explicitly does not invent it): the ``fixtures/real/`` book_l2
+#:   window has a shared ~50.6h recorder gap leaving only two short bursts
+#:   (~1.7h combined) touching hours {1,2,4,5} UTC of 24 — stays the flat 1.0
+#:   guess.
+#: * ``maker_adverse_bps`` — out of scope for both Track V and Amendment 4
+#:   (needs fills, not raw frames); stays the pessimistic half-spread-giveback
+#:   guess (``None``, RULES §3) on all three symbols.
 DEFAULT_ASSET_PARAMS: Mapping[str, AssetCostParams] = {
     "BTC-USD": AssetCostParams(
-        venue=KRAKEN, spread_bps_median=2.0, spread_bps_std=1.5,
-        sigma_daily=0.03, adv_usd=56_950_916.779382065,
+        venue=KRAKEN, spread_bps_median=0.015448560541525316, spread_bps_std=0.05699611067112618,
+        sigma_daily=0.021303129511102307, adv_usd=56_950_916.779382065,
     ),
     "ETH-USD": AssetCostParams(
-        venue=KRAKEN, spread_bps_median=3.0, spread_bps_std=2.0,
+        venue=KRAKEN, spread_bps_median=0.05231753605327444, spread_bps_std=0.1208208308706256,
         sigma_daily=0.046709888335696254, adv_usd=28_332_503.151009273,
     ),
     "SOL-USD": AssetCostParams(
-        venue=KRAKEN, spread_bps_median=5.0, spread_bps_std=3.0,
-        sigma_daily=0.06, adv_usd=8_660_019.952016838,
+        venue=KRAKEN, spread_bps_median=1.375988992088767, spread_bps_std=0.5869085089457681,
+        sigma_daily=0.05916955170080071, adv_usd=8_660_019.952016838,
     ),
 }
 

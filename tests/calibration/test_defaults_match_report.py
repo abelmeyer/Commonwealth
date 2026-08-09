@@ -26,11 +26,12 @@ def test_shipped_defaults_match_the_gated_report():
 
 def test_no_shipped_default_is_less_conservative_than_its_measurement_without_a_flag():
     """Every field that WOULD lower modelled cost if replaced by the raw
-    measurement must be flagged withheld_rules3 or not_estimable — never
-    silently 'applied' with a value that happens to differ from the guess in
-    the cost-lowering direction."""
+    measurement must be flagged withheld_rules3, not_estimable, or
+    applied_amendment4 (a dated, operator-approved amendment) — never
+    silently 'applied' under the plain RULES §3 test with a value that
+    happens to differ from the guess in the cost-lowering direction."""
     report = build_calibration_report()
     for sym, r in report.items():
         for d in r.decisions:
-            if d.status == "applied":
+            if d.status in ("applied", "applied_amendment4"):
                 assert d.applied == d.measured, (sym, d.field)

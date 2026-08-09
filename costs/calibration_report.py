@@ -26,9 +26,22 @@ to Track V):
   see ``_TOD_NOT_ESTIMABLE_REASON``.
 
 A worker session cannot execute the amendment itself (RULES.md/DECISIONS.md
-are out of scope here), so "withheld" means: report the measurement, keep
-the guess in ``costs.aggregate``, and surface the pending decision for the
-integrator.
+are out of scope here), so absent an amendment, "withheld" means: report the
+measurement, keep the guess in ``costs.aggregate``, and surface the pending
+decision for the integrator.
+
+RULES Amendment 4 (2026-08-09, operator-approved; DECISIONS D-104) has since
+been committed and explicitly authorizes adopting the fields Track V
+withheld: ``spread_bps_median``/``spread_bps_std`` on all three D1 symbols
+and ``sigma_daily`` on BTC-USD/SOL-USD (ETH-USD's ``sigma_daily`` already
+applied under the plain RULES §3 test, since it measured MORE conservative
+than its guess). ``_AMENDMENT_4_FIELDS`` below is that allowlist, applied
+mechanically after the RULES §3 decision so the §3 test itself, and its
+documented reasoning, stay intact and auditable. Amendment 4 is explicit
+that it does NOT extend to ``tod_spread_mult`` (stays NOT ESTIMABLE,
+``_TOD_NOT_ESTIMABLE_REASON``) or to the adverse-selection term
+(``maker_adverse_bps`` — out of this report's scope regardless, needs fills
+not raw frames; stays a pessimistic guess per RULES §3).
 """
 from __future__ import annotations
 
@@ -39,7 +52,30 @@ from costs.aggregate import AssetCostParams
 from costs.calibrate import calibrate_asset_params
 from costs.calibrate_io import SYMBOLS, load_recorded_frames
 
-Status = Literal["applied", "withheld_rules3", "not_estimable"]
+Status = Literal["applied", "withheld_rules3", "not_estimable", "applied_amendment4"]
+
+#: Per-symbol allowlist of fields RULES Amendment 4 (2026-08-09, D-104)
+#: authorizes promoting from ``withheld_rules3`` to applied, despite
+#: measuring LESS conservative than the pre-registered guess. Exactly the
+#: amendment's text: "spread_bps_median, spread_bps_std (all three symbols)
+#: and sigma_daily (BTC-USD, SOL-USD)". ``adv_usd`` is untouched by the
+#: amendment because it already applies under the plain RULES §3 test on
+#: every symbol (it measured MORE conservative). ``tod_spread_mult`` is
+#: untouched because the amendment explicitly declines to invent it.
+_AMENDMENT_4_FIELDS: dict[str, frozenset[str]] = {
+    "BTC-USD": frozenset({"spread_bps_median", "spread_bps_std", "sigma_daily"}),
+    "ETH-USD": frozenset({"spread_bps_median", "spread_bps_std"}),
+    "SOL-USD": frozenset({"spread_bps_median", "spread_bps_std", "sigma_daily"}),
+}
+
+_AMENDMENT_4_REASON = (
+    "RULES Amendment 4 (2026-08-09, DECISIONS D-104, operator-approved) "
+    "authorizes adopting this measurement despite it being less conservative "
+    "than the pre-registered guess; the amendment's justification is purely "
+    "metrological and independent of any strategy's performance (the trial "
+    "counter shows no strategy has ever been evaluated under either "
+    "parameter set)."
+)
 
 #: The day-one guess table as it stood before Track V (costs/aggregate.py,
 #: commit history prior to this change) — frozen here so the RULES §3
@@ -116,6 +152,19 @@ def calibrate_symbol_report(symbol: str) -> SymbolReport:
                     d, applied=d.guess, status="withheld_rules3",
                     reason="withheld to keep the (median, std) pair from the same window as its guess sibling",
                 )
+
+    # RULES Amendment 4 promotion: fields the §3 test above withheld, but
+    # that Amendment 4 explicitly authorizes for this symbol, are applied
+    # with the measured value. Runs strictly after the §3 pairing rule above
+    # so a promoted median/std pair still always comes from the same window
+    # (both are always in the same symbol's amendment allowlist, or neither).
+    amendment_fields = _AMENDMENT_4_FIELDS.get(symbol, frozenset())
+    for f in ("spread_bps_median", "spread_bps_std", "sigma_daily"):
+        d = by_field[f]
+        if d.status == "withheld_rules3" and f in amendment_fields:
+            by_field[f] = dataclasses.replace(
+                d, applied=d.measured, status="applied_amendment4", reason=_AMENDMENT_4_REASON,
+            )
 
     tod_decision = FieldDecision(
         "tod_spread_mult", guess=1.0, measured=1.0, applied=1.0,
