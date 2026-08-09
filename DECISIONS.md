@@ -2105,3 +2105,45 @@ The two worth recording:
 Open questions for the operator carried forward: the RULES §3 amendment Track V's withheld
 measurements now motivate (tighter spreads and lower vol are REAL measurements sitting unused —
 adopting them needs a dated amendment); AB (#60) awaiting explicit approval. FINAL.
+
+**D-103 · 2026-08-09 · QC gap classification: edges are only findings when the feed existed on the other side of the silence.**
+Two audits (D-099, D-101) failed on windows opening before the recorder started; every "gap" was the
+window's own leading edge. Fix in `cornucopia/qc` (integrator-owned): gaps now carry a kind —
+leading/interior/trailing. Interior always counts. Leading counts only if the feed verifiably
+existed before the window (one head-row read; an UNKNOWN answer still counts — an audit that excuses
+what it cannot verify is not fail-closed). Trailing counts for expected feeds and is a note for
+observed-only feeds, because a resolved Kalshi contract ending is not an outage. Reclassified edges
+render in a separate "Edge notes" report section rather than vanishing. Nine new tests pin the
+classification, including that a slice-boundary bridge is never mistaken for an edge. The
+2026-08-10 03:30 UTC nightly fires before this deploys and will FAIL spuriously once; the operator
+was warned. FINAL.
+
+**D-104 · 2026-08-09 · RULES Amendment 4 drafted and committed: measured D1 spread/σ replace the guesses, with the §3-required justification independent of any strategy.**
+Track V measured spreads ~2 orders of magnitude tighter than the pre-registered guesses and withheld
+them per §3. The operator approved adopting them ("approve the track v / rules 3 amendment stuff").
+The amendment's justification is purely metrological and provably strategy-independent: the trial
+counter shows no strategy has ever been judged under either parameter set, so there is nothing this
+change could rescue. Bounds: fixture-window values only; tod_spread_mult stays honestly unestimated;
+median/std ship in lockstep; application is mechanical and chartered as Track AQ. AB (#60) merged the
+same hour with explicit operator approval — both D-037 carve-outs now closed with their approvals on
+the record. FINAL.
+
+**D-105 · 2026-08-09 · Track AE ratified (#75) and its five worker-proposed decisions adopted as recorded; the tolerance discipline it demonstrates becomes the reference standard.**
+AE's QuantLib half cannot be seen by CI (D-088); verified by hand at review — QuantLib 1.43, exit 0,
+only the 12 documented deep-ITM skips, matching the worker's 3,511-passed report. The five decisions
+the worker proposed (its charter bars it from DECISIONS.md), adopted verbatim in substance:
+1. **numpy-only numerics; no scipy** — three textbook routines (~245 lines, each tested against
+   closed-form answers) over a large native wheel on an otherwise-pure-math package (D-031 layering).
+2. **Zeliade quasi-explicit SVI calibration** — three of five parameters fall out of a constrained
+   linear solve, leaving a 2-D search; what makes a scipy-free fit robust rather than possible.
+3. **Total variance in log-forward-moneyness as the surface's coordinates, linear-in-variance
+   interpolation** — the choices under which the no-arbitrage conditions are clean statements and
+   interpolation cannot invent calendar arbitrage.
+4. **The fitter always attaches an arbitrage verdict and never repairs** — a market whose quotes
+   cross should produce a surface that says so; repair would make the check structurally unfalsifiable.
+5. **Conditioning is public API** (`vol_conditioning`, `price_noise_floor`) — wing quotes whose
+   implied vols are noise must be refusable downstream, not discovered in production.
+Also adopted as review standard (referenced hereafter as the D-105 bar): tolerances DERIVED from a
+stated property of the comparison then measured against (worst observed 57-74% of bound), and
+criteria cross-validated against first principles with a measured convergence signature (the
+butterfly check's O(h²) ratios: 4.00/4.01/4.00). FINAL.
