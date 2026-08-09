@@ -181,36 +181,32 @@
 ---
 
 
-## SESSION HANDOFF — 2026-08-09 (weekend push, read this first)
+## SESSION HANDOFF — 2026-08-09 (build-out complete, read this first)
 
-**Read `ops/operator-log.md` before asking the operator to run anything.**
+**Rounds 1-10 are FULLY MERGED (#1-#88).** The platform build-out is done:
+recorder+QC (edge-aware, D-103), full Gamemaker + 7-step gauntlet, Arena with
+queue fills and Amendment-4-measured costs, sweep/trials, intake→funnel→
+lifecycle, mentors, MiroFish, allocator (approved), village primitives +
+paper execution adapter, reconcile, chronicle, ledger, observatory (+vol
+input), options lab, MC pages wired to real records, schema+seam, D2, all
+five standing loops, stress paths, property harness. See D-085..D-108.
 
-**State**
-- **Gauntlet steps 1-7 ALL MERGED** — #51 Q intake, #52 R audits, #53 S
-  prosecutor, #54 T flows joined #47's steps 2-6. 2,226 tests on main. Step 8
-  (locked holdout) structurally unreachable, as designed.
-- **book_l2 rebuild VERIFIED**: 8,984,104 rows exact, 18.75 GB -> 0.193 GB
-  (D-094/D-096). Old store not yet freed; recorder still STOPPED pending the
-  operator's swap block. New 72h clock starts at the swap.
-- **Round 7 chartered** (docs/parallel-tracks.md, now newest-first): U funnel,
-  V calibration, W differential, X fills, Y regime, Z mentors, AA ledger.
-  Operator launching over the weekend. U was gated on Q/R/S — now UNBLOCKED.
-  V is gated on `fixtures/real/` landing (operator export block).
-- `tools/export_fixture.py` (D-096) brings real Kraken data into the repo;
-  RULES §1 check recorded — no tribute registered, so nothing is holdout.
+**Round 11 is GO**: AW (red team) + AX (paper) — top of parallel-tracks.md.
 
-**Integrator queue for the weekend**: review/merge Round 7 PRs as they land
-(seven possible); merge the `real-fixture` branch when the VPS pushes it;
-draft the bench-exit SPEC/RULES amendment (operator-approved, deliberate —
-D-089); MC read-only scan glob fix; keep the QC first-report push alive
-(`run_qc.py --once`, QC_WINDOW_HOURS=2 first — runbook §"Run the QC audit").
+**Integrator queue**: reconcile side/symbol matching fix (D-106 — property
+harness found fills match on qty+price only; must land before Phase 7);
+review/merge AW+AX; then draft the H1 manifest for operator approval — the
+first REAL trial spend, irreversible, operator-gated.
 
-**Still true**: CI is blind to native-dep tests (D-088) — run skip-gated suites
-by hand with arcticdb installed. Nothing validated against real data until
-Track V lands. `flush_max_seconds=5.0` mistuned for low-rate feeds (D-094).
+**Operator-gated tail**: H1 judgment; apply migrations to Supabase; install
+deploy/ systemd units; 72h acceptance completes ~2026-08-12 04:55 UTC (clock
+started 08-09 04:54:47 — do NOT restart the recorder before then); Phase 7+.
 
-**Standing obligation**: the D-065 status token has NO expiration — say so
-explicitly if the channel ever becomes unnecessary so the operator can revoke.
+**Watch out**: local pytest ghost-ERRORs after branch-hopping are stale
+__pycache__ — fresh-checkout CI is authoritative (bit twice: mirofish, tributes).
+Never pipe pytest to tail and read $? (three strikes this session). CI runs
+two numpy builds — derived tolerances must state "same binary" assumptions
+(D-107).
 
-**Known debt**: `sr_variance` caller-supplied (D-067); `_causal_frame` `ts_col`
-affordance (D-067); EDGAR unverified vs live SEC; no `config/d2_universe.yaml`.
+**Standing obligation**: D-065 status token has NO expiration — tell the
+operator explicitly if the channel becomes unnecessary.
