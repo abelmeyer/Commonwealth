@@ -2,15 +2,20 @@
 against a QuantLib reference grid.
 
 QuantLib is a DEV-ONLY dependency (requirements-optionslab.txt), never
-imported by options_lab/ itself — only from here. Skips cleanly wherever
-that file isn't installed (CI's `tests` job included), matching the
-mlflow-optional pattern already used in tests/cornucopia/test_trials.py.
+imported by options_lab/ itself. Skips cleanly wherever that file isn't
+installed (CI's `tests` job included, D-088), matching the mlflow-optional
+pattern already used in tests/cornucopia/test_trials.py.
 
-Maturities are chosen as whole day counts against Actual365Fixed so our
-`spec.maturity` (a plain year fraction) and QuantLib's date-arithmetic year
-fraction are numerically IDENTICAL, not just close — any mismatch would be a
-day-count artifact, not a pricer discrepancy, and would force tolerances
-loose enough to hide real bugs.
+The QuantLib scaffolding — evaluation date, flat term structures, payoffs,
+engines — lives in `qlref.py`, shared with `test_quantlib_validation_grid.py`
+so the two grids cannot drift apart in how they set the reference up. That
+module also documents why maturities are whole day counts against
+Actual365Fixed.
+
+The grid here sweeps MONEYNESS and dividend yield with the strike pinned at
+100; `test_quantlib_validation_grid.py` sweeps spot and strike independently
+and adds the implied-vol inversion. Between them the two cover the five axes
+plus carry.
 """
 from __future__ import annotations
 
@@ -25,58 +30,32 @@ from options_lab import black_scholes as bs
 from options_lab import binomial
 from options_lab import monte_carlo as mc
 from options_lab.types import ExerciseStyle, OptionSpec, OptionType
+from tests.options_lab import qlref
 
-_CALC_DATE = ql.Date(15, 6, 2024)
-_DAY_COUNT = ql.Actual365Fixed()
+_CALC_DATE = qlref.CALC_DATE
 
 
 def _spec(moneyness, days, vol, rate, dividend, option_type) -> OptionSpec:
     strike = 100.0
-    return OptionSpec(
+    return qlref.spec_from_days(
         spot=strike * moneyness,
         strike=strike,
-        maturity=days / 365.0,
-        rate=rate,
+        days=days,
         vol=vol,
+        rate=rate,
         option_type=option_type,
         dividend_yield=dividend,
     )
 
 
-def _ql_process(spec: OptionSpec):
-    ql.Settings.instance().evaluationDate = _CALC_DATE
-    spot = ql.QuoteHandle(ql.SimpleQuote(spec.spot))
-    r_ts = ql.YieldTermStructureHandle(ql.FlatForward(_CALC_DATE, spec.rate, _DAY_COUNT))
-    q_ts = ql.YieldTermStructureHandle(ql.FlatForward(_CALC_DATE, spec.dividend_yield, _DAY_COUNT))
-    vol_ts = ql.BlackVolTermStructureHandle(ql.BlackConstantVol(_CALC_DATE, ql.NullCalendar(), spec.vol, _DAY_COUNT))
-    return ql.BlackScholesMertonProcess(spot, q_ts, r_ts, vol_ts)
-
-
-def _ql_payoff(spec: OptionSpec):
-    ql_type = ql.Option.Call if spec.option_type is OptionType.CALL else ql.Option.Put
-    return ql.PlainVanillaPayoff(ql_type, spec.strike)
-
-
-def _ql_maturity_date(spec: OptionSpec) -> ql.Date:
-    days = round(spec.maturity * 365.0)
-    return _CALC_DATE + days
-
-
-def _ql_analytic_european(spec: OptionSpec) -> ql.VanillaOption:
-    option = ql.VanillaOption(_ql_payoff(spec), ql.EuropeanExercise(_ql_maturity_date(spec)))
-    option.setPricingEngine(ql.AnalyticEuropeanEngine(_ql_process(spec)))
-    return option
+_ql_process = qlref.process
+_ql_payoff = qlref.payoff
+_ql_maturity_date = qlref.maturity_date
+_ql_analytic_european = qlref.analytic_european
 
 
 def _ql_binomial(spec: OptionSpec, exercise: ExerciseStyle, steps: int) -> ql.VanillaOption:
-    ql_exercise = (
-        ql.EuropeanExercise(_ql_maturity_date(spec))
-        if exercise is ExerciseStyle.EUROPEAN
-        else ql.AmericanExercise(_CALC_DATE, _ql_maturity_date(spec))
-    )
-    option = ql.VanillaOption(_ql_payoff(spec), ql_exercise)
-    option.setPricingEngine(ql.BinomialVanillaEngine(_ql_process(spec), "crr", steps))
-    return option
+    return qlref.binomial_option(spec, exercise, steps)
 
 
 # ---------------------------------------------------------------------------

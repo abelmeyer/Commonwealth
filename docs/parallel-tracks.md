@@ -114,6 +114,133 @@ the single highest-value item on the board.
 > workers from the top of this file; everything below Round 7 is historical
 > record. The integrator (Track C) lives at the very bottom.
 
+## Round 11 — the red team and the paper (charted 2026-08-09, evening; LAUNCH AFTER ROUNDS 9-10 MERGE)
+
+The buildout is ending: after Rounds 9-10, what remains is mostly gated on the
+operator (trial spends, live enablement, deployments) rather than on code.
+Round 11 is deliberately small — two tracks, both aimed at the finish line
+rather than new machinery. **Follow FINISHING A TRACK above.**
+
+### Track AW — the red team: attack the platform's own invariants
+
+**Model: Opus · Effort: high** — the whole point is judgment.
+
+> First run: `git checkout -b claude/track-redteam`. Read CLAUDE.md end to end,
+> RULES end to end, and DECISIONS D-085..D-105 (the review methods used so
+> far — your job is to find what THEY missed). You are a WORKER session: own
+> ONLY `tests/redteam/` and `docs/redteam-report.md`; never edit any package —
+> you attack, you do not fix.
+>
+> Adversarial audit of main's load-bearing claims, end to end: try to reach
+> the locked holdout from ANY entry point; try to spend a trial without the
+> counter seeing it (crash timing, exception paths, the mirror); try to get an
+> order past the village gate with the kill switch on; try to make the funnel
+> graduate anything; try to register a tribute without a mechanism paragraph
+> via any composition of packages; try to make the Chronicle omit a death; try
+> to slip a backtest observation into the allocator. Every attack becomes a
+> test: ones that FAIL to break the platform are committed as permanent
+> regression armor in `tests/redteam/`; any that SUCCEEDS is reported in
+> `docs/redteam-report.md` and its test committed marked xfail — finding one
+> real hole outranks a hundred confirmations. The report states plainly what
+> was attacked, what held, what did not, and what was out of reach from a
+> test process at all (so nobody mistakes "untested" for "safe").
+
+### Track AX — the paper: RULES §7 made real
+
+**Model: Opus · Effort: high**
+
+> First run: `git checkout -b claude/track-paper`. Read CLAUDE.md, RULES §7,
+> SPEC §1/§19/§20, `chronicle/`, and DECISIONS in full — the paper's material
+> is the record. You are a WORKER session: own ONLY a new top-level `paper/`
+> directory; never edit any package or record.
+>
+> Build the write-up skeleton that Phase 8 fills with verdicts: structure,
+> methodology sections written NOW from the binding documents (the
+> pre-registration story, the Gamemaker statistics with their actual
+> thresholds and the D-092 retune as a worked example, the cost-calibration
+> story with D-094 as the honest-measurement case study), and empty
+> results sections that pull from `chronicle/` output rather than restating
+> it. The kill list is the centerpiece by design. Write for a reader deciding
+> in ten minutes whether the author can be trusted with research: every claim
+> cites a DECISIONS entry, a RULES section, or a test. No performance claims
+> anywhere — results sections stay structurally empty until tributes are
+> judged, and the skeleton must render cleanly with zero tributes (the
+> "everything died" edition is a legitimate final paper).
+
+## Round 10 — the Arena gets tenants (charted 2026-08-09, evening)
+
+The platform is built; Round 10 fills it. **Follow FINISHING A TRACK above.**
+
+| Track | Model | Owns |
+|-------|-------|------|
+| AQ apply Amendment 4 | Sonnet · high | `costs/`, `tests/costs/`, `tests/calibration/` |
+| AR surface → Observatory | Sonnet · high | `observatory/` (+ its tests) |
+| AS slate strategies I | Opus · high | `tributes/` (creates it): momentum + reversal families |
+| AT slate strategies II | Opus · high | `tributes/carry/`, `tributes/vol/` (never `tributes/__init__.py` — AS owns it) |
+| AU paper execution adapter | Opus · high | `execution/` (+ its tests) |
+| AV remaining flow wiring | Sonnet · medium | `flows/`, `tests/flows/` |
+
+### Track AQ — apply RULES Amendment 4: the measured parameters become the defaults
+
+> First run: `git checkout -b claude/track-amendment4`. Read CLAUDE.md, RULES §3
+> **and Amendment 4**, `costs/calibration_report.py`, and D-102/D-104.
+> Amendment 4 (operator-approved) now PERMITS the §3-withheld measurements.
+> Re-run the calibration against `fixtures/real/` with withheld values applied,
+> regenerate `DEFAULT_ASSET_PARAMS` with full provenance comments (measured vs
+> guess per field, window, row counts), and keep `tod_spread_mult` at its flat
+> guess — Amendment 4 explicitly does not invent it. Reproducibility test:
+> same fixture → byte-identical params. The adverse-selection term stays a
+> pessimistic guess per §3; touching it is out of scope.
+
+### Track AR — the fitted vol surface becomes an Observatory input (SPEC §13)
+
+> First run: `git checkout -b claude/track-vol-input`. Read CLAUDE.md, SPEC §13,
+> and the merged `options_lab/vol_surface.py` + `observatory/`. Wire a
+> vol-regime feature from fitted surfaces (level, skew, term slope) into the
+> regime engine as one more INTERPRETABLE input — thresholds and values travel
+> with the label like every other feature. Synthetic surfaces in tests;
+> arbitrage-flagged surfaces must be refused as inputs, not silently consumed.
+> Kronos remains gated (D-028) and is not this track.
+
+### Tracks AS / AT — the pre-registered slate becomes code
+
+> First run: `git checkout -b claude/track-slate-1` (AS) / `-2` (AT). Read
+> CLAUDE.md, RULES §4 (the slate is BINDING — implement the hypotheses as
+> registered, never improved), SPEC §7, and `arena/strategies.py` for the
+> Strategy protocol. AS: the momentum and reversal-family hypotheses. AT: the
+> carry and vol-family hypotheses (D1-implementable ones only; note in the PR
+> which slate entries need data we do not record yet). Each hypothesis becomes:
+> a Strategy implementation computing on `ctx` only, a draft manifest with the
+> RULES mechanism text verbatim, and tests on synthetic data proving the signal
+> fires when its mechanism's condition is planted and stays silent otherwise.
+> **NO registration, NO trial spend, NO fixtures/real backtests** — evaluating
+> a slate hypothesis against real data is the funnel's job, spends a real
+> trial, and is operator-gated. A worker that "just checks" one on real data
+> has contaminated the slate. AT never touches `tributes/__init__.py`.
+
+### Track AU — the paper execution adapter (SPEC §4/§12)
+
+> First run: `git checkout -b claude/track-execution`. Read CLAUDE.md (hard
+> safety invariants), SPEC §12, and `village/`. Build `execution/`: the
+> ExecutionAdapter protocol and a PAPER adapter — orders in, simulated
+> acknowledgements/fills out against recorded or synthetic books, positions
+> tracked, every order passing through the village PreTradeGate first,
+> denials final. NO exchange SDKs, NO credentials, NO network — a source-scan
+> test proves it, and the adapter must be structurally unable to hold an API
+> key (no such field exists). The live adapter is NOT this track and needs
+> explicit operator approval it does not have.
+
+### Track AV — the remaining standing loops (SPEC §18)
+
+> First run: `git checkout -b claude/track-flows-2`. Read CLAUDE.md, SPEC §18,
+> `flows/` and `mentors/`, `allocator/`, `reconcile/`. Fill the Mentor-loop
+> skeleton (rate-limited drafting via `mentors/`, drafts land as files for
+> intake — the loop never registers) and the Allocator/Report-loop skeleton
+> (reads live records + reconcile reports, emits the morning report; it
+> PROPOSES allocations and never applies them — human approval is the gate,
+> CLAUDE.md). Alerts one-way; the recorder untouched; same test standards as
+> Tracks T/AK.
+
 ## Round 9 — integration and hardening (charted 2026-08-09, afternoon)
 
 Rounds 7-8 delivered the organs; Round 9 connects them and hardens the whole.
