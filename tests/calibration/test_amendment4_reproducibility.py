@@ -15,14 +15,29 @@ import dataclasses
 from costs.aggregate import DEFAULT_ASSET_PARAMS
 from costs.calibration_report import build_calibration_report
 
-# Amendment 4's own text, restated as a check: exactly these (symbol, field)
-# pairs may carry status "applied_amendment4". ETH-USD's sigma_daily is
-# absent on purpose — it already applied under the plain RULES §3 test
-# (measured value raised modelled cost), so Amendment 4 never touches it.
+# Amendment 4's own text, restated as a check, as amended by Amendment 5
+# (2026-08-09, D-117): exactly these (symbol, field) pairs END with status
+# "applied_amendment4". ETH-USD's sigma_daily is absent on purpose — it
+# already applied under the plain RULES §3 test (measured value raised
+# modelled cost), so Amendment 4 never touches it. The BTC/ETH spread pairs
+# are absent because Amendment 5 RESCINDED their promotion (the book stream
+# feeding the spread calibration is depth-capped without removal events —
+# Track AY #96, D-114 — so the surviving-minority measurement is invalid on
+# those two symbols); they end with status "rescinded_amendment5" instead,
+# pinned separately below.
 _EXPECTED_AMENDMENT4_FIELDS = {
-    "BTC-USD": {"spread_bps_median", "spread_bps_std", "sigma_daily"},
-    "ETH-USD": {"spread_bps_median", "spread_bps_std"},
+    "BTC-USD": {"sigma_daily"},
+    "ETH-USD": set(),
     "SOL-USD": {"spread_bps_median", "spread_bps_std", "sigma_daily"},
+}
+
+# Amendment 5's own scope, restated as a check: exactly these (symbol, field)
+# pairs carry status "rescinded_amendment5", and for each the applied value
+# is the pre-registered guess again.
+_EXPECTED_AMENDMENT5_RESCINDED = {
+    "BTC-USD": {"spread_bps_median", "spread_bps_std"},
+    "ETH-USD": {"spread_bps_median", "spread_bps_std"},
+    "SOL-USD": set(),
 }
 
 
@@ -45,13 +60,29 @@ def test_shipped_defaults_are_byte_identical_to_a_fresh_calibration():
 
 
 def test_amendment4_promotion_matches_exactly_the_authorized_field_allowlist():
-    """No field is promoted by Amendment 4 outside its named scope, and every
-    field the amendment names for a symbol is in fact promoted (not still
-    sitting withheld by an implementation bug)."""
+    """No field ends promoted outside Amendment 4's named scope net of
+    Amendment 5's rescission, and every field that should end promoted does
+    (not still sitting withheld by an implementation bug)."""
     report = build_calibration_report()
     for sym, r in report.items():
         promoted = {d.field for d in r.decisions if d.status == "applied_amendment4"}
         assert promoted == _EXPECTED_AMENDMENT4_FIELDS[sym], sym
+
+
+def test_amendment5_rescission_matches_exactly_its_scope_and_reverts_to_the_guess():
+    """Amendment 5 rescinds exactly the BTC/ETH spread pairs — never more,
+    never less — and each rescinded field ships its pre-registered guess, not
+    some third value. The measured value stays on the decision for the record
+    (the report shows withheld -> promoted -> rescinded, which is what
+    happened)."""
+    report = build_calibration_report()
+    for sym, r in report.items():
+        rescinded = {d.field for d in r.decisions if d.status == "rescinded_amendment5"}
+        assert rescinded == _EXPECTED_AMENDMENT5_RESCINDED[sym], sym
+        for d in r.decisions:
+            if d.status == "rescinded_amendment5":
+                assert d.applied == d.guess, (sym, d.field)
+                assert d.measured != d.guess, (sym, d.field)
 
 
 def test_tod_spread_mult_untouched_by_amendment4():

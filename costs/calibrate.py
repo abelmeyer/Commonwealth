@@ -44,6 +44,7 @@ Estimator notes (each choice is the simple, hard-to-fool one):
 """
 from __future__ import annotations
 
+import logging
 import math
 
 import numpy as np
@@ -109,12 +110,41 @@ def calibrate_asset_params(
         idx = np.linspace(0, len(cutoffs) - 1, max_samples).round().astype(int)
         cutoffs = cutoffs.iloc[idx]
     spreads: list[tuple[int, float]] = []
+    n_crossed = 0
+    n_one_sided = 0
     for ts in cutoffs:
         sp = book_state(book_df, ts, validate=False).spread_bps
-        if sp is not None and sp >= 0:
+        if sp is None:
+            n_one_sided += 1
+        elif sp < 0:
+            n_crossed += 1
+        else:
             spreads.append((ts.hour, sp))
     if not spreads:
         raise ValueError("no two-sided book states found; cannot measure spread")
+    # LOUD, always (D-114 / RULES Amendment 5 bound 3): this filter silently
+    # discarding 95%+ of samples is how nine unrepresentative book states
+    # became a shipped 130x cost reduction (Track AY, #96). A crossed state is
+    # not noise — on a coherent venue book it should be ~impossible, so a
+    # material crossed fraction means the RECONSTRUCTION is corrupt and the
+    # survivors are not a random sample. Amendment 5 bound: a calibration
+    # where fewer than half the sampled states survive is not adoptable.
+    n_sampled = len(cutoffs)
+    log = logging.getLogger("costs.calibrate")
+    log.info(
+        "spread sampling: %d/%d states kept (%d crossed, %d one-sided)",
+        len(spreads), n_sampled, n_crossed, n_one_sided,
+    )
+    if len(spreads) < n_sampled / 2:
+        log.warning(
+            "spread calibration kept only %d of %d sampled book states "
+            "(%d crossed, %d one-sided) — the surviving minority is NOT a "
+            "trustworthy sample and per RULES Amendment 5 this measurement "
+            "is not adoptable; suspect a corrupt book reconstruction "
+            "(depth-capped stream without removals, D-114) before trusting "
+            "any number derived from it",
+            len(spreads), n_sampled, n_crossed, n_one_sided,
+        )
     spread_series = pd.Series([s for _, s in spreads], dtype=float)
     spread_median = float(spread_series.median())
     spread_std = float(spread_series.std(ddof=1)) if len(spread_series) > 1 else 0.0

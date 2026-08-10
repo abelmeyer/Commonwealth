@@ -124,22 +124,35 @@ def test_depth_capped_feed_with_missing_removals_explains_it(real_frames, measur
 
 
 def test_shipped_spread_calibration_rests_on_the_surviving_minority(real_frames):
-    """A consequence outside this track's charter, measured because it is
-    material and nobody else is looking at it.
+    """A consequence outside this track's charter, measured because it was
+    material and nobody else was looking at it.
 
-    ``costs/calibrate.py`` line 114 keeps a sampled book state only ``if sp is
-    not None and sp >= 0`` — it drops crossed states silently and reports no
-    count. On this fixture that discards 95% of BTC-USD samples and 98% of
-    ETH-USD samples, and the survivors are what became
-    ``DEFAULT_ASSET_PARAMS[...].spread_bps_median``.
+    ``costs/calibrate.py`` keeps a sampled book state only when its spread is
+    non-negative — on this fixture that discards 95% of BTC-USD samples and
+    98% of ETH-USD samples, and the surviving minority's median is what
+    Amendment 4 briefly shipped as ``spread_bps_median`` (BTC-USD: 0.0154 bps
+    against a 2.0 bps guess).
 
-    Those two values were then applied under RULES Amendment 4 as LESS
-    conservative than the guesses they replaced (BTC-USD: 0.0154 bps against a
-    2.0 bps guess). This test asserts only the drop rate and the fact that the
-    survivors reproduce the shipped constants — the methodology question is
-    the integrator's to rule on.
+    The integrator ruled on the methodology question this test originally
+    flagged: **RULES Amendment 5 (2026-08-09, D-117) rescinded the BTC/ETH
+    adoption** — those symbols ship the pre-registered guesses again, SOL-USD
+    (whose reconstruction this suite validates as coherent) keeps its
+    measured value, and the calibrator now reports its drop counts loudly.
+    This test keeps pinning the underlying facts: the drop rates, the
+    surviving-minority medians (frozen constants — the fixture's history),
+    and that the shipped table reflects the amendment on every symbol.
     """
     from costs.aggregate import DEFAULT_ASSET_PARAMS
+
+    # The medians of the surviving minority, as measured on this fixture —
+    # frozen so the calibration's history stays checkable after the revert.
+    minority_median = {
+        "BTC-USD": 0.015448560541525316,
+        "ETH-USD": 0.05231753605327444,
+        "SOL-USD": 1.375988992088767,
+    }
+    # What ships after Amendment 5: guesses on BTC/ETH, measured on SOL.
+    shipped = {"BTC-USD": 2.0, "ETH-USD": 3.0, "SOL-USD": minority_median["SOL-USD"]}
 
     expected_kept = {"BTC-USD": 9, "ETH-USD": 3, "SOL-USD": 192}
     for symbol, expected in expected_kept.items():
@@ -153,10 +166,14 @@ def test_shipped_spread_calibration_rests_on_the_surviving_minority(real_frames)
 
         assert len(kept) == expected, f"{symbol}: {len(kept)}/200 samples survived the filter"
         assert float(kept.median()) == pytest.approx(
-            DEFAULT_ASSET_PARAMS[symbol].spread_bps_median, rel=1e-12
-        ), f"{symbol}: the surviving minority is what ships as spread_bps_median"
+            minority_median[symbol], rel=1e-12
+        ), f"{symbol}: the surviving minority's median drifted from the frozen record"
+        assert DEFAULT_ASSET_PARAMS[symbol].spread_bps_median == pytest.approx(
+            shipped[symbol], rel=1e-12
+        ), f"{symbol}: shipped spread must reflect Amendment 5 (guess on BTC/ETH, measured on SOL)"
 
-    # BTC-USD and ETH-USD ship a spread measured from under 5% of their samples.
+    # BTC-USD and ETH-USD's measurements rested on under 5% of their samples —
+    # the fact that made them non-adoptable.
     assert expected_kept["BTC-USD"] / 200 < 0.05
     assert expected_kept["ETH-USD"] / 200 < 0.05
 

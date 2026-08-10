@@ -52,7 +52,9 @@ from costs.aggregate import AssetCostParams
 from costs.calibrate import calibrate_asset_params
 from costs.calibrate_io import SYMBOLS, load_recorded_frames
 
-Status = Literal["applied", "withheld_rules3", "not_estimable", "applied_amendment4"]
+Status = Literal[
+    "applied", "withheld_rules3", "not_estimable", "applied_amendment4", "rescinded_amendment5"
+]
 
 #: Per-symbol allowlist of fields RULES Amendment 4 (2026-08-09, D-104)
 #: authorizes promoting from ``withheld_rules3`` to applied, despite
@@ -86,6 +88,28 @@ _ORIGINAL_GUESS = {
     "ETH-USD": dict(spread_bps_median=3.0, spread_bps_std=2.0, sigma_daily=0.04, adv_usd=60_000_000.0),
     "SOL-USD": dict(spread_bps_median=5.0, spread_bps_std=3.0, sigma_daily=0.06, adv_usd=30_000_000.0),
 }
+
+#: Per-symbol fields whose Amendment 4 promotion RULES Amendment 5
+#: (2026-08-09, D-117, operator-approved) rescinds: the fill-sim validation
+#: (Track AY, #96 / D-114) proved the recorded book stream is depth-capped
+#: without removal events, so the spread calibrator's crossed-state filter
+#: silently discarded 95%/98.5% of BTC/ETH samples and the surviving
+#: minority is not a measurement. SOL-USD's reconstruction was independently
+#: validated coherent, so its promotion stands. ``sigma_daily`` is measured
+#: from trades, which the defect does not touch — untouched here.
+_AMENDMENT_5_RESCINDED: dict[str, frozenset[str]] = {
+    "BTC-USD": frozenset({"spread_bps_median", "spread_bps_std"}),
+    "ETH-USD": frozenset({"spread_bps_median", "spread_bps_std"}),
+}
+
+_AMENDMENT_5_REASON = (
+    "RULES Amendment 5 (2026-08-09, DECISIONS D-117, operator-approved) "
+    "rescinds Amendment 4's adoption for this field: the book stream feeding "
+    "the spread calibration is depth-capped without removal events (Track AY, "
+    "D-114), the crossed-state filter silently discarded >95% of samples on "
+    "this symbol, and the survivors are not a random sample. The guess ships "
+    "again until a post-fix recalibration the AY harness scores VALIDATED."
+)
 
 _TOD_NOT_ESTIMABLE_REASON = (
     "book_l2 fixture coverage is two short bursts (~1.7h combined) inside a "
@@ -164,6 +188,20 @@ def calibrate_symbol_report(symbol: str) -> SymbolReport:
         if d.status == "withheld_rules3" and f in amendment_fields:
             by_field[f] = dataclasses.replace(
                 d, applied=d.measured, status="applied_amendment4", reason=_AMENDMENT_4_REASON,
+            )
+
+    # RULES Amendment 5 rescission: runs strictly after the Amendment 4
+    # promotion because it rescinds specific promotions rather than editing
+    # history — the decision trail shows withheld → promoted → rescinded,
+    # which is what actually happened. The (median, std) pair is always
+    # rescinded together (both fields are in the rescission set, or neither),
+    # preserving the same-window lockstep rule.
+    rescinded_fields = _AMENDMENT_5_RESCINDED.get(symbol, frozenset())
+    for f in ("spread_bps_median", "spread_bps_std", "sigma_daily"):
+        d = by_field[f]
+        if d.status == "applied_amendment4" and f in rescinded_fields:
+            by_field[f] = dataclasses.replace(
+                d, applied=d.guess, status="rescinded_amendment5", reason=_AMENDMENT_5_REASON,
             )
 
     tod_decision = FieldDecision(

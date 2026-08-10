@@ -176,15 +176,19 @@ class CostEstimate(NamedTuple):
 #:       applied under the plain RULES §3 test (conservative on its own).
 #:     - SOL-USD: 0.05916955170080071 (guess 0.06) — LOWER than guess;
 #:       applied under RULES Amendment 4 (D-104), not the plain §3 test.
-#: * ``spread_bps_median`` / ``spread_bps_std`` — MEASURED on all three (book
-#:   reconstructed at up to 200 evenly-spaced sampled cutoffs per symbol, out
-#:   of the unique ``known_ts`` values available; every symbol measured far
-#:   tighter than the guess, e.g. BTC-USD: 0.015 bps vs. guess 2.0 bps).
-#:   Withheld under the plain RULES §3 test (would lower modelled cost);
-#:   applied on all three symbols under RULES Amendment 4 (2026-08-09,
-#:   D-104), which names this exact pair of fields on exactly these three
-#:   symbols. The pair always ships from the same window (paired
-#:   withhold/apply rule in ``costs.calibration_report``).
+#: * ``spread_bps_median`` / ``spread_bps_std`` — measured on all three, but
+#:   SHIPPED MEASURED ON SOL-USD ONLY. RULES Amendment 5 (2026-08-09, D-117)
+#:   rescinded the BTC/ETH adoption: the fill-sim validation (Track AY, #96,
+#:   D-114) proved the recorded book stream is depth-capped at 3 levels with
+#:   no removal events, so long reconstructions accumulate stale levels and
+#:   cross — the calibrator's crossed-state filter silently kept only 9/200
+#:   (BTC) and 3/200 (ETH) samples, a non-random minority clustered just
+#:   after snapshots. Those two symbols ship the pre-registered guesses
+#:   again until a post-recorder-fix recalibration the AY harness scores
+#:   VALIDATED. SOL's reconstruction was independently validated coherent
+#:   (192/200 survive), so its Amendment 4 adoption stands. The pair always
+#:   ships from the same window (paired rule in ``costs.calibration_report``).
+#:   Historical measured values, for the record (fixture window above):
 #:     - BTC-USD: median 0.015448560541525316, std 0.05699611067112618
 #:       (guesses 2.0 / 1.5), from 90,249 book rows / 74,163 unique
 #:       timestamps (span 2d 04:16:06, 2026-08-07T01:03:00Z ->
@@ -205,14 +209,25 @@ class CostEstimate(NamedTuple):
 #:   (needs fills, not raw frames); stays the pessimistic half-spread-giveback
 #:   guess (``None``, RULES §3) on all three symbols.
 DEFAULT_ASSET_PARAMS: Mapping[str, AssetCostParams] = {
+    # BTC/ETH spread pair: pre-registered GUESSES again, per RULES Amendment 5
+    # (2026-08-09, D-117) — Amendment 4's measured values (BTC 0.0154/0.0570,
+    # ETH 0.0523/0.1208) were rescinded because the book stream feeding the
+    # calibration is depth-capped without removal events (Track AY, D-114):
+    # the crossed-state filter silently kept only 9/200 and 3/200 samples, a
+    # non-random minority, and the error's direction flatters backtests.
+    # Re-adopt only from a post-fix recalibration the AY harness scores
+    # VALIDATED. sigma_daily/adv_usd are trades-measured and unaffected.
     "BTC-USD": AssetCostParams(
-        venue=KRAKEN, spread_bps_median=0.015448560541525316, spread_bps_std=0.05699611067112618,
+        venue=KRAKEN, spread_bps_median=2.0, spread_bps_std=1.5,
         sigma_daily=0.021303129511102307, adv_usd=56_950_916.779382065,
     ),
     "ETH-USD": AssetCostParams(
-        venue=KRAKEN, spread_bps_median=0.05231753605327444, spread_bps_std=0.1208208308706256,
+        venue=KRAKEN, spread_bps_median=3.0, spread_bps_std=2.0,
         sigma_daily=0.046709888335696254, adv_usd=28_332_503.151009273,
     ),
+    # SOL-USD keeps its Amendment 4 measured pair: its reconstruction was
+    # independently validated coherent (98.4% clean; the taker model
+    # reproduces 248 real orders on it to floating-point noise — #96).
     "SOL-USD": AssetCostParams(
         venue=KRAKEN, spread_bps_median=1.375988992088767, spread_bps_std=0.5869085089457681,
         sigma_daily=0.05916955170080071, adv_usd=8_660_019.952016838,

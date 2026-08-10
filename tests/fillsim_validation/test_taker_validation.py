@@ -131,21 +131,27 @@ def test_the_as_shipped_pipeline_is_materially_optimistic(reports):
     assert reports["ETH-USD"].shipped_mean_optimism_bps > 0
 
 
-def test_optimism_dwarfs_the_modelled_spread_it_should_sit_inside(reports):
-    """Scale check. ``costs.aggregate.DEFAULT_ASSET_PARAMS`` ships a measured
-    spread of 0.0154 bps for BTC-USD and 0.0523 bps for ETH-USD. The measured
-    optimism is two to three orders of magnitude larger than the entire
-    spread term the cost model charges — so this is not a rounding-level
-    disagreement inside a conservative envelope, it is larger than the
-    envelope.
+def test_optimism_dwarfs_the_spread_the_model_charged_at_the_time(reports):
+    """Scale check, against the frozen history. When this finding landed,
+    ``DEFAULT_ASSET_PARAMS`` shipped a measured spread of 0.0154 bps for
+    BTC-USD and 0.0523 bps for ETH-USD (Amendment 4) — and the measured
+    optimism was two to three orders of magnitude larger than that entire
+    spread term, i.e. larger than the envelope it was supposed to sit inside.
+    That scale mismatch is what made those values non-adoptable and drove
+    RULES Amendment 5 (D-117), which reverted BTC/ETH to the pre-registered
+    guesses. The then-shipped values are frozen here so the finding's
+    magnitude stays checkable; the guess now shipped (2.0 / 3.0 bps) is the
+    right order of magnitude but does NOT fully cover the optimism either —
+    the real fix is the recorder book stream (D-114 / turning-point B4), and
+    the shipped-spread relationship is pinned by the book-health suite.
     """
-    from costs.aggregate import DEFAULT_ASSET_PARAMS
+    then_shipped = {"BTC-USD": 0.015448560541525316, "ETH-USD": 0.05231753605327444}
 
     for symbol in ("BTC-USD", "ETH-USD"):
-        modelled = DEFAULT_ASSET_PARAMS[symbol].spread_bps_median
+        modelled = then_shipped[symbol]
         measured = reports[symbol].shipped_median_optimism_bps
         assert measured > 50 * modelled, (
-            f"{symbol}: optimism {measured:+.3f} bps vs modelled spread "
+            f"{symbol}: optimism {measured:+.3f} bps vs then-shipped spread "
             f"{modelled:.4f} bps.{_CHANGED}"
         )
 

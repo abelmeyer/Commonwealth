@@ -213,3 +213,41 @@ declined to author this amendment itself; drafted by the integrator; **approved 
 operator in-session, 2026-08-09** ("approve the track v / rules 3 amendment stuff"). Recorded at
 DECISIONS D-104.
 
+## Amendment 5 — 2026-08-09 — Rescind Amendment 4's spread adoption for BTC-USD and ETH-USD: the measuring instrument was broken for those two symbols
+
+Amendment 4's text is unchanged, per this document's own rule. This amendment partially rescinds
+its *application*: the measured `spread_bps_median`/`spread_bps_std` pair reverts to the
+pre-registered guesses on **BTC-USD (2.0 / 1.5 bps) and ETH-USD (3.0 / 2.0 bps)**. SOL-USD keeps
+its measured pair. Every other Amendment 4 adoption (`sigma_daily` on BTC/SOL) stands — those are
+measured from the **trades** stream, which the defect below does not touch.
+
+**Why.** The fill-simulation validation (Track AY, PR #96; integrator-reproduced; DECISIONS
+D-114) proved the recorded `book_l2` stream is depth-capped at 3 levels with no removal events,
+so long book reconstructions accumulate stale price levels and cross. On this corrupted
+reconstruction the spread calibrator silently discarded **95% of BTC-USD samples (9 of 200
+survive) and 98.5% of ETH-USD (3 of 200)** — and the survivors are not a random sample (they
+cluster just after snapshots). Amendment 4's justification was metrological: "the measurements
+come from our own recording." That justification fails for these two symbols because the
+instrument itself was broken — nine unrepresentative samples are not a measurement, and the
+error's direction (BTC ~130× cheaper than the guess) flatters every backtest, which is exactly
+the failure mode §3's ratchet exists to prevent. SOL-USD's reconstruction was independently
+validated coherent (98.4% clean; the fill model reproduces 248 real orders on it to
+floating-point noise), so its measurement stands.
+
+**Direction note.** This revert RAISES modelled cost, which §3 permits at any time without
+amendment; it is recorded as a dated amendment anyway because it rescinds part of a prior
+amendment's application and the paper must be able to cite the full chain.
+
+**Bounds.** (1) The reverted guesses are placeholders, again — they are re-replaced only by a
+recalibration measured AFTER the recorder book-depth fix (turning-point Lane B4), and only once
+the AY validation harness scores the reconstruction VALIDATED on the symbol being adopted. That
+recalibration applies under Amendment 4's existing authorization; it needs no new amendment,
+only the VALIDATED precondition added here. (2) The (median, std) pair still moves in lockstep.
+(3) The spread-calibrator's silent crossed-state drop is made loud in the same change (dropped
+counts reported); any future calibration in which fewer than half the sampled states survive is
+NOT adoptable regardless of direction.
+
+**Provenance.** Defect found by Track AY (#96), consequence measured by the same track, revert
+recommended by the integrator (D-114), **approved explicitly by the operator in-session,
+2026-08-09** ("approve"). Recorded at DECISIONS D-117.
+
