@@ -168,7 +168,7 @@ below the lanes is the order that matters.
 | C6 | Public `PositionBook.portfolio` accessor; bench drops its private read | queued |
 | C7 | Chronicle self-defense (status normalization, source-vs-rendered count reconciliation) + reader pagination | queued (dormant risk; before roster ~1000) |
 | C8 | SPEC §10 grammar sampler + tribute-id minting + Observatory→RULES §5 label mapping (needs a small pre-registration entry) + Mission Control bench page + bench flow wiring | chartered as future worker rounds once the first verdict exists |
-| C10 | **Visual layer** — operator ideas collecting in `docs/visual-layer.md` (2026-08-09); Streamlit-extend vs web-app fork decided once the ideas list exists | open now, parallelizable with everything |
+| C10 | **Visual layer — DECIDED 2026-08-10 (D-118)**: one web app ("the Capitol"), snapshot-exporter + zero-build static site; plan of record `docs/visual-layer.md`; Round 13 Track CA chartered and LIVE | operator launches the CA worker session |
 | C9 | MiroFish real forecast wiring; Kronos | deferred, unchanged |
 
 ### The spine (strict order of the next two weeks)

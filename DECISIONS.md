@@ -2383,3 +2383,25 @@ the recorder book stream (that is turning-point B4, scheduled post-acceptance), 
 guesses do NOT fully cover the measured optimism (BTC +4.7 bps vs a 2.0 bps spread guess) — the
 honest statement is that BTC/ETH backtest costs remain somewhat optimistic until B4 lands, and
 any verdict produced in that window must carry that caveat. FINAL.
+
+**D-118 · 2026-08-10 · The visual layer decided: one web app ("the Capitol"), three wings, snapshot-exporter architecture; Streamlit Mission Control frozen, not extended.**
+Operator preferences captured in-session: audience = all three at once ("this project is a portfolio
+piece … everything that is useful" — daily cockpit + showing others + auditing the statistics);
+platform = **web app only** (not hybrid, not Streamlit-extend); runs on the Mac now, phone via
+Tailscale soon. Three independent design-exploration agents (cockpit / spectacle / evidence lenses,
+each grounded in a full repo inventory) converged on the same architecture, adopted here: a Python
+snapshot exporter reusing the Mission Control readers, writing provenance-stamped JSON (git SHA +
+build time + source on every file), and a zero-build static site — vanilla HTML/CSS/JS, inline
+SVG/canvas, no CDNs, no backend, **no credentials in the browser**, which makes D-030's read-only
+invariant physical rather than merely guarded (the exporter still gets the source-scan guard).
+Serving: `python -m http.server` → Tailscale+PWA (the real D-045 Tier B) → GitHub Pages at
+write-up. The inventory's load-bearing finding: many flagship series (dynamic-vs-static race,
+allocation stage trail, regime readings, QC verdicts-as-data, reconciliation reports) are
+IN-MEMORY ONLY today — the exporter is therefore also the missing record layer, and building it
+serves the paper regardless of pixels. Standing rules: drama from real records only (designed
+"the arena awaits" empty states naming their lighting milestone); every number carries provenance
+and as-of age; plain language beside every term of art; a golden drift-guard so the Capitol and
+Streamlit MC can never silently disagree while both exist; MC itself is frozen and retires when
+covered. `@chenglou/pretext` (operator-supplied) is vendored when canvas-dense views land (~round
+3). Plan of record: `docs/visual-layer.md`; Round 13 Track CA chartered (the one exception to the
+D-113 fleet retirement — need surfaced, exactly as D-116 prescribed). FINAL.

@@ -10,11 +10,68 @@ related: [D-048, D-050, D-037, D-046, D-113, D-116]
 > **2026-08-09 — THE FLEET IS RETIRED (D-113/D-116).** Every chartered track
 > through Round 12 is merged (#1–#98); there are no open PRs, no unmerged
 > branches, and no live worker sessions owed anything. Do NOT launch tracks
-> from the charters below — they are historical records. New rounds are
-> chartered only when the running system surfaces the need (see
+> from the charters below Round 13 — they are historical records. New rounds
+> are chartered only when the running system surfaces the need (see
 > `docs/turning-point.md`, Lane C/C8, for the queue that would seed them).
-> Everything below this line is history and process reference — the FINISHING
-> A TRACK section remains the binding template for any future round.
+> Everything below is history and process reference — the FINISHING A TRACK
+> section remains the binding template for any future round.
+> **Exception, 2026-08-10: Round 13 below is LIVE** — the operator surfaced
+> the need (visual layer, D-118) and chose the path.
+
+## Round 13 — the Capitol foundation (LIVE, chartered 2026-08-10, D-118)
+
+**Track CA — the Capitol: exporter + shell + first six views.**
+Branch `claude/track-capitol`. Directories: **`capitol/` + `tests/capitol/`
+ONLY** — nothing else, not one line (mission_control/ is FROZEN, do not touch
+it or extend it). Read `docs/visual-layer.md` (the plan of record, binding),
+DECISIONS D-118/D-030/D-045/D-046, and `mission_control/data.py` +
+`mission_control/local_sources.py` (reuse these readers — build no second
+query layer).
+
+Deliverables:
+1. `capitol/export/` — snapshot exporter reusing the Mission Control readers;
+   writes provenance-stamped JSON (git SHA, build UTC time, source module) to
+   `data/capitol/` (gitignored); a jsonschema per snapshot file, versioned in
+   `capitol/export/schemas/`; runs to completion with NO credentials
+   (Supabase-fed snapshots skip with an explicit marker file) and with them.
+2. `capitol/site/` — zero-build static site: vanilla HTML/CSS/JS + inline
+   SVG. NO CDNs, no bundler, no framework, no fetch to any host other than
+   its own snapshot files, no credentials anywhere client-side. One coherent
+   dark tournament design system; plain-language one-liners beside every term
+   of art (DSR, PBO, purged CV); a loud snapshot-age banner on every page.
+3. Six views: (a) Arena Gates landing map — nine zones, each lighting only
+   when its organ has records, designed "awaits" states naming the exact
+   lighting milestone; (b) cockpit heartbeat strip — nightly QC verdict +
+   report age from `data/qc/*.md` (parse defensively: an unparseable report
+   is its own alarm state, never silence), 72h/continuity clock; (c) Tribute
+   Cards from committed manifests (mechanism paragraph VERBATIM, kill
+   criteria, status); (d) calibration decision trail from
+   `costs.calibration_report.build_calibration_report()` — guess → measured →
+   applied/withheld/rescinded chips, Amendments 4→5, alive today; (e) the
+   fill-sim honesty explainer from `tests/fillsim_validation/REPORT.md`,
+   alive today; (f) safeguard status board (lookahead suite, red-team
+   findings register from `docs/redteam-report.md` with H1 CLOSED / H2 open).
+4. Guards: `tests/capitol/test_readonly_guard.py` cloning the recursive
+   source-scan of `tests/mission_control/test_readonly_guard.py` (no
+   .insert(/.update(/.delete(/.upsert(/.rpc( anywhere in capitol/); a drift
+   guard asserting exporter tribute/verdict counts equal
+   `chronicle.records.build_entries` counts; jsonschema validation of every
+   emitted snapshot; honest-empty tests (empty inputs → "awaits" shapes,
+   never fabricated numbers).
+5. One operator command block (export then serve via `python -m http.server`
+   from `capitol/site/`), documented in `docs/visual-layer.md` + runbook.
+
+NOT in scope: pretext vendoring (round 3), PWA/Tailscale (later round),
+verdict-lit views beyond their empty frames, ANY write path, ANY edit outside
+the two granted directories.
+
+Central claim to defend in the PR: **the site renders complete, honest, and
+non-broken from a zero-credential, zero-verdict machine** — the state it will
+actually first run in — while the three evidence views carry real content
+from committed artifacts. Tests must be able to FAIL on: a fabricated number,
+a silent empty state, a snapshot without provenance, a write call anywhere in
+the package. CI note: everything here is pure Python + static files — nothing
+may skip in CI; say so in the PR body per FINISHING A TRACK.
 
 The user runs multiple Claude Code sessions at once to use spare Max-plan
 capacity. Phases are sequential by design, so parallelism comes from
