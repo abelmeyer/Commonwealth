@@ -29,9 +29,13 @@ DECISIONS D-118/D-030/D-045/D-046, and `mission_control/data.py` +
 query layer).
 
 Deliverables:
-1. `capitol/export/` — snapshot exporter reusing the Mission Control readers;
-   writes provenance-stamped JSON (git SHA, build UTC time, source module) to
-   `data/capitol/` (gitignored); a jsonschema per snapshot file, versioned in
+1. `capitol/export/` — snapshot exporter; **COPY the reader logic from
+   `mission_control/data.py` + `local_sources.py` into `capitol/export/`
+   (adapting freely) — `capitol` must import NOTHING from `mission_control`**,
+   because MC is scheduled for deletion the moment this track merges (D-119;
+   the integrator performs the deletion, not you). Writes provenance-stamped
+   JSON (git SHA, build UTC time, source module) to `data/capitol/`
+   (gitignored); a jsonschema per snapshot file, versioned in
    `capitol/export/schemas/`; runs to completion with NO credentials
    (Supabase-fed snapshots skip with an explicit marker file) and with them.
 2. `capitol/site/` — zero-build static site: vanilla HTML/CSS/JS + inline
@@ -39,9 +43,13 @@ Deliverables:
    its own snapshot files, no credentials anywhere client-side. One coherent
    dark tournament design system; plain-language one-liners beside every term
    of art (DSR, PBO, purged CV); a loud snapshot-age banner on every page.
-3. Six views: (a) Arena Gates landing map — nine zones, each lighting only
-   when its organ has records, designed "awaits" states naming the exact
-   lighting milestone; (b) cockpit heartbeat strip — nightly QC verdict +
+3. Six views: (a) **the Arena Map** landing page — the radial constellation
+   map specified in `docs/visual-layer.md` §"The Arena Map" (operator idea
+   #1, BINDING spec: Cornucopia particle burst at center, organ
+   constellations in a ring, serif labels + plain-language sublabels,
+   hollow/filled/accent dot semantics as the honest-empty language, every
+   anchor clickable into its page, pure inline SVG); (b) cockpit heartbeat
+   strip — nightly QC verdict +
    report age from `data/qc/*.md` (parse defensively: an unparseable report
    is its own alarm state, never silence), 72h/continuity clock; (c) Tribute
    Cards from committed manifests (mechanism paragraph VERBATIM, kill
