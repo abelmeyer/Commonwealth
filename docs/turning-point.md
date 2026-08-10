@@ -152,7 +152,7 @@ below the lanes is the order that matters.
 |---|---|---|
 | B1 | Apply Supabase migrations | operator runs the prepared block (runbook §migrations) |
 | B2 | Install deploy/ systemd units on the VPS (recorder, nightly QC, flows) | operator runs the prepared blocks (runbook §deploy) |
-| B3 | **Amendment 4 partial revert**: BTC/ETH spread params back to conservative guesses pending recalibration on fixed book data; SOL stands (its measurement is valid) | operator approves; integrator drafts Amendment 5 + DECISIONS (D-114 has the recommendation) |
+| B3 | **Amendment 4 partial revert** | **DONE 2026-08-09** — operator approved; Amendment 5 in RULES.md, applied and pinned (D-117) |
 | B4 | **Recorder book-depth fix**: subscribe deeper Kraken book and/or record level-removal events, then recalibrate and re-run the AY harness until BTC/ETH read VALIDATED | operator approves the recorder change window (touches the data clock; do it right after a QC-green day, never mid-clock) |
 | B5 | T-0002 registration + first gauntlet run | A1 done AND C2 (holdout guard) merged AND operator says go |
 | B6 | D-007 second-source data purchase | deferred to the D-012 Ledger gate, unchanged |
@@ -162,12 +162,13 @@ below the lanes is the order that matters.
 |---|---|---|
 | C1 | H1 constructor guards (`Verdict`/`TributeRecord` refuse empty blockers) | **done in this commit** |
 | C2 | H2: RULES §1 manifest holdout-date snapshot + raising loader clamp | next integrator work block; design: registrar computes and writes the dates at registration; a `HoldoutBoundary` wrapper refuses `end`/`asof` past it |
-| C3 | `costs/calibrate.py` reports dropped crossed-state counts loudly (behavior unchanged; refusing on a minority is part of the B3 decision) | queued |
+| C3 | `costs/calibrate.py` reports dropped crossed-state counts loudly | **done with B3** (D-117): counts logged always, warning under 50% survival, non-adoptable per Amendment 5 |
 | C4 | `paper/tests` → `tests/paper` so CI runs the 19 build tests | **done in this commit** |
 | C5 | `requirements-allocator.txt` stale header comment | **done in this commit** |
 | C6 | Public `PositionBook.portfolio` accessor; bench drops its private read | queued |
 | C7 | Chronicle self-defense (status normalization, source-vs-rendered count reconciliation) + reader pagination | queued (dormant risk; before roster ~1000) |
 | C8 | SPEC §10 grammar sampler + tribute-id minting + Observatory→RULES §5 label mapping (needs a small pre-registration entry) + Mission Control bench page + bench flow wiring | chartered as future worker rounds once the first verdict exists |
+| C10 | **Visual layer** — operator ideas collecting in `docs/visual-layer.md` (2026-08-09); Streamlit-extend vs web-app fork decided once the ideas list exists | open now, parallelizable with everything |
 | C9 | MiroFish real forecast wiring; Kronos | deferred, unchanged |
 
 ### The spine (strict order of the next two weeks)
@@ -180,8 +181,8 @@ below the lanes is the order that matters.
    from the QC report (one glance, one command block).
 4. **Then**: B1 + B2 (operator blocks, ~10 minutes), then B5 — T-0002
    registers and the first gauntlet runs. The trial counter goes to 1.
-5. **Same week**: B3 decision (Amendment 5), B4 scheduled for the first
-   QC-green day after acceptance.
+5. **Same week**: ~~B3 decision~~ (done 2026-08-09, D-117); B4 scheduled for the
+   first QC-green day after acceptance.
 6. **Ongoing**: Station 2 cadence — one tribute at a time, verdicts published,
    Bench filling, no new build rounds until the run surfaces what it needs.
 

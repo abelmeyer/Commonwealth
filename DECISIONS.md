@@ -2362,3 +2362,24 @@ self-defense). The spine: H2 → clock → migrations/deploy → **T-0002 regist
 #1** → gauntlet → verdict → Bench. New worker rounds resume only when the run itself surfaces the
 need. Success metric unchanged and now near: the first pre-registered, multiplicity-adjusted,
 cost-honest verdict on a real hypothesis, produced by the machine end to end. FINAL.
+
+**D-117 · 2026-08-09 · RULES Amendment 5 applied: BTC/ETH spread parameters revert to the pre-registered guesses; SOL stands; the calibrator is loud about what it drops.**
+Operator approval, in-session 2026-08-09 ("approve"), of the D-114 recommendation. Implementation:
+Amendment 5 appended to RULES.md (rescinds Amendment 4's spread adoption for BTC-USD/ETH-USD only —
+the two symbols whose book reconstruction the fill-sim validation proved corrupt; sigma_daily and
+adv_usd are trades-measured and stand everywhere; SOL-USD's spread stands, its reconstruction
+independently validated). Mechanically the rescission is a NEW layer in
+``costs/calibration_report.py`` that runs strictly after the Amendment 4 promotion — the decision
+trail reads withheld → promoted → rescinded, which is what actually happened, rather than history
+being edited. ``DEFAULT_ASSET_PARAMS`` reverts BTC to 2.0/1.5 bps and ETH to 3.0/2.0 bps;
+``test_defaults_match_report`` held by construction (shipped == fresh calibration through the new
+pipeline, byte-identical). Turning-point C3 landed in the same change: ``costs/calibrate.py`` now
+counts and logs crossed/one-sided drops on every run and WARNS when fewer than half the sampled
+states survive, which Amendment 5 declares non-adoptable regardless of direction. Pinned by a new
+``test_amendment5_rescission_matches_exactly_its_scope_and_reverts_to_the_guess``; AY's
+surviving-minority and scale-check tests re-pinned against frozen historical constants so the
+finding's magnitude stays checkable after the revert. Two things this does NOT do: it does not fix
+the recorder book stream (that is turning-point B4, scheduled post-acceptance), and the reverted
+guesses do NOT fully cover the measured optimism (BTC +4.7 bps vs a 2.0 bps spread guess) — the
+honest statement is that BTC/ETH backtest costs remain somewhat optimistic until B4 lands, and
+any verdict produced in that window must carry that caveat. FINAL.
