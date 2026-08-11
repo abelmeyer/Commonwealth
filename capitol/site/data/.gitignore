@@ -1,0 +1,8 @@
+# Snapshot data is NEVER committed (capitol/CONTRACT.md rule 1: the exporter
+# writes to data/capitol/, which is gitignored). This directory is only a
+# mount point: at serve time it is a symlink to — or a copy of — the
+# exporter's output. Keep the directory itself (and this file, and README.md)
+# in git so `capitol/site/` is servable straight from a fresh clone.
+*
+!.gitignore
+!README.md

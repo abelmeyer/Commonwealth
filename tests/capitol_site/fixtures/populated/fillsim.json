@@ -1,0 +1,48 @@
+{
+  "data": {
+    "report_path": "tests/fillsim_validation/REPORT.md",
+    "root_cause": "Every snapshot in the committed fixture carries exactly three bids and three asks: the recorder ran with book_max_depth=3 and the stream is missing the size-0 removal events, so the reconstructed book degrades into a crossed or one-sided state within seconds of each snapshot. The fill arithmetic is correct \u2014 on SOL-USD, where the book is coherent, it reproduces the realised price to floating-point noise. What is wrong is the book it is handed.",
+    "symbols": [
+      {
+        "clean": 80,
+        "clean_pct": 11.8,
+        "mean_optimism_bps": 7.24,
+        "median_optimism_bps": 4.708,
+        "pct_optimistic": 77.4,
+        "sweeps": 677,
+        "symbol": "BTC-USD",
+        "verdict": "NOT VALIDATABLE"
+      },
+      {
+        "clean": 6,
+        "clean_pct": 1.8,
+        "mean_optimism_bps": 10.253,
+        "median_optimism_bps": 4.365,
+        "pct_optimistic": 87.9,
+        "sweeps": 330,
+        "symbol": "ETH-USD",
+        "verdict": "NOT VALIDATABLE"
+      },
+      {
+        "clean": 248,
+        "clean_pct": 98.4,
+        "mean_optimism_bps": 0.005,
+        "median_optimism_bps": 0.0,
+        "pct_optimistic": 0.8,
+        "sweeps": 252,
+        "symbol": "SOL-USD",
+        "verdict": "VALIDATED"
+      }
+    ]
+  },
+  "name": "fillsim",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}

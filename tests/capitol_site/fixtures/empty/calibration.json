@@ -1,0 +1,16 @@
+{
+  "data": {
+    "symbols": []
+  },
+  "name": "calibration",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "note": "no cost parameter has been measured yet",
+    "source": "fixture",
+    "status": "empty"
+  },
+  "schema_version": 1
+}

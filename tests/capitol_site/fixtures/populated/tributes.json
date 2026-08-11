@@ -1,0 +1,34 @@
+{
+  "data": {
+    "tributes": [
+      {
+        "district": "D1",
+        "family": "carry",
+        "holdout_period": "LOCKED",
+        "horizon": "8h funding periods, held in weeks",
+        "id": "TG-001",
+        "kill_criteria": {
+          "max_drawdown_pct": 12.0,
+          "min_funding_bps": 1.5,
+          "review_after_days": 90
+        },
+        "manifest_path": "tributes/d1/TG-001.md",
+        "mechanism": "Perpetual futures pay a funding rate that resets every eight hours to pull the perp price back to spot. When leveraged long demand is crowded, funding turns persistently positive and a long-spot / short-perp position is paid to hold the spread. The payer is the crowded directional trader who wants leverage and is willing to rent it; the risk being taken is a gap in the spot-perp basis during a liquidation cascade, when the hedge can widen faster than funding compensates. This is a rent, not a forecast: no price prediction is required, and the position is flat in direction.",
+        "name": "Perp basis carry, funding-aware",
+        "predicted_sign": "positive",
+        "status": "registered",
+        "trials_at_entry": 0
+      }
+    ]
+  },
+  "name": "tributes",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}

@@ -1,0 +1,74 @@
+{
+  "data": {
+    "clock": {
+      "accepted": false
+    },
+    "files": [
+      {
+        "name": "arena_map",
+        "note": "no records anywhere yet \u2014 the season has not started",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
+        "name": "cornucopia",
+        "note": "no nightly QC report has been written yet \u2014 the first one lands after a full night of recording",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
+        "name": "tributes",
+        "note": "no tribute has been registered yet \u2014 intake opens when the 72h acceptance clock completes",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
+        "name": "verdicts",
+        "note": "no verdict yet \u2014 the first gauntlet run happens after the 72h acceptance",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
+        "name": "calibration",
+        "note": "no cost parameter has been measured yet",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
+        "name": "fillsim",
+        "note": "the fill-simulator validation study has not been run yet",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
+        "name": "safeguards",
+        "note": "no suite result and no red-team finding has been recorded yet",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
+        "name": "spend",
+        "note": "no ledger month has any recorded line yet",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
+        "name": "trials",
+        "note": "the trial counter is reachable and has counted nothing yet",
+        "rows": 0,
+        "status": "empty"
+      }
+    ]
+  },
+  "name": "meta",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "note": "every source was read successfully and every one is empty",
+    "source": "fixture",
+    "status": "empty"
+  },
+  "schema_version": 1
+}

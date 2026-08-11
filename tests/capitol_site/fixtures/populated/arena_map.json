@@ -1,0 +1,152 @@
+{
+  "data": {
+    "center": {
+      "label": "Cornucopia",
+      "motes": 37,
+      "state": "live",
+      "sublabel": "the recorded tape"
+    },
+    "zones": [
+      {
+        "dots": [
+          {
+            "kind": "filled",
+            "label": "kraken BTC-USD trades 2026-08-09"
+          },
+          {
+            "kind": "filled",
+            "label": "kraken ETH-USD trades 2026-08-09"
+          },
+          {
+            "kind": "accent",
+            "label": "kraken SOL-USD trades 2026-08-10"
+          },
+          {
+            "kind": "hollow",
+            "label": "kalshi weather 2026-08-10",
+            "milestone": "lights when the Kalshi poller records a full day"
+          }
+        ],
+        "href": "index.html#cockpit",
+        "id": "cornucopia_feeds",
+        "label": "CORNUCOPIA",
+        "milestone": "lights with the first clean nightly QC report",
+        "state": "live",
+        "sublabel": "the recorded tape"
+      },
+      {
+        "dots": [
+          {
+            "href": "tributes.html",
+            "kind": "filled",
+            "label": "TG-001 basis-carry"
+          },
+          {
+            "kind": "hollow",
+            "label": "slot 2",
+            "milestone": "lights at the second registered tribute"
+          }
+        ],
+        "href": "tributes.html",
+        "id": "arena",
+        "label": "ARENA",
+        "milestone": "lights at the first registered tribute",
+        "state": "live",
+        "sublabel": "where strategies are backtested"
+      },
+      {
+        "dots": [
+          {
+            "kind": "hollow",
+            "label": "gate 1 \u00b7 llm_audit",
+            "milestone": "lights when TG-001 reaches the first gate"
+          },
+          {
+            "kind": "hollow",
+            "label": "gate 2 \u00b7 purged_cv",
+            "milestone": "lights when TG-001 reaches the second gate"
+          }
+        ],
+        "href": "gauntlet.html",
+        "id": "gauntlet",
+        "label": "GAUNTLET",
+        "milestone": "lights at the first judged tribute",
+        "state": "awaiting",
+        "sublabel": "eight gates, one verdict"
+      },
+      {
+        "dots": [],
+        "href": "bench.html",
+        "id": "bench",
+        "label": "BENCH",
+        "milestone": "lights when the bench evidence ledger is exported",
+        "state": "awaiting",
+        "sublabel": "the benchmarks everything is measured against"
+      },
+      {
+        "dots": [],
+        "href": "cryochamber.html",
+        "id": "cryochamber",
+        "label": "CRYOCHAMBER",
+        "milestone": "lights at the first freeze",
+        "state": "awaiting",
+        "sublabel": "frozen strategies awaiting revival"
+      },
+      {
+        "dots": [],
+        "href": "killwall.html",
+        "id": "graveyard",
+        "label": "GRAVEYARD",
+        "milestone": "lights at the first killed tribute",
+        "state": "awaiting",
+        "sublabel": "one plaque per death"
+      },
+      {
+        "dots": [],
+        "href": "village.html",
+        "id": "victors_village",
+        "label": "VICTORS' VILLAGE",
+        "milestone": "lights at the first graduation, which requires passing all eight gates",
+        "state": "awaiting",
+        "sublabel": "strategies trusted with money"
+      },
+      {
+        "dots": [],
+        "href": "observatory.html",
+        "id": "observatory",
+        "label": "OBSERVATORY",
+        "milestone": "lights when the first regime reading is persisted",
+        "state": "awaiting",
+        "sublabel": "regime readings"
+      },
+      {
+        "dots": [
+          {
+            "kind": "filled",
+            "label": "2026-07"
+          },
+          {
+            "kind": "accent",
+            "label": "2026-08"
+          }
+        ],
+        "href": "index.html#cockpit",
+        "id": "ledger",
+        "label": "LEDGER",
+        "milestone": "lights at the first ledger month with a recorded line",
+        "state": "live",
+        "sublabel": "what this has cost"
+      }
+    ]
+  },
+  "name": "arena_map",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}

@@ -1,0 +1,51 @@
+{
+  "data": {
+    "feeds": [
+      {
+        "channel": "trades",
+        "expected": true,
+        "last_seen_utc": "2026-08-11T00:12:00Z",
+        "symbol": "BTC-USD",
+        "venue": "kraken"
+      },
+      {
+        "channel": "book_l2",
+        "expected": true,
+        "last_seen_utc": "2026-08-11T00:12:00Z",
+        "symbol": "ETH-USD",
+        "venue": "kraken"
+      }
+    ],
+    "latest_report": {
+      "date": "2026-08-10",
+      "edge_notes": [
+        "book depth capped at 3 levels"
+      ],
+      "gap_count": 0,
+      "missing_feeds": [],
+      "ok": true
+    },
+    "recent_reports": [
+      {
+        "date": "2026-08-10",
+        "gap_count": 0,
+        "ok": true
+      },
+      {
+        "date": "2026-08-09",
+        "gap_count": 2,
+        "ok": false
+      }
+    ]
+  },
+  "name": "cornucopia",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}
