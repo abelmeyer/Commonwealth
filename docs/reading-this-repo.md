@@ -267,19 +267,29 @@ Expect `wrote .../paper/rendered/paper.md — 0 tribute(s), N=0`. Read the resul
 the methodology is finished and the results sections are empty, which is the
 correct state for a project that has judged nothing.
 
-Two notes on scale, so the numbers are not a surprise. Collection is cheap and
-tells you the size of the suite:
+If you would rather run everything at once, the whole suite fits inside the same
+ten minutes on the dev-only dependency set:
+
+```
+python -m pytest -rs
+```
+
+Expect `4202 passed, 63 skipped` in about five and a half minutes. Read the skip
+list `-rs` prints: every one names the dependency it wants and the decision that
+put it in a separate requirements file — cvxpy for the optimizer tests, pyarrow
+for the real-data fixtures, arcticdb for the storage tests, empyrical as a
+third-party oracle for the differential suite. A silent all-skip would be the one
+outcome that reads as a clean pass, which is why the reasons are printed rather
+than swallowed. Counting what is there is cheap:
 
 ```
 python -m pytest --collect-only -o addopts="" -q
 ```
 
-With `requirements-dev.txt` only this reports **4,238 tests**; with every optional
-dependency set installed it reports **7,307**, because dependency-gated suites
-skip rather than fail when their deps are absent (`-rs` prints the reason, which
-is the point — a silent all-skip would read as a clean pass). A full local
-`python -m pytest` is long; the targeted commands above are the ten-minute path.
-The fill-simulation validation is the one worth the extra time, and it needs one
+On `requirements-dev.txt` this reports **4,238 tests**; with every optional
+dependency set installed, **7,307**.
+
+The fill-simulation validation is the piece worth extra time, and it needs one
 more package:
 
 ```
