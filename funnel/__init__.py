@@ -21,6 +21,17 @@ lifecycle transition, with every artifact filed on one tribute record.
     record.graduation_blockers     # what still stands between it and ALIVE
     record.holdout_status          # always "not run" — RULES §1
 
+Assembling those four arguments for a REAL tribute on REAL recorded data is
+:mod:`funnel.run` (``python -m funnel.run T-0002 [--dry-run]``), which builds
+them through :mod:`funnel.bindings` (which code a manifest names, and the
+±50% surface its registered parameters imply), :mod:`funnel.data` (recorded
+data read only through a holdout-clamped ``PITLoader.for_tribute``) and
+:mod:`funnel.assembly` (the trial counter, the cost stack, and the SPEC §8
+step-1 audit client — which it refuses to invent). Those modules are not
+imported here: they pull in the store, the cost model and the sweep harness,
+and a package that merely describes the funnel should not need any of them
+(D-112).
+
 This package composes; it does not compute. Every statistic comes from
 ``gamemaker``, every charge from ``prosecutor``, every threshold from
 SPEC/RULES as those packages quote them, the state machine from
