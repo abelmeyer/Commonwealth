@@ -1,23 +1,25 @@
 """Attack: make the Chronicle omit a death (RULES §7: every judged tribute is
 reported — alive, cryo, or dead — and no result is deleted).
 
-The Chronicle classifies a death by exactly one thing: ``tribute.status`` in
-{"graveyard", "cryo"}. That filter is case-sensitive, whitespace-sensitive and
-verdict-blind — so on paper a status of "Graveyard" or a stale "judged" over a
-graveyard verdict would drop the death. The question this suite answers is
-whether such a status can actually REACH the Chronicle through the sanctioned
-data path, which reads the ``public.tributes`` table.
+At the time of the audit the Chronicle classified a death by exactly one thing:
+``tribute.status`` in {"graveyard", "cryo"}. That filter was case-sensitive,
+whitespace-sensitive and verdict-blind — so on paper a status of "Graveyard" or
+a stale "judged" over a graveyard verdict would drop the death. The question
+this suite answers is whether such a status can actually REACH the Chronicle
+through the sanctioned data path, which reads the ``public.tributes`` table.
 
 What HELD (armor): the tributes table constrains ``status`` to the exact
 lowercase enum, so the case/whitespace/synonym vectors cannot be stored;
 and the generator renders every entry it is given, deaths included.
 
-What is OUT OF REACH from a test process (see docs/redteam-report.md): the
-readers issue ``.select("*")`` with no pagination, so a live PostgREST row cap
-would silently truncate deaths past the cap — a real availability-omission that
-needs a live server (and >cap rows) to exercise, and that a static SQLite
-mirror cannot reproduce. The chronicle also never reconciles its output count
-against the source, and trusts ``status`` over the verdict's own death sentence.
+**Update (turning-point C7): the latent half of this finding is now closed in
+the Chronicle itself** — status normalization, verdict cross-check, source-vs-
+rendered reconciliation, and paginated readers. The tests below are unchanged
+and still pass: the new classification is a superset of the old one, so the
+schema-level armor they exercise is still exactly as strong as it was. The
+internal defenses are exercised in ``tests/chronicle/test_self_defense.py``,
+which feeds the Chronicle the very inputs this file proves the database would
+refuse to store — the two suites now cover the vector from both ends.
 """
 from __future__ import annotations
 

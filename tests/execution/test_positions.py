@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from arena.portfolio import Portfolio
 from execution.errors import PositionBookError
 from execution.positions import PositionBook
 from village.orders import PortfolioSnapshot
@@ -186,3 +187,34 @@ def test_starting_a_new_day_resets_the_loss_counter_but_not_the_book(book):
 def test_a_book_needs_a_pod():
     with pytest.raises(PositionBookError):
         PositionBook("")
+
+
+# ------------------------------------------------- the public portfolio handle
+
+
+def test_the_portfolio_property_is_the_ledger_this_book_delegates_to(book):
+    """The accessor ``bench`` reads instead of ``book._portfolio`` (C6, D-113).
+
+    The claim is identity, not equality: a fill applied through the book must
+    be visible on the object the property returned, and vice versa. This fails
+    if ``portfolio`` ever returns a copy, a snapshot, or a freshly-built
+    ``Portfolio`` — each of which is the second accounting path D-005 forbids,
+    and each of which would still satisfy a test that only compared numbers at
+    one instant.
+    """
+    portfolio = book.portfolio
+    assert isinstance(portfolio, Portfolio)
+
+    book.apply_fill(instrument=INSTRUMENT, side="buy", quantity=2.0, price=100.0)
+
+    # Read on the handle taken BEFORE the fill: a copy would still be flat.
+    assert portfolio.position(INSTRUMENT).qty == pytest.approx(2.0)
+    assert portfolio.position(INSTRUMENT).avg_price == pytest.approx(100.0)
+    # And the handle taken after is the same object again, not a new copy.
+    assert book.portfolio is portfolio
+
+
+def test_two_books_never_share_a_portfolio():
+    """The flip side of the identity claim: one book, one ledger. If this ever
+    passed, every pod would be accounting into the same positions."""
+    assert PositionBook(POD).portfolio is not PositionBook(OTHER_POD).portfolio

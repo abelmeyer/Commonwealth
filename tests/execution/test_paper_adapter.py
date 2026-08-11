@@ -215,3 +215,39 @@ def test_the_book_is_read_at_the_orders_decision_time(adapter_factory, book):
 
     assert late.status == FILLED
     assert adapter.positions() == {INSTRUMENT: pytest.approx(1.0)}
+
+
+# ------------------------------------------------------- the shared book handle
+
+
+def test_the_adapter_publishes_the_position_book_it_was_built_with(
+    adapter_factory, position_book
+):
+    """``position_book`` is the public accessor ``bench`` uses to prove one
+    accounting path (turning-point C6; it previously read ``adapter._positions``).
+
+    Identity, not equivalence: a property returning a copy would let the Bench
+    conclude "we share a book" while the adapter moved a different one, which
+    is the two-P&L failure the check exists to catch.
+    """
+    adapter = adapter_factory()
+
+    assert adapter.position_book is position_book
+
+    adapter.submit(make_order(quantity=1.0))
+
+    # The book the caller holds is the one the fill moved.
+    assert position_book.position(INSTRUMENT) == pytest.approx(1.0)
+    assert adapter.position_book.position(INSTRUMENT) == pytest.approx(1.0)
+
+
+def test_the_published_book_cannot_be_swapped_out(adapter, position_book):
+    """``__slots__`` plus a read-only property: there is no assignment that
+    re-points a live adapter at a different book (and therefore past the gate's
+    own view of positions)."""
+    from execution.positions import PositionBook
+
+    with pytest.raises(AttributeError):
+        adapter.position_book = PositionBook("some-other-pod")
+
+    assert adapter.position_book is position_book

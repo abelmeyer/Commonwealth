@@ -20,6 +20,21 @@ there is no filter step anywhere in this package that can silently drop a
 record. ``tests/chronicle/test_honesty.py`` proves it against a mixed set of
 victors, cryo, and graveyard tributes.
 
+That property used to hold *given a well-formed input*, which made the
+Chronicle's completeness a property of the database enum feeding it rather than
+of the Chronicle (``docs/redteam-report.md`` §6). Since turning-point C7 the
+guarantee travels with the code: statuses are normalized for case and
+whitespace before anything is classified, a death is established by the
+tribute's status **or** its verdict's own disposition (so a stale status cannot
+hide one), source rows are reconciled against rendered pages and a mismatch
+raises :class:`chronicle.errors.ChronicleReconciliationError`, and
+:class:`chronicle.reader.ChronicleReader` pages through the source tables
+instead of trusting one capped response. Every anomaly it corrects for is also
+*reported* — in the index, on the tribute's page — because a silent correction
+and a silent omission are the same failure wearing different clothes.
+``tests/chronicle/test_self_defense.py`` proves each of those against inputs the
+database would have refused to store.
+
 This package is read-only and has no write access to ``tributes``,
 ``verdicts``, or any other system-of-record table (SPEC §16: Supabase schema
 changes go through versioned migrations only, never this package).
