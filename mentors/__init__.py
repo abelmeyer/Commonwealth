@@ -35,6 +35,17 @@ thing ``draft_tribute`` calls, before the grammar check or the LLM — SPEC
 §10's "max K submissions/week" cap applies to every attempt, not just
 successful ones, which is what stops grammar-mining.
 
+**Candidates are drawn, reproducibly, and never twice.**
+``mentors.sampler.GrammarSampler`` is the SPEC §10 "Mentors draw structured
+candidates from the grammar" half: a seedable sampler over the grammar's
+product space that enumerates a small space in a defined order, samples a
+large one without replacement, deduplicates against tributes already
+registered or drafted, and re-checks every candidate with
+``validate_hypothesis`` before emitting it. It satisfies
+``flows.contracts.CandidateSource`` structurally, but is deliberately NOT
+wired into ``flows.mentor_flow.default_dependencies`` — pointing a live
+Mentor loop at a sampler is a human decision (CLAUDE.md).
+
 **No reach.** The one outbound seam is ``LlmClient.complete(prompt) -> str``,
 injected by the caller (CLAUDE.md: LLM components have zero write access to
 orders, allocations or risk config). This package opens no network
@@ -60,12 +71,44 @@ from mentors.grammar import (
 )
 from mentors.llm import FakeLlmClient, LlmClient, RaisingLlmClient, mechanism_prompt, parse_mechanism_response
 from mentors.ratelimit import RateLimiter
+from mentors.sampler import (
+    AXIS_ORDER,
+    DEFAULT_CONDITIONING_VARIABLES,
+    DEFAULT_HORIZONS,
+    EXHAUSTIVE_MAX_CELLS,
+    MANIFEST_AXES,
+    AxisSpace,
+    Dresser,
+    Dressing,
+    GrammarCell,
+    GrammarSampler,
+    SamplerRecord,
+    SeenTributes,
+    default_candidate_name,
+    projected_key,
+    scaffold_dresser,
+    seen_from_hypotheses,
+    seen_from_manifests,
+    structural_key,
+)
 
 __all__ = [
+    "AXIS_ORDER",
+    "AxisSpace",
+    "DEFAULT_CONDITIONING_VARIABLES",
+    "DEFAULT_HORIZONS",
     "DraftResult",
+    "Dresser",
+    "Dressing",
+    "EXHAUSTIVE_MAX_CELLS",
     "FakeLlmClient",
+    "GrammarCell",
     "GrammarRejected",
+    "GrammarSampler",
     "Hypothesis",
+    "MANIFEST_AXES",
+    "SamplerRecord",
+    "SeenTributes",
     "LlmClient",
     "LlmRefusal",
     "LlmResponseRejected",
@@ -79,9 +122,15 @@ __all__ = [
     "UNIVERSE_DISTRICTS",
     "assign_family_district",
     "build_frontmatter",
+    "default_candidate_name",
     "draft_tribute",
     "mechanism_prompt",
     "parse_mechanism_response",
+    "projected_key",
     "render_manifest",
+    "scaffold_dresser",
+    "seen_from_hypotheses",
+    "seen_from_manifests",
+    "structural_key",
     "validate_hypothesis",
 ]
