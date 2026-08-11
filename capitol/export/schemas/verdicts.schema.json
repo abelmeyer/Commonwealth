@@ -1,0 +1,188 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/verdicts.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Supabase-fed. Columns are projected explicitly — a blanket copy of every database column is how a column added later lands on a public page nobody re-reviewed. Gates are emitted in canonical SPEC §8 order with their step number.",
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "verdicts": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "dsr": {
+                "type": "number"
+              },
+              "gates": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "comparison": {},
+                    "gate": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "spec_step": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "threshold": {}
+                  },
+                  "required": [
+                    "gate",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "graduation_blockers": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "holdout_status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "n_trials": {
+                "type": "number"
+              },
+              "outcome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pbo": {
+                "type": "number"
+              },
+              "raw_sharpe": {
+                "type": "number"
+              },
+              "tribute_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "tribute_id",
+              "outcome",
+              "holdout_status",
+              "graduation_blockers",
+              "gates"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "verdicts"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "verdicts"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "Gamemaker verdicts",
+  "type": "object"
+}

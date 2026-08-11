@@ -1,0 +1,260 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/arena_map.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Radial constellation: the Cornucopia at centre, nine organ zones in ring order. A zone with no records is 'awaiting' and names the milestone that lights it; a zone whose source could not be read is 'dark' and draws NO dots, because hollow dots would assert 'no records exist'.",
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "center": {
+          "additionalProperties": false,
+          "properties": {
+            "href": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "label": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "milestone": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "motes": {
+              "type": "integer"
+            },
+            "note": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "dark",
+                "awaiting",
+                "live"
+              ]
+            },
+            "sublabel": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "sublabel",
+            "href",
+            "milestone",
+            "state"
+          ],
+          "type": "object"
+        },
+        "legend": {
+          "additionalProperties": false,
+          "properties": {
+            "accent": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "dark": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "filled": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hollow": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "filled",
+            "hollow",
+            "accent",
+            "dark"
+          ],
+          "type": "object"
+        },
+        "zones": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "dots": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "href": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "filled",
+                        "hollow",
+                        "accent"
+                      ]
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "milestone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "label"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "href": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "label": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "milestone": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "note": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "dark",
+                  "awaiting",
+                  "live"
+                ]
+              },
+              "sublabel": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "sublabel",
+              "href",
+              "state",
+              "milestone",
+              "dots"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "center",
+        "zones",
+        "legend"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "arena_map"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "The Arena Map (landing page)",
+  "type": "object"
+}

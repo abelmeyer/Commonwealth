@@ -1,0 +1,211 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/tributes.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Every committed tribute manifest, mechanism paragraph VERBATIM and never truncated, with the linter's errors attached rather than the failing manifest dropped.",
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "tributes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "created": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "district": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "family": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "holdout_period": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "horizon": {
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kill_criteria": {
+                "type": "object"
+              },
+              "lint_errors": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "manifest_path": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "mechanism": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "predicted_sign": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "trials_at_entry": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "status",
+              "family",
+              "district",
+              "mechanism",
+              "predicted_sign",
+              "horizon",
+              "kill_criteria",
+              "holdout_period",
+              "trials_at_entry",
+              "manifest_path"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tributes"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "tributes"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "Tribute manifests",
+  "type": "object"
+}

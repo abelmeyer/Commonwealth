@@ -1,0 +1,174 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/trials.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Supabase-fed mirror of the MLflow counter of record (SPEC §3). When it cannot be read, 'global_n' is OMITTED — never 0 — because 'we could not look' must not render as 'no experiments have run'.",
+  "oneOf": [
+    {
+      "properties": {
+        "provenance": {
+          "properties": {
+            "status": {
+              "enum": [
+                "live",
+                "empty"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "data": {
+          "not": {
+            "required": [
+              "global_n"
+            ]
+          }
+        },
+        "provenance": {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "by_scope": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "district": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "family": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "n": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "family",
+              "district",
+              "n"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "counter_of_record": {
+          "const": "MLflow"
+        },
+        "global_n": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "by_scope",
+        "counter_of_record"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "trials"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "Trial-counter mirror",
+  "type": "object"
+}

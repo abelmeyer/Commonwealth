@@ -1,0 +1,154 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/spend.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Category/month totals from bursar over ledger/*.md. Malformed ledger lines are reported, never dropped — an under-counted total makes the hardware gate look further away than it is, and the gate is a decision the operator makes with money.",
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "gate_tripped": {
+          "type": "boolean"
+        },
+        "malformed_lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "months": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "by_category": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "month": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "total_usd": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "month",
+              "total_usd",
+              "by_category"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "run_rate_usd": {
+          "type": "number"
+        },
+        "streak_months": {
+          "type": "integer"
+        },
+        "threshold_usd": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "months",
+        "malformed_lines"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "spend"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "Ledger spend and the D-012 hardware gate",
+  "type": "object"
+}
