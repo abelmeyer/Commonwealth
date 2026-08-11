@@ -210,7 +210,22 @@ def test_no_public_method_offers_a_way_to_skip_the_gate():
     rule. There is not one, and this is what would notice it appearing."""
     public = {name for name in dir(PaperExecutionAdapter) if not name.startswith("_")}
 
-    assert public == {"submit", "cancel", "positions", "fills", "venue", "realized_pnl", "fees_paid"}
+    # ``position_book`` was added deliberately (turning-point C6): it replaced
+    # ``bench.shadow``'s read of the private ``adapter._positions``. It is a
+    # read-only property over an object the constructor already required, so it
+    # widens no capability — the only route that MOVES the book is still
+    # ``submit``, and therefore still the gate. This set is a pin, not a
+    # permission: extending it is meant to require exactly this edit.
+    assert public == {
+        "submit",
+        "cancel",
+        "positions",
+        "position_book",
+        "fills",
+        "venue",
+        "realized_pnl",
+        "fees_paid",
+    }
 
     forbidden = ("force", "skip", "bypass", "override", "unchecked", "gate")
     for name in public:

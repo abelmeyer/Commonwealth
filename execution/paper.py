@@ -200,6 +200,25 @@ class PaperExecutionAdapter:
     def venue(self) -> str:
         return self._venue
 
+    @property
+    def position_book(self) -> PositionBook:
+        """The book this adapter moves — the very object it was constructed with.
+
+        By identity, so a caller holding a :class:`~execution.positions.PositionBook`
+        can assert ``adapter.position_book is my_book`` and know there is one
+        accounting path rather than two. That assertion is the whole reason
+        this accessor exists (``bench.shadow._require_shared_state``), and it
+        is deliberately the *caller* who performs the ``is`` check: an
+        ``adapter.shares_book(x)`` predicate would move the proof inside the
+        object being questioned.
+
+        No capability is widened by exposing it. The book is a required
+        constructor argument, so anyone who could obtain an adapter already
+        held it, and every route that *changes* the book still runs through
+        :meth:`submit` and therefore through the gate.
+        """
+        return self._positions
+
     def submit(self, order: ExecutionOrder) -> OrderAck:
         """Judge and work one order. Never raises; never allows on error."""
         order_id = _safe_str(getattr(order, "order_id", ""))

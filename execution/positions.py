@@ -75,6 +75,32 @@ class PositionBook:
         return self._pod_id
 
     @property
+    def portfolio(self) -> Portfolio:
+        """The one ``arena.portfolio.Portfolio`` this book delegates to.
+
+        Returned **by identity, never copied**. A copy would be a second
+        accounting path, which is the exact failure this module exists to
+        prevent (D-005): research and live are only comparable if one fill
+        means one thing to both, and a caller handed a snapshot would be
+        reasoning about a book that stopped moving the moment it was handed
+        over.
+
+        It exists so a caller can *prove* it is looking at the same ledger the
+        adapter moves — ``bench.shadow`` hands this object to the strategy as
+        ``arena.engine.EventContext.portfolio``, which is the same object the
+        Arena hands it. Before this accessor existed the Bench reached for
+        ``position_book._portfolio`` and asserted on a private attribute
+        (D-113); the coupling was real either way, and a public accessor makes
+        it a stated contract rather than a reach that a rename breaks silently.
+
+        This is not a mutation route. Fills go through :meth:`apply_fill`,
+        which validates what the portfolio will not; nothing in this package
+        or in ``bench`` writes through this property, and code that does is
+        bypassing the validation that keeps a NaN size out of the book.
+        """
+        return self._portfolio
+
+    @property
     def fees_paid(self) -> float:
         return self._fees_paid
 

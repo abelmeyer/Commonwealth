@@ -10,11 +10,80 @@ plain literals and imports cleanly with no optional dependency.
 Nothing here filters. A row with an unrecognized or missing field is kept
 with that field ``None`` rather than dropped — silent omission is exactly
 the failure mode this package exists to prevent (see the package docstring).
+
+**Self-defense (turning-point C7).** Until this change the Chronicle's
+completeness was a property of its *input*, not of the Chronicle: a death was
+classified by ``tribute.status`` matching ``"graveyard"``/``"cryo"`` exactly,
+which is case-sensitive, whitespace-sensitive and blind to what the verdict
+itself said. It was safe only because ``public.tributes.status`` carries a
+lowercase CHECK constraint one layer up (``docs/redteam-report.md`` §6), so a
+miscased status could not be stored. That is a guarantee living in a different
+system from the code that depends on it, and it evaporates the day entries are
+built from raw manifest frontmatter, a second reader, or an import. Three
+defenses now travel with the code:
+
+* **Status is normalized here** (:func:`normalize_status`) — case and
+  surrounding/internal whitespace — with the value exactly as recorded kept
+  alongside it, so a miscased row is still classified *and* still visible as a
+  data-quality problem rather than silently tidied.
+* **The verdict is cross-checked** (:attr:`VerdictRecord.implied_disposition`),
+  so a stale ``"judged"`` status sitting over a graveyard verdict cannot hide a
+  death. Classification is a union: either source claiming a death is enough.
+* **Rows are reconciled against entries** (:func:`build_entries`), so a row
+  that would have been dropped — duplicate id, missing id — stops the build
+  instead of vanishing from the log.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Sequence, Tuple
+
+from chronicle.errors import ChronicleReconciliationError
+
+#: The two SPEC §9 deaths, spelled the way the manifest enum spells them.
+GRAVEYARD = "graveyard"
+CRYO = "cryo"
+
+#: Every status that means "this tribute is on the kill list".
+DEAD_STATUSES = frozenset({GRAVEYARD, CRYO})
+
+#: The leading word of a ``gamemaker.verdict.Verdict.disposition``, mapped to
+#: the death it names. Matched against the FIRST word only, never as a
+#: substring, and the reason is in the real vocabulary: the cryochamber
+#: disposition reads "cryochamber — statistical failure …; Graveyard-vs-
+#: Cryochamber is the integrator's §9 call", so a substring search for
+#: "graveyard" would classify that cryo verdict as a permanent death, and a
+#: substring search over "no §9 death claimed on this evidence" would find a
+#: death in a verdict explicitly declining to claim one.
+_DISPOSITION_HEADS = {
+    "graveyard": GRAVEYARD,
+    "cryochamber": CRYO,
+    "cryo": CRYO,
+}
+
+_FIRST_WORD_RE = re.compile(r"[a-z0-9]+")
+
+
+def normalize_status(value: Any) -> Optional[str]:
+    """Fold a status to its canonical spelling: ``"  Graveyard\\n"`` → ``"graveyard"``.
+
+    Case and whitespace only. Synonyms are deliberately **not** mapped —
+    "dead", "buried", "killed" stay unrecognized, because a synonym table is
+    this package deciding what somebody else's word meant, and an unrecognized
+    status is a visible anomaly (it renders as itself, and lands in the
+    kill-list "unexpected status" section if it reaches one) whereas a wrong
+    guess is an invisible one.
+
+    Returns ``None`` for ``None`` and for a value that is empty once stripped:
+    "no status recorded" and "status recorded as blank" are the same fact, and
+    both are honestly ``None``.
+    """
+    if value is None:
+        return None
+    text = value if isinstance(value, str) else str(value)
+    collapsed = " ".join(text.split())
+    return collapsed.lower() or None
 
 
 @dataclass(frozen=True)
@@ -42,6 +111,13 @@ class TributeRecord:
     ``raw`` keeps the full original row so a renderer that needs a field this
     dataclass does not surface (e.g. ``capacity_estimate_usd``) can still
     reach it without this module growing a field for every manifest key.
+
+    ``status`` is **normalized** (:func:`normalize_status`) by ``__post_init__``
+    — on every construction path, not only :func:`tribute_from_row`, because a
+    guarantee that depends on which constructor was used is not a guarantee.
+    ``status_as_recorded`` keeps the source spelling verbatim, so the anomaly
+    survives the fix: normalizing without recording what was normalized would
+    swap a silent drop for a silent edit.
     """
 
     id: str
@@ -55,14 +131,36 @@ class TributeRecord:
     death: Optional[DeathRecord] = None
     cryo: Optional[CryoRecord] = None
     raw: Mapping[str, Any] = field(default_factory=dict)
+    status_as_recorded: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        if self.status_as_recorded is None:
+            object.__setattr__(self, "status_as_recorded", self.status)
+        object.__setattr__(self, "status", normalize_status(self.status))
+
+    @property
+    def status_was_normalized(self) -> bool:
+        """True when the stored status was not already canonical.
+
+        Not an error — the row is classified correctly either way — but it is a
+        fact about the source worth publishing, since the only way a miscased
+        status reaches here is a writer that bypassed the ``tributes.status``
+        CHECK constraint.
+        """
+        return self.status_as_recorded is not None and self.status_as_recorded != self.status
 
     @property
     def is_dead(self) -> bool:
-        return self.status == "graveyard"
+        return self.status == GRAVEYARD
 
     @property
     def is_frozen(self) -> bool:
-        return self.status == "cryo"
+        return self.status == CRYO
+
+    @property
+    def status_classification(self) -> Optional[str]:
+        """``"graveyard"``/``"cryo"`` if this tribute's own status says so."""
+        return self.status if self.status in DEAD_STATUSES else None
 
 
 @dataclass(frozen=True)
@@ -118,6 +216,25 @@ class VerdictRecord:
         dsr_gate = self.gate("dsr")
         return dsr_gate.value if dsr_gate is not None else None
 
+    @property
+    def implied_disposition(self) -> Optional[str]:
+        """The death this verdict itself names, if it names one.
+
+        ``gamemaker.verdict.Verdict.disposition`` is a sentence that *leads*
+        with the outcome — "graveyard — PBO > 0.5 is permanent death …",
+        "cryochamber — statistical failure …", "continues to SPEC §8 step 7 …",
+        "not established — …". Only that leading word is read (see
+        :data:`_DISPOSITION_HEADS` for why a substring search is wrong), and an
+        unrecognized lead word yields ``None``: this cross-check exists to
+        catch a death a status hid, so it may only ever *add* a death, never
+        withdraw one on a guess about free text.
+        """
+        text = normalize_status(self.disposition)
+        if text is None:
+            return None
+        head = _FIRST_WORD_RE.match(text)
+        return _DISPOSITION_HEADS.get(head.group(0)) if head else None
+
 
 @dataclass(frozen=True)
 class ChronicleEntry:
@@ -135,6 +252,70 @@ class ChronicleEntry:
     @property
     def latest_verdict(self) -> Optional[VerdictRecord]:
         return self.verdicts[0] if self.verdicts else None
+
+    @property
+    def verdict_classification(self) -> Optional[str]:
+        """The death named by the newest verdict that states a disposition at all.
+
+        The newest *informative* verdict decides, and an older one is consulted
+        only when the newer ones recorded no disposition text whatsoever. Two
+        failures are being avoided at once. Reading only ``verdicts[0]`` would
+        let a verdict row with an empty disposition column mask the judgment
+        underneath it. Scanning all verdicts for any death, on the other hand,
+        would mark a tribute that re-entered and was re-judged (SPEC §9 — every
+        judgment is kept, none overwritten) as permanently dead on the strength
+        of a superseded verdict, which is fabricating a death rather than
+        preventing an omission.
+        """
+        for verdict in self.verdicts:
+            if verdict.disposition is None or not str(verdict.disposition).strip():
+                continue
+            return verdict.implied_disposition
+        return None
+
+    @property
+    def classification(self) -> Optional[str]:
+        """``"graveyard"`` / ``"cryo"`` / ``None`` — the union of both sources.
+
+        Either the tribute's own (normalized) status or its verdict's
+        disposition claiming a death is enough to put it on the kill list.
+        Graveyard wins a disagreement, because the two sections of the kill
+        list are both *on* the kill list — nothing is hidden either way — and
+        between "reported as permanently dead when it was frozen" and "reported
+        as frozen when a verdict said permanently dead", only the second
+        understates a death. The disagreement itself is never swallowed: see
+        :attr:`status_disagreement`.
+        """
+        claims = {self.tribute.status_classification, self.verdict_classification}
+        if GRAVEYARD in claims:
+            return GRAVEYARD
+        if CRYO in claims:
+            return CRYO
+        return None
+
+    @property
+    def status_disagreement(self) -> Optional[str]:
+        """A sentence naming the status/verdict conflict, or ``None``.
+
+        Fires only when the verdict names a death the status does not match —
+        the ``"judged"``-status-over-a-graveyard-verdict vector from
+        ``docs/redteam-report.md`` §6, and the graveyard/cryo mix-up. A verdict
+        that names no death is not a disagreement: a graveyard tribute whose
+        latest verdict passed the statistics was killed at SPEC §8 step 7 by
+        the Prosecutor, which is the normal path, not an anomaly.
+        """
+        from_verdict = self.verdict_classification
+        if from_verdict is None:
+            return None
+        from_status = self.tribute.status_classification
+        if from_status == from_verdict:
+            return None
+        recorded = self.tribute.status_as_recorded
+        return (
+            f"verdict disposition says {from_verdict!r} but the tribute status is "
+            f"{recorded!r}; reported as {self.classification!r} — the more severe of the two, "
+            "because a status cannot retire a death a verdict recorded"
+        )
 
 
 def _death_from_row(data: Optional[Mapping[str, Any]]) -> Optional[DeathRecord]:
@@ -169,7 +350,10 @@ def tribute_from_row(row: Mapping[str, Any]) -> TributeRecord:
     """
     frontmatter = row.get("frontmatter") or {}
     return TributeRecord(
-        id=row["id"],
+        # ``.get``, not ``[...]``: a row with no id is a reconciliation failure
+        # with a message that says so (see :func:`build_entries`), not a bare
+        # ``KeyError`` from three frames down.
+        id=row.get("id"),
         name=row.get("name") or frontmatter.get("name"),
         district=row.get("district") or frontmatter.get("district"),
         family=row.get("family") or frontmatter.get("family"),
@@ -227,6 +411,13 @@ def build_entries(
     ``tribute_rows`` is ever dropped for lacking a match in ``verdict_rows``.
     Verdicts for a tribute are ordered newest-first by ``judged_at`` (rows
     without a timestamp sort last, stably).
+
+    **Reconciled, not trusted (C7).** Rows in and entries out are counted, and
+    ids are required to be present and unique. A duplicate id is not a harmless
+    oddity here: downstream, ``chronicle.generator.generate`` keys pages by
+    ``tributes/<id>.md``, so two rows sharing an id silently render as one page
+    and one of the two tributes disappears from the log with no error anywhere.
+    That is precisely the failure RULES §7 forbids, so it raises.
     """
     verdicts_by_tribute: "dict[str, list[VerdictRecord]]" = {}
     for vrow in verdict_rows:
@@ -234,9 +425,36 @@ def build_entries(
         verdicts_by_tribute.setdefault(v.tribute_id, []).append(v)
 
     entries = []
-    for trow in tribute_rows:
+    seen: "dict[str, int]" = {}
+    duplicates: "list[str]" = []
+    missing_ids: "list[int]" = []
+    for position, trow in enumerate(tribute_rows):
         t = tribute_from_row(trow)
+        if t.id is None or not str(t.id).strip():
+            missing_ids.append(position)
+        elif t.id in seen:
+            duplicates.append(t.id)
+        else:
+            seen[t.id] = position
         vs = verdicts_by_tribute.get(t.id, [])
         vs_sorted = tuple(sorted(vs, key=lambda v: v.judged_at or "", reverse=True))
         entries.append(ChronicleEntry(tribute=t, verdicts=vs_sorted))
+
+    if missing_ids:
+        raise ChronicleReconciliationError(
+            f"{len(missing_ids)} tribute row(s) at position(s) {missing_ids} carry no id; "
+            "an unidentified row cannot be reconciled against the rendered log, and a page "
+            "it shared with another row would overwrite one of them"
+        )
+    if duplicates:
+        raise ChronicleReconciliationError(
+            f"duplicate tribute id(s) {sorted(set(duplicates))} in {len(tribute_rows)} source "
+            "rows: each renders to the same tributes/<id>.md page, so one of every pair would "
+            "be dropped from the Chronicle without an error. Fix the source rows"
+        )
+    if len(entries) != len(tribute_rows):  # pragma: no cover - loop is 1:1 by construction
+        raise ChronicleReconciliationError(
+            f"{len(tribute_rows)} tribute rows produced {len(entries)} entries; the join "
+            "dropped a row"
+        )
     return tuple(entries)

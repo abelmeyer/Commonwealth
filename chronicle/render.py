@@ -10,6 +10,14 @@ read this module and there is nowhere for a silent drop to hide. Selection of
 list) happens once, at the call site in :mod:`chronicle.generator`, by
 building the input list — never inside a renderer.
 
+The one renderer that selects is :func:`render_discrepancies`, and it selects
+in the safe direction: it is an *extra* report of anomalies (a status that
+needed normalizing, a status that disagrees with its own verdict), rendered in
+addition to the pages that already show every entry. Nothing appears only
+there, so nothing can be dropped by it — and it renders to the empty string
+when there is nothing to report, which keeps a clean Chronicle byte-identical
+to a pre-C7 one.
+
 No side effects: every function returns a string. Nothing here opens a file.
 """
 from __future__ import annotations
@@ -17,7 +25,7 @@ from __future__ import annotations
 from typing import Optional, Sequence
 
 from chronicle.frontmatter import build_frontmatter
-from chronicle.records import ChronicleEntry, GateRecord, VerdictRecord
+from chronicle.records import CRYO, GRAVEYARD, ChronicleEntry, GateRecord, VerdictRecord
 
 # SPEC §7 manifest status enum, in the order the log presents them —
 # imported nowhere else in this module; this is display order only.
@@ -82,6 +90,10 @@ def render_tribute_page(entry: ChronicleEntry) -> str:
         "status": t.status,
         "trials_at_entry": t.trials_at_entry,
     }
+    if t.status_was_normalized:
+        # Only when they differ: a field that always repeated the status would
+        # be noise, and this one is meant to be conspicuous.
+        fm_fields["status_as_recorded"] = t.status_as_recorded
     if t.death is not None:
         fm_fields["death_cause"] = t.death.cause
         fm_fields["death_date"] = t.death.date
@@ -94,6 +106,20 @@ def render_tribute_page(entry: ChronicleEntry) -> str:
     parts.append(f"**Status:** {t.status or 'unknown'} · **District:** {t.district or '?'} "
                  f"· **Family:** {t.family or '?'} · **Trials at entry:** "
                  f"{t.trials_at_entry if t.trials_at_entry is not None else '?'}\n\n")
+
+    if t.status_was_normalized or entry.status_disagreement:
+        # On the tribute's own page as well as in the index: whoever opens this
+        # page to read the cause of death is the person who most needs to know
+        # the status it was filed under is not what the source said.
+        parts.append("> **Source discrepancy.** ")
+        if t.status_was_normalized:
+            parts.append(
+                f"Status as recorded was `{t.status_as_recorded!r}`, read as "
+                f"`{t.status}` after case/whitespace normalization. "
+            )
+        if entry.status_disagreement:
+            parts.append(f"{entry.status_disagreement}. ")
+        parts.append("Reported here rather than corrected away (RULES §7).\n\n")
 
     parts.append("## Mechanism\n\n")
     parts.append((t.mechanism or "_No mechanism on record — SPEC §7 requires one at intake; "
@@ -165,9 +191,13 @@ def render_kill_list(dead_and_frozen: Sequence[ChronicleEntry]) -> str:
     if not dead_and_frozen:
         return "_Nobody has died yet._\n"
 
-    graveyard = [e for e in dead_and_frozen if e.tribute.status == "graveyard"]
-    cryo = [e for e in dead_and_frozen if e.tribute.status == "cryo"]
-    other = [e for e in dead_and_frozen if e.tribute.status not in ("graveyard", "cryo")]
+    # Grouped by ``classification`` (status ∪ verdict disposition), not by the
+    # raw status string: a death whose status is miscased, padded, or stale
+    # against its own verdict lands in the right section instead of falling
+    # through to "Other" (C7). The disagreement is still reported, below.
+    graveyard = [e for e in dead_and_frozen if e.classification == GRAVEYARD]
+    cryo = [e for e in dead_and_frozen if e.classification == CRYO]
+    other = [e for e in dead_and_frozen if e.classification is None]
 
     lines = ["## Graveyard (permanent death, SPEC §9)\n"]
     if graveyard:
@@ -211,7 +241,53 @@ def render_kill_list(dead_and_frozen: Sequence[ChronicleEntry]) -> str:
             lines.append(f"| {e.tribute.id} | {e.tribute.name or ''} | {e.tribute.status} |")
         lines.append("")
 
+    lines.extend(_discrepancy_lines(dead_and_frozen))
     return "\n".join(lines)
+
+
+def render_discrepancies(entries: Sequence[ChronicleEntry]) -> str:
+    """Every source anomaly the Chronicle noticed while classifying ``entries``.
+
+    Two kinds, both from ``docs/redteam-report.md`` §6:
+
+    * a status that had to be normalized (miscased, padded) before it matched
+      anything — storable only by a writer that bypassed the
+      ``tributes.status`` CHECK constraint, so its presence is itself a finding;
+    * a status that disagrees with its own verdict's disposition.
+
+    Normalizing quietly would fix the omission and hide the cause. Printing the
+    row *as recorded* next to what it was read as keeps both.
+    """
+    rows = [e for e in entries if e.tribute.status_was_normalized or e.status_disagreement]
+    if not rows:
+        return ""
+    out = [
+        "## Source discrepancies (RULES §7 — reported, not corrected away)\n",
+        "| id | status as recorded | read as | note |",
+        "|---|---|---|---|",
+    ]
+    for e in sorted(rows, key=lambda e: e.tribute.id):
+        note = e.status_disagreement or "status normalized (case/whitespace) before classification"
+        note = note.replace("|", "\\|")
+        # Quoted with !r so invisible damage — padding, a newline — is visible
+        # in the published table rather than being swallowed by Markdown.
+        out.append(
+            f"| {e.tribute.id} | `{e.tribute.status_as_recorded!r}` | {e.tribute.status or ''} "
+            f"| {note} |"
+        )
+    out.append("")
+    return "\n".join(out)
+
+
+def _discrepancy_lines(entries: Sequence[ChronicleEntry]) -> "list[str]":
+    """The discrepancy table as lines, or nothing at all when the data is clean.
+
+    Nothing at all, deliberately: a clean Chronicle renders byte-identically to
+    the way it did before C7, so this section appearing in a diff always means
+    something real was found.
+    """
+    text = render_discrepancies(entries)
+    return text.split("\n") if text else []
 
 
 def render_sharpe_comparison(entries: Sequence[ChronicleEntry]) -> str:
@@ -268,10 +344,21 @@ def render_trial_counter(n_trials_global: int) -> str:
 
 
 def render_index(entries: Sequence[ChronicleEntry], n_trials_global: int) -> str:
-    """The top-level research-log page: counter, kill list link, full roster."""
-    n_graveyard = sum(1 for e in entries if e.tribute.status == "graveyard")
-    n_cryo = sum(1 for e in entries if e.tribute.status == "cryo")
+    """The top-level research-log page: counter, kill list link, full roster.
+
+    The death counts are ``classification`` counts, not raw-status counts, so
+    the headline number on the front page is the same number the kill list
+    lists. Before C7 the two could disagree — the index counted
+    ``status == "graveyard"`` while a death could be established by the verdict
+    — and a front page understating the graveyard is the specific lie RULES §7
+    forbids.
+    """
+    n_graveyard = sum(1 for e in entries if e.classification == GRAVEYARD)
+    n_cryo = sum(1 for e in entries if e.classification == CRYO)
     n_victor = sum(1 for e in entries if e.tribute.status == "victor")
+    n_discrepancies = sum(
+        1 for e in entries if e.tribute.status_was_normalized or e.status_disagreement
+    )
 
     fm = build_frontmatter({
         "type": "chronicle-index",
@@ -280,6 +367,10 @@ def render_index(entries: Sequence[ChronicleEntry], n_trials_global: int) -> str
         "n_cryo": n_cryo,
         "n_victor": n_victor,
         "n_trials_global": n_trials_global,
+        # Dataview-queryable, and always emitted: "0" is a checked zero, and a
+        # field that only appeared when something was wrong would be a field
+        # nobody could query for "is this log clean?".
+        "n_source_discrepancies": n_discrepancies,
     })
 
     parts = [fm, "\n# The Chronicle — research log\n\n"]
@@ -295,4 +386,7 @@ def render_index(entries: Sequence[ChronicleEntry], n_trials_global: int) -> str
                   "[[sharpe_comparison.md|raw vs. deflated Sharpe]] for every judged tribute.\n\n")
     parts.append("## Full roster\n\n")
     parts.append(render_roster(entries))
+    discrepancies = render_discrepancies(entries)
+    if discrepancies:
+        parts.append("\n" + discrepancies)
     return "".join(parts)

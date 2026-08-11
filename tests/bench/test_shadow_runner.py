@@ -35,6 +35,7 @@ from tests.bench.conftest import (
     flat_mids,
 )
 from execution.books import RecordedBookSource
+from execution.positions import PositionBook
 
 # Event indices: four events per tick (bid, bid, ask, ask). The book tracker
 # commits a tick only when a later timestamp proves it complete, so the first
@@ -42,10 +43,19 @@ from execution.books import RecordedBookSource
 FIRST_PRICEABLE = 4
 
 
-def test_the_strategy_sees_the_adapters_own_portfolio_not_a_copy(runner_factory, frame, adapter):
+def test_the_strategy_sees_the_adapters_own_portfolio_not_a_copy(
+    runner_factory, frame, adapter, position_book
+):
     """``EventContext.portfolio`` is the ledger the adapter moves. A second
     Portfolio here would let the strategy size orders against positions it does
-    not have — the divergence ``execution.positions`` exists to prevent."""
+    not have — the divergence ``execution.positions`` exists to prevent.
+
+    The ``is`` assertions are the point (C6): the runner now reaches the same
+    objects through public accessors, and "same object" is the property that
+    has to survive the change from ``adapter._positions`` /
+    ``position_book._portfolio``. Comparing quantities alone would pass against
+    two ledgers that merely happened to agree on this one fill.
+    """
     strategy = ScriptedStrategy({FIRST_PRICEABLE: {"side": "buy", "size": 1.0}})
     runner = runner_factory(strategy)
 
@@ -53,6 +63,8 @@ def test_the_strategy_sees_the_adapters_own_portfolio_not_a_copy(runner_factory,
 
     seen = strategy.contexts[-1].portfolio
     assert isinstance(seen, Portfolio)
+    assert seen is position_book.portfolio
+    assert adapter.position_book is position_book
     assert seen.position(INSTRUMENT).qty == pytest.approx(1.0)
     assert adapter.positions() == {INSTRUMENT: pytest.approx(1.0)}
 
@@ -356,14 +368,40 @@ def test_the_runner_refuses_a_position_book_the_adapter_does_not_use(
 ):
     """Two books means two P&L answers and the record would report the wrong
     one. Caught at construction, before a single fill."""
-    from execution.positions import PositionBook
-
     with pytest.raises(BenchConfigurationError, match="must share ONE position book"):
         ShadowRunner(
             tribute_id=TRIBUTE,
             strategy=AlwaysBuy(),
             adapter=adapter,
             position_book=PositionBook(POD),
+            journal=journal,
+            pricing=pricing,
+        )
+
+
+def test_the_runner_refuses_a_book_whose_portfolio_is_not_the_shared_ledger(
+    adapter, position_book, journal, pricing, monkeypatch
+):
+    """The second half of the shared-state proof, which nothing exercised before
+    C6: the book is the adapter's, but its ``portfolio`` is no longer an
+    ``arena.portfolio.Portfolio``.
+
+    Simulated by replacing the public accessor on the real class — which is
+    exactly what a future refactor of ``execution.positions`` would do. The
+    Bench must refuse at construction rather than hand the strategy whatever it
+    found: a strategy sizing orders against a stand-in object is a shadow record
+    about a run that never happened.
+    """
+    monkeypatch.setattr(
+        PositionBook, "portfolio", property(lambda self: object()), raising=True
+    )
+
+    with pytest.raises(BenchConfigurationError, match="no longer an arena.portfolio.Portfolio"):
+        ShadowRunner(
+            tribute_id=TRIBUTE,
+            strategy=AlwaysBuy(),
+            adapter=adapter,
+            position_book=position_book,
             journal=journal,
             pricing=pricing,
         )

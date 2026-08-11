@@ -117,11 +117,6 @@ from execution.positions import PositionBook
 #: the chain, not for any code path.
 SHADOW_TAG = "bench:shadow"
 
-#: The private attributes this module reads to prove the stack shares one
-#: accounting path. See :func:`_require_shared_state` for why this reach exists
-#: and why it fails closed.
-_ADAPTER_POSITION_BOOK = "_positions"
-_POSITION_BOOK_PORTFOLIO = "_portfolio"
 
 
 @dataclass(frozen=True)
@@ -625,38 +620,42 @@ def _usable_price(value) -> bool:
 def _require_shared_state(adapter: PaperExecutionAdapter, position_book: PositionBook) -> Portfolio:
     """Prove the adapter, the runner and the gate share ONE position ledger.
 
-    This is the package's one reach into another package's private state, and
-    it exists because the alternative is worse. The runner needs two things the
-    ``PaperExecutionAdapter`` does not expose publicly: the ``PositionBook``
-    it moves (for average entry prices, to compute unrealized P&L) and the
+    The runner needs two objects from ``execution``: the ``PositionBook`` the
+    adapter moves (for average entry prices, to compute unrealized P&L) and the
     ``arena.portfolio.Portfolio`` inside it (to hand the strategy the same
     ``EventContext.portfolio`` the Arena hands it). Building either separately
     would create a second accounting path — precisely the failure
     ``execution.positions`` was written to prevent, and one that would show up
     as a shadow P&L quietly disagreeing with the adapter's.
 
-    So this asserts identity rather than reconstructing anything, and it fails
-    **closed**: if ``execution`` renames or restructures either attribute, this
-    raises at construction with a message naming the coupling, instead of the
-    runner silently handing the strategy an empty portfolio and marking
-    positions it does not know about. A loud break at wiring time is the cheap
-    failure; a plausible-looking wrong shadow record is the expensive one.
+    Both now arrive through public accessors —
+    :attr:`execution.paper.PaperExecutionAdapter.position_book` and
+    :attr:`execution.positions.PositionBook.portfolio` (turning-point C6; until
+    then this function read ``adapter._positions`` and ``book._portfolio``,
+    accepted at merge under D-113 because it failed closed). The ``is`` check
+    stays *here*, in the package making the claim: asking the adapter whether
+    it shares a book would make the proof depend on the object being
+    questioned.
 
-    The clean fix is a public accessor on ``execution.positions.PositionBook``.
-    That is a change to ``execution/``, which this package does not own.
+    It still fails **closed**, and at construction. A book the adapter does not
+    use, or a ``portfolio`` that is not an ``arena.portfolio.Portfolio``,
+    raises before a single event is observed rather than letting the runner
+    hand the strategy an empty portfolio and mark positions it does not know
+    about. If ``execution`` ever deletes the accessors outright, attribute
+    access raises here at construction too — a loud break at wiring time is the
+    cheap failure; a plausible-looking wrong shadow record is the expensive one.
     """
-    held = getattr(adapter, _ADAPTER_POSITION_BOOK, None)
-    if held is not position_book:
+    if adapter.position_book is not position_book:
         raise BenchConfigurationError(
             "the adapter and the runner must share ONE position book: the adapter's "
-            f"{_ADAPTER_POSITION_BOOK!r} is not the position_book passed here. Two books "
-            "means two P&L answers, and the shadow record would report the wrong one"
+            "position_book is not the position_book passed here. Two books means two "
+            "P&L answers, and the shadow record would report the wrong one"
         )
-    portfolio = getattr(position_book, _POSITION_BOOK_PORTFOLIO, None)
+    portfolio = position_book.portfolio
     if not isinstance(portfolio, Portfolio):
         raise BenchConfigurationError(
-            f"execution.positions.PositionBook no longer exposes an arena.portfolio.Portfolio "
-            f"at {_POSITION_BOOK_PORTFOLIO!r} (found {type(portfolio).__name__}). The Bench "
+            "execution.positions.PositionBook.portfolio is no longer an "
+            f"arena.portfolio.Portfolio (found {type(portfolio).__name__}). The Bench "
             "hands that object to the strategy as EventContext.portfolio; it will not "
             "substitute a second one, because a second one is a second set of positions"
         )

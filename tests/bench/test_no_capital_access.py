@@ -25,6 +25,7 @@ import dataclasses
 import importlib
 import inspect
 import io
+import re
 import tokenize
 from pathlib import Path
 
@@ -360,3 +361,68 @@ def test_the_journal_writes_only_through_the_audit_ledger():
 
     assert "self._ledger.append(" in source
     assert _hits(source, WRITE_TOKENS) == []
+
+
+# ----------------------------------------------- no reach into private state
+
+
+#: ``root.…._private`` where ``root`` is anything other than a bare ``self``.
+#: ``self._day`` is this package's own state; ``adapter._positions`` is another
+#: package's, reached around its public surface.
+PRIVATE_REACH_RE = re.compile(
+    r"(?<![\w.])([A-Za-z_][A-Za-z0-9_]*)((?:\.[A-Za-z_][A-Za-z0-9_]*)*)\._([A-Za-z][A-Za-z0-9_]*)"
+)
+
+
+def _private_reaches(source: str) -> "list[str]":
+    return [
+        match.group(0)
+        for match in PRIVATE_REACH_RE.finditer(source)
+        if match.group(1) != "self" or match.group(2)
+    ]
+
+
+@pytest.mark.parametrize("path", MODULES)
+def test_no_module_reaches_into_another_objects_private_state(path):
+    """Turning-point C6, closing the exception D-113 recorded.
+
+    ``bench.shadow`` used to read ``adapter._positions`` and
+    ``position_book._portfolio`` to prove the stack shares one accounting path.
+    The identity check was right and it failed closed, but it was asserted
+    against a private name: ``execution`` could rename either attribute without
+    any signal that a caller depended on it, and the coupling was invisible
+    from the ``execution`` side. Both are now public accessors
+    (``PaperExecutionAdapter.position_book``, ``PositionBook.portfolio``), and
+    this scan is what stops the reach coming back — here or in any other module
+    of the package.
+    """
+    source = code_only(Path(path).read_text(encoding="utf-8"))
+
+    assert _private_reaches(source) == [], (
+        f"{path} reaches into private state; if it needs something, the object that owns "
+        "it should expose it publicly (C6)"
+    )
+
+
+@pytest.mark.parametrize(
+    "planted",
+    [
+        pytest.param("\nledger = adapter._positions\n", id="foreign_object"),
+        pytest.param("\nledger = self._adapter._positions\n", id="through_own_attribute"),
+        pytest.param("\nledger = position_book._portfolio\n", id="the_original_C6_reach"),
+    ],
+)
+def test_the_private_reach_scan_bites_on_a_planted_violation(tmp_path, planted):
+    """Including the exact two lines this task removed — a guard that cannot
+    fail is a comment."""
+    real_source = Path("bench/shadow.py").read_text(encoding="utf-8")
+    planted_file = tmp_path / "shadow.py"
+    planted_file.write_text(real_source + planted, encoding="utf-8")
+
+    assert _private_reaches(code_only(planted_file.read_text(encoding="utf-8"))) != []
+
+
+def test_the_private_reach_scan_does_not_fire_on_the_packages_own_state():
+    """``self._x`` and ``self._x.public`` are this package's own business; a scan
+    that flagged them would be unusable and would be turned off."""
+    assert _private_reaches("self._day = None\nx = self._day.date\n") == []

@@ -335,12 +335,31 @@ cannot catch become live. The robust fix is to make the Chronicle defend itself
 (normalize status; reconcile counts; cross-check the verdict disposition) rather
 than rely on the schema, so the guarantee travels with the code that asserts it.
 
+> **CLOSED by turning-point C7.** The Chronicle now normalizes status (case and
+> whitespace) before classifying, establishes a death from the tribute's status
+> **or** its verdict's own leading disposition word, reconciles source rows
+> against rendered pages and raises `ChronicleReconciliationError` on any
+> discrepancy (duplicate id, missing id, entry missing from a rendered page),
+> and reports every anomaly it corrected for in the index and on the tribute's
+> page rather than tidying it away. `tests/chronicle/test_self_defense.py`
+> exercises each vector this paragraph names, using inputs the schema would
+> refuse to store. The schema-level armor is unchanged and still tested.
+
 **Out of reach from a test process:** both readers issue `.select("*")` with no
 pagination. A live PostgREST enforces a server-side max-rows cap (commonly 1000);
 beyond it, rows — including deaths — truncate silently with no error. A static
 SQLite mirror cannot reproduce that cap, so it is untestable here and flagged
 rather than pinned. At current scale (all tributes `draft`) it does not bite;
 before the roster exceeds ~1000 it must be paginated.
+
+> **CLOSED for `chronicle/` by turning-point C7** (`mission_control/` is
+> scheduled for deletion under D-119 and was left alone). `ChronicleReader`
+> pages with `.range()` until a short page proves the end of the table, and
+> refuses — `ChronicleReadError` — when the client appears to ignore `.range()`,
+> because "we could not prove we read it all" must not resolve to "we read it
+> all". The live cap is still unreproducible here, so the fake client in
+> `tests/chronicle/fakes.py` models it directly: capped responses, and an
+> opt-in broken mode that ignores `.range()`.
 
 ---
 
@@ -408,8 +427,8 @@ structural guarantee.
 |---|---|---|---|
 | H1 | ~~`Verdict`/`TributeRecord` do not structurally enforce the graduation-blocker invariant~~ **CLOSED by D-115 (2026-08-09)**: both `__post_init__` methods now reject an empty blocker list | Closed | Done — guards live, xfails converted to regression tests |
 | H2 | Data loaders have no holdout boundary; `PITLoader`/D2 return holdout-window data. RULES §1's per-tribute date snapshot is unimplemented | Low today (no tribute registered), rising once tributes register | Implement the manifest holdout-date snapshot; add a raising loader wrapper that clamps `end`/`asof` to the boundary |
-| — | Chronicle completeness depends on the upstream DB enum, not on the Chronicle | Latent | Normalize status, reconcile source-vs-output counts, cross-check the verdict disposition inside the Chronicle |
-| — | Chronicle/MC readers unpaginated (`.select("*")`) | Dormant until roster > ~1000 | Paginate before the roster grows |
+| — | ~~Chronicle completeness depends on the upstream DB enum, not on the Chronicle~~ **CLOSED by turning-point C7**: status normalized, counts reconciled (raising), verdict disposition cross-checked, every anomaly reported rather than tidied away | Closed | Done — see §6 and `tests/chronicle/test_self_defense.py` |
+| — | ~~Chronicle reader unpaginated (`.select("*")`)~~ **CLOSED by turning-point C7**; `mission_control/`'s reader is untouched, being scheduled for deletion (D-119) | Closed for the Chronicle | Done — `ChronicleReader` pages with `.range()` and refuses a client that ignores it |
 
 ## How to run
 
