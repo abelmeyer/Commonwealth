@@ -81,8 +81,10 @@ price (D-095).
 
 ## 2.3 The amendment record, in full
 
-Four amendments to date. Each is dated, appends rather than edits, and states its own
-direction of change — the reader should check these against RULES.md directly.
+Five amendments to date. Each is dated, appends rather than edits, and states its own
+direction of change — the reader should check these against RULES.md directly. One is
+additive, one discloses an operational fact, one is strictly tighter, one loosened the
+cost model, and the fifth rescinded part of that loosening.
 
 **Amendment 1 (2026-07-26) — additive.** H10 added to the slate before any related
 analysis, with the anti-leakage constraint above (D-028).
@@ -117,15 +119,74 @@ strategy was ever evaluated under either parameter set, so there existed nothing
 change could rescue. The measurements were made by a worker session that **withheld them
 rather than applying them on its own authority**, precisely because they were
 cost-lowering (D-102); adoption required this amendment (D-104). Section 5 tells the
-full story.
+full story — including the part where two of its adoptions did not survive. Its σ
+adoptions stand; its spread adoption now stands on one symbol of three.
 
-## 2.4 What pre-registration buys this paper
+**Amendment 5 (2026-08-09) — a partial rescission of Amendment 4; direction: more
+conservative.** The measured spread pair reverts to the pre-registered guesses on
+**BTC-USD (2.0 / 1.5 bps) and ETH-USD (3.0 / 2.0 bps)**; SOL-USD keeps its measured
+pair, and every `sigma_daily` adoption stands, being measured from the trades stream
+that the defect described next does not touch. The reason is that the instrument which
+produced
+those two numbers was proven broken: an independent fill-simulation validation showed
+the recorded L2 book stream is depth-capped with no removal events, so long
+reconstructions accumulate stale price levels and cross, and the spread calibrator's
+crossed-state filter had been silently keeping **9 of 200** sampled book states on
+BTC-USD and **3 of 200** on ETH-USD — a non-random minority clustered just after
+snapshots. SOL-USD's reconstruction was independently validated coherent, so its
+measurement survives on the merits rather than by exemption (RULES Amendment 5; D-114,
+D-117; §5.4–§5.5).
+
+## 2.4 Worked example: the ratchet under pressure (Amendment 4 → Amendment 5)
+
+The Amendment 4 → Amendment 5 sequence is the only place in this record where the
+pre-registration was loosened and then partly un-loosened, and it is set out in full
+because it is the clearest evidence available that RULES §3's ratchet is a mechanism
+and not a sentiment. The sequence, in order, every step of it dated in the repository:
+
+1. A worker session calibrating cost parameters from our own recorded books produced
+   values that would **lower** modelled costs. Recognising that §3 forbids applying
+   them on its own authority, it withheld every cost-lowering value, applied only the
+   cost-raising ones, and declined to author its own authorization (D-102).
+2. The loosening was then adopted by dated amendment with the only kind of
+   justification §3 accepts — independent of any strategy's performance, and checkable:
+   the trial counter showed no strategy had ever been evaluated under either parameter
+   set, so there existed nothing the change could rescue (Amendment 4; D-104).
+3. **The same day**, a different track — chartered to validate the fill simulator, not
+   to audit the calibration — proved the book reconstruction those measurements rested
+   on was corrupt on two of the three symbols, and reported that consequence even
+   though acting on it lay outside its own charter (D-114; §5.4).
+4. The adoption was **rescinded by a dated Amendment 5** on exactly the symbols whose
+   instrument had failed, raising modelled costs back to the pre-registered guesses
+   (D-117).
+
+What makes that sequence evidence rather than embarrassment is the shape of step 4.
+The mechanically easier options were all available and all leave no trace: restore the
+constants in an ordinary commit and say nothing, or acknowledge the finding and leave
+the numbers alone on the grounds that a fix is scheduled anyway. What the rule required
+instead is that the change be appended, dated, scoped, and directional — so the
+rescission is exactly as auditable as the adoption it undoes, and Amendment 4's text
+stands unedited above it, wrong in part and legible as such.
+
+Two properties of the episode are worth naming precisely because they are unglamorous.
+First, the correction came from a track that was not looking for it; the calibration
+consequence was a by-product it could have filed as out-of-scope and did not. Second,
+the rescission is **partial** — it reverts the two symbols whose measuring instrument
+was shown broken and leaves the third measured, because "revert everything to be safe"
+would have been the same failure to measure, in the opposite direction. Neither
+property is heroic. Both are what a pre-registration is for: the claim here is not that
+the project behaved admirably, only that the rule held on the first occasion when
+holding it cost something.
+
+## 2.5 What pre-registration buys this paper
 
 Every threshold quoted in §4 predates every judgment reported in §6–§7. Where a
 threshold changed after the fact, the change is on the record with its direction and its
-evidence (Amendment 3 above; the D-092 retune in §4.3), and the reader can audit whether
-any change could have flattered a result. The append-only decision log (DECISIONS.md,
-109 entries at skeleton time) extends the same property to every methodological choice
+evidence (Amendment 3 above; the D-092 retune in §4.3); where a change was later shown
+to rest on a broken measurement, it was undone the same way and at the same visibility
+(Amendment 5; §2.4). The reader can audit whether any change could have flattered a
+result. The append-only decision log (DECISIONS.md, 119 dated entries at this section's
+last revision) extends the same property to every methodological choice
 too small for RULES: decisions are recorded when made, corrections are recorded as new
 entries rather than edits (e.g. D-091, D-094 correcting D-090), and nothing is
 retroactively tidied.

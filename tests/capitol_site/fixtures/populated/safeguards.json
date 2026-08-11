@@ -1,0 +1,48 @@
+{
+  "data": {
+    "findings": [
+      {
+        "closed_by": "D-115 constructor guards",
+        "id": "H1",
+        "severity": "high",
+        "status": "closed",
+        "title": "A hand-built verdict object can report 'graduated'",
+        "where": "gamemaker.verdict.Verdict / funnel.record.TributeRecord"
+      },
+      {
+        "id": "H2",
+        "severity": "high",
+        "status": "open",
+        "title": "The raw data loaders have no holdout awareness",
+        "where": "cornucopia.loaders.pit.PITLoader, districts/d2/"
+      }
+    ],
+    "suites": [
+      {
+        "name": "lookahead audit",
+        "source": "tests/lookahead/",
+        "status": "green"
+      },
+      {
+        "name": "red-team regression",
+        "source": "tests/redteam/",
+        "status": "green"
+      },
+      {
+        "name": "fill-sim validation",
+        "source": "tests/fillsim_validation/ (needs pyarrow; not run in CI)",
+        "status": "unknown"
+      }
+    ]
+  },
+  "name": "safeguards",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}

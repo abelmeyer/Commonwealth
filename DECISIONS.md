@@ -2424,3 +2424,41 @@ from `mission_control`; (2) after CA merges, the INTEGRATOR deletes `mission_con
 the SPEC §15 changelog note that the Capitol is §15's implementation (presentation naming, not a
 methodology change). Until then MC runs but receives zero effort. The operator has more visual
 ideas to come; the ideas ledger in docs/visual-layer.md is the intake. FINAL.
+
+**D-120 · 2026-08-11 · Red-team H2 closed: the locked holdout is now crystallized at registration and enforced at the read. The last code gate before the first tribute registers.**
+RULES §1 has always said two things nothing implemented: *"They must never be loaded… before a
+tribute's single final judgment run"* and *"Each tribute's manifest snapshots its exact holdout
+dates at entry."* Those are one problem — with no crystallized dates there was no boundary any
+reader could check, so protection was convention plus downstream structural absence (the
+judged/record/LLM layers cannot carry a holdout result; the READERS happily served holdout-dated
+rows). Shipped: a new `holdout/` package whose `HoldoutBoundary` answers exactly one question —
+would this window touch the holdout? — as a raise; `crystallize()` computes it from the
+registration instant per district (D1/D3 forward boundary = registration; D2 the FIXED 2024-07-01
+→ 2026-06-30 window; D1's historical clause locks the most recent 20% of any declared
+pre-recording window, the fraction fixed in code because a caller who could choose it could
+choose zero). Enforcement is at the two readers: `PITLoader(holdout=…)` / `.for_tribute()` and
+`D2District(holdout=…)` / `.for_tribute()`, checked BEFORE the store is touched so a refusal never
+depends on what the data happens to contain — otherwise an empty holdout window would train a
+researcher that the request was fine and the guard would first bite on the day the data existed.
+Overlap, not containment, is the test: clipping one instant of the holdout is reading it.
+Registration writes the snapshot into the system-of-record row AND back into the git-tracked
+manifest (textually, preserving the author's document — a pre-registration that silently reorders
+itself is the opposite of the point).
+
+**Two design corrections made mid-flight, both because a test I wrote caught me.** (1) My first
+linter check rejected an author-supplied `holdout_snapshot` by using `status` as a proxy for
+"not yet registered" — wrong, because registration does not change status, so a registered
+manifest failed its own lint. Worse, the check was theatre: a linter reads a file and cannot tell
+who typed a key. Replaced with a well-formedness check (a snapshot that will not parse is a
+holdout nobody can enforce), and the real guard is now stated and tested where it actually lives:
+**registration recomputes the boundary and overwrites whatever the file claimed** — a test plants
+a forged boundary a year in the future and watches it get taken straight back. (2) The unclamped
+`PITLoader(store)` is kept deliberately: QC, recorder health and gap scans read data belonging to
+no tribute, and a guard that broke them would have been deleted within a week. It is now a named,
+visible choice rather than the silent default, and `for_tribute` is the only route to a
+tribute-scoped read. **Honest residual limit**: a researcher who hand-edits a registered
+manifest's snapshot and reads against the file is committing fraud, not making an API mistake —
+the same documented class as the allocator's reconciliation stamp; the authoritative copy is the
+registered row. 39 new tests in `tests/holdout/`; the red team's H2 xfail converted to live
+regression armour, `docs/redteam-report.md` annotated CLOSED per its own contract. Turning-point
+C2 is done, which clears the last code item before T-0002 may register. FINAL.

@@ -16,14 +16,27 @@ import ast
 import inspect
 
 import flows.allocator_flow as allocator_flow
+import flows.artifacts as artifacts
+import flows.bench_flow as bench_flow
 import flows.contracts as contracts
 import flows.deploy as deploy
 import flows.mentor_flow as mentor_flow
 import flows.qc_flow as qc_flow
 import flows.recorder_flow as recorder_flow
+import flows.reconcile_flow as reconcile_flow
 import flows.warden as warden
 
-FLOWS_MODULES = (warden, deploy, recorder_flow, qc_flow, mentor_flow, allocator_flow)
+FLOWS_MODULES = (
+    warden,
+    deploy,
+    recorder_flow,
+    qc_flow,
+    mentor_flow,
+    allocator_flow,
+    bench_flow,
+    reconcile_flow,
+    artifacts,
+)
 
 FORBIDDEN_RECORDER_TOKENS = (
     "run_recorder",
@@ -79,3 +92,48 @@ def test_no_module_in_flows_reads_or_polls_alert_channels():
         used = _imported_and_called_names(module)
         for token in forbidden:
             assert token not in used, f"{module.__name__} references {token!r} in code"
+
+
+# 3. Nothing here moves capital, and the only thing any loop persists is a
+#    description of what it read and what it proposes.
+
+FORBIDDEN_CAPITAL_TOKENS = (
+    "submit_order",
+    "place_order",
+    "create_order",
+    "cancel_order",
+    "modify_order",
+    "send_order",
+    "close_position",
+    "market_order",
+    "limit_order",
+    "kill_switch",
+    "set_risk",
+    "apply_allocation",
+)
+
+
+def test_no_module_in_flows_calls_anything_that_moves_capital():
+    for module in FLOWS_MODULES:
+        used = _imported_and_called_names(module)
+        for token in FORBIDDEN_CAPITAL_TOKENS:
+            assert not any(token in name for name in used), (
+                f"{module.__name__} references {token!r} in code (not docstring); only the "
+                "allocator plus explicit human approval move capital (CLAUDE.md)"
+            )
+
+
+def test_the_only_writer_in_this_package_is_the_artifact_store():
+    """Persistence is centralised so "what can this package write?" has one
+    answer. Every other module goes through ``flows.artifacts``, whose names
+    cannot traverse out of the artifact root.
+    """
+    for module in FLOWS_MODULES:
+        if module is artifacts:
+            continue
+        used = _imported_and_called_names(module)
+        for token in ("open", "write_text", "write_bytes", "mkdir", "unlink", "rmtree"):
+            assert token not in used, (
+                f"{module.__name__} writes to the filesystem directly; artifacts go through "
+                "flows.artifacts.ArtifactStore"
+            )

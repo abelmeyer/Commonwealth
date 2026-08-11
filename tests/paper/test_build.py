@@ -3,10 +3,14 @@
 Central claim under test: the rendered paper cannot hand-write a performance
 number and cannot silently omit a results page — and the zero-tribute edition
 (the "everything died" paper, RULES §7) renders cleanly from the sections as
-shipped. Run with ``python -m pytest paper/tests`` (pytest.ini's testpaths
-does not cover this directory; see paper/README.md).
+shipped. Run with ``python -m pytest tests/paper``; they are pure-Python, so
+pytest.ini's ``testpaths`` covers them and CI runs them on every push
+(see paper/README.md).
 """
 from __future__ import annotations
+
+import re
+from pathlib import Path
 
 import pytest
 
@@ -274,3 +278,65 @@ class TestShippedSections:
         joined = "\n".join(text for _, text in load_sections())
         for marker in REQUIRED_MARKERS:
             assert joined.count(f"chronicle:{marker}") == 1
+
+
+# ---------------------------------------------------------------------------
+# The amendment record must stay complete.
+#
+# §2 claims to walk "every amendment made since" the pre-registration was
+# committed. That claim decays silently: RULES.md gains an amendment, the
+# paper keeps telling the older story, and the decay is invisible because
+# nothing in the build knows how many amendments exist. This test makes the
+# paper fail loudly instead — the same failure mode the rest of the build's
+# invariants exist to prevent (RULES §7).
+# ---------------------------------------------------------------------------
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+#: Matches both amendment heading styles RULES.md uses ("**Amendment 1 · …"
+#: and "## Amendment 3 — …") as well as in-text references; the maximum is
+#: what identifies the newest amendment, not the individual hits.
+AMENDMENT_RE = re.compile(r"Amendment (\d+)")
+
+
+def _section(name: str) -> str:
+    return dict(load_sections())[name]
+
+
+class TestAmendmentRecord:
+    def test_every_rules_amendment_appears_in_the_preregistration_section(self):
+        rules = (REPO_ROOT / "RULES.md").read_text(encoding="utf-8")
+        newest = max(int(n) for n in AMENDMENT_RE.findall(rules))
+        prereg = _section("02_preregistration.md")
+        for n in range(1, newest + 1):
+            assert f"Amendment {n}" in prereg, (
+                f"RULES.md has Amendment {n} but paper §2 never mentions it — "
+                "§2 claims to walk the amendment record in full (RULES §7)"
+            )
+
+    def test_the_section_does_not_claim_an_amendment_rules_does_not_have(self):
+        rules = (REPO_ROOT / "RULES.md").read_text(encoding="utf-8")
+        newest = max(int(n) for n in AMENDMENT_RE.findall(rules))
+        prereg = _section("02_preregistration.md")
+        assert f"Amendment {newest + 1}" not in prereg
+
+    def test_amendment_5_is_recorded_as_a_rescission_not_a_tightening(self):
+        # The direction is the load-bearing part: Amendment 5 undoes part of
+        # Amendment 4's application (D-117). A future edit that files it as an
+        # ordinary tightening would misstate the chain.
+        prereg = _section("02_preregistration.md")
+        assert "rescission" in prereg or "rescinds" in prereg
+
+    def test_limitations_state_the_residual_optimism_the_revert_does_not_cover(self):
+        # D-117's honest statement: the restored 2.0 bps guess does not cover
+        # the measured +4.7 bps of optimism, so verdicts produced before the
+        # recorder fix carry the caveat. §8 must say so.
+        limitations = _section("08_limitations.md")
+        assert "+4.7" in limitations
+        assert "2.0 bps" in limitations
+        assert "caveat" in limitations
+
+    def test_costs_section_reports_the_validation_that_forced_the_rescission(self):
+        costs = _section("05_costs.md")
+        for figure in ("+4.708", "+4.365", "9 of 200", "3 of 200", "248"):
+            assert figure in costs, f"§5 no longer reports {figure!r}"

@@ -1,0 +1,74 @@
+{
+  "data": {
+    "clock": {
+      "accepted": false
+    },
+    "files": [
+      {
+        "name": "arena_map",
+        "note": "no snapshot could be assembled: every upstream source failed to read",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
+        "name": "cornucopia",
+        "note": "data/qc/2026-08-10.md could not be parsed (unexpected front-matter)",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
+        "name": "tributes",
+        "note": "tributes/ is not readable from this machine",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
+        "name": "verdicts",
+        "note": "no Supabase credentials configured",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
+        "name": "calibration",
+        "note": "fixtures/real/ is absent, so build_calibration_report() cannot run",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
+        "name": "fillsim",
+        "note": "tests/fillsim_validation/REPORT.md could not be read",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
+        "name": "safeguards",
+        "note": "docs/redteam-report.md could not be read",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
+        "name": "spend",
+        "note": "ledger/ is not readable from this machine",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
+        "name": "trials",
+        "note": "no Supabase mirror and no credentials configured",
+        "rows": 0,
+        "status": "unavailable"
+      }
+    ]
+  },
+  "name": "meta",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "note": "the exporter ran but could not read a single source",
+    "source": "fixture",
+    "status": "unavailable"
+  },
+  "schema_version": 1
+}

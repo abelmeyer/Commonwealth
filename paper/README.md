@@ -1,7 +1,7 @@
 ---
 title: "paper/ — the final write-up skeleton"
 status: active
-related: [D-096, D-092, D-094, D-104]
+related: [D-096, D-092, D-094, D-104, D-114, D-117]
 ---
 
 # paper/ — the final write-up skeleton (SPEC §18 Phase 8; RULES §7)
@@ -17,7 +17,7 @@ empty and fill themselves from the system of record.
 |---|---|
 | `sections/*.md` | The paper's sections, in filename order. Static methodology text, written from RULES.md / SPEC.md / DECISIONS.md, each claim cited. |
 | `build.py` | The assembler: splices Chronicle output into the sections at `<!-- chronicle:<page> -->` markers and writes `rendered/paper.md`. |
-| `tests/` | The build's own tests (see "Running the tests" — they are NOT under the repo's `tests/` root by charter). |
+| `../tests/paper/` | The build's own tests. Originally shipped under `paper/tests/` by track charter; moved to the repo's `tests/` root at integration so CI's `testpaths` actually runs them (D-113). |
 | `rendered/` | Build output. Gitignored — the rendered paper is a product of the record, not a source. |
 
 Section map to SPEC §18's required contents ("motivation, data, methods, results,
@@ -66,15 +66,15 @@ Output: `paper/rendered/paper.md`.
 
 ## Running the tests
 
-The repo's `pytest.ini` sets `testpaths = tests`, and this track's charter grants only
-`paper/` — so these tests live here and must be named explicitly:
+The repo's `pytest.ini` sets `testpaths = tests`, so these tests run in the default
+sweep; to run only them:
 
 ```
 python -m pytest tests/paper
 ```
 
-They are pure-Python (no native deps), so they are safe to add to the CI-visible set
-whenever the integrator extends `testpaths` — flagged in the Track AX PR.
+They are pure-Python (no native deps), so unlike the skip-gated suites (D-031, D-088)
+they always run in CI.
 
 ## What Phase 8 does with this
 

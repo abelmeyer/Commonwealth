@@ -83,3 +83,24 @@ that excuses what it cannot verify is not fail-closed (D-103, D-042). Real recor
 enters the research code as committed fixtures only after a check that no byte of it
 could be any tribute's holdout — mechanical here, since no tribute yet existed, and
 re-run against crystallized registration dates for any future export (D-096; RULES §1).
+
+## 3.5 The recorded book stream has a measured defect, found by replaying real orders
+
+Point-in-time discipline governs *when* a record may be read; it says nothing about
+whether the record is complete. The L2 book stream turned out not to be, and the finding
+did not come from a schema check — it came from validating the fill simulator against
+trades the venue had already executed (§5.4). The recorder ran with a three-level depth
+cap and the stream carries **no removal events for prices leaving that window**, so a
+correct last-write-wins reconstruction accumulates stale price levels and eventually
+returns a crossed book. Nothing in §3.3's audit suite could have caught it: every row is
+well-formed, every timestamp honest, and what is missing is a message that was never
+recorded at all. The consequences for the cost model are §5.4–§5.5 and §8.2; the
+consequence for this section is narrower and worth stating on its own terms — **the way
+this defect was found is the method this project would use again.** Recorded prints are
+counterfactuals the market has already run, so a simulator's claims about fills can be
+scored against ground truth rather than against a test the simulator's author wrote, and
+a symbol whose reconstruction stays coherent (SOL-USD here) acts as the control that
+distinguishes a broken model from a broken feed. The remedy — recording deeper book
+levels and/or the missing removals — touches the data clock, so it is scheduled for the
+first QC-green day after the current acceptance window rather than applied mid-clock
+(D-114); until it lands, §8.2 governs what any verdict may claim.

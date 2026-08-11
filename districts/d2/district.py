@@ -8,9 +8,12 @@ a network or a credential — District 2 is "Never live in v1" (SPEC §4).
 """
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import TYPE_CHECKING, Any, List, Mapping, Optional
 
 import pandas as pd
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from holdout import HoldoutBoundary
 
 from ..protocol import CostModel, ExecutionAdapter, Instrument, OrderBookState, TradingCalendar
 from .calendar import NYSECalendar
@@ -31,6 +34,7 @@ class D2District:
         calendar: Optional[NYSECalendar] = None,
         cost_model: Optional[D2CostModel] = None,
         execution: Optional[ExecutionAdapter] = None,
+        holdout: Optional["HoldoutBoundary"] = None,
     ) -> None:
         self._universe = universe or D2Universe.from_config()
         self._calendar = calendar or NYSECalendar()
@@ -39,6 +43,28 @@ class D2District:
         )
         self._cost_model = cost_model or D2CostModel()
         self._execution = execution or PaperExecutionAdapter()
+        # D2's holdout is FIXED (RULES §1: 2024-07-01 → 2026-06-30), so unlike
+        # D1 there is no per-tribute date to crystallize — but the district
+        # still refuses to serve it only when a boundary is supplied, because
+        # a district built for QC or for pre-registration exploration is a
+        # legitimate reader of the whole history. `for_tribute` is how
+        # research gets one that refuses (red-team H2, D-120).
+        self._holdout = holdout
+
+    @classmethod
+    def for_tribute(cls, frontmatter: "Mapping[str, Any]", **kwargs: Any) -> "D2District":
+        """A district clamped to one registered tribute's crystallized holdout.
+
+        Raises :class:`holdout.HoldoutReachError` when the manifest carries no
+        snapshot — an unregistered manifest has no boundary to enforce.
+        """
+        from holdout import boundary_from_manifest
+
+        return cls(holdout=boundary_from_manifest(frontmatter), **kwargs)
+
+    @property
+    def holdout(self) -> Optional["HoldoutBoundary"]:
+        return self._holdout
 
     def universe(self, asof: "pd.Timestamp") -> List[Instrument]:
         return self._universe.universe(pd.Timestamp(asof))
@@ -70,6 +96,13 @@ class D2District:
             raise TypeError(
                 f"lookback must be an int (session count) or pd.Timedelta, got {type(lookback)!r}"
             )
+
+        if self._holdout is not None:
+            # Before the universe is even resolved, and before the source is
+            # touched: a refusal must not depend on what happens to be in the
+            # data. D2's holdout is an interior window, so an innocent-looking
+            # lookback that merely clips its edge is still a holdout read.
+            self._holdout.check(start, asof)
 
         symbols = [i.symbol for i in self.universe(asof)]
         if not symbols:

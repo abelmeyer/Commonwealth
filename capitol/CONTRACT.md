@@ -1,0 +1,124 @@
+# The Capitol snapshot contract — v1 (BINDING)
+
+*Written by the integrator 2026-08-11 so the exporter and the site can be
+built in parallel without drift. Both halves are written against THIS file.
+Changing it is a reviewed commit, not a unilateral edit.*
+
+## Rules that hold for every file
+
+1. Every snapshot is written to `data/capitol/` (gitignored) as
+   `<name>.json`, UTF-8, `indent=2`, **keys sorted**, newline-terminated —
+   byte-stable across runs given identical inputs (no dict-order or clock
+   nondeterminism beyond `generated_at_utc`).
+2. Every file has exactly this envelope:
+
+```json
+{
+  "schema_version": 1,
+  "name": "tributes",
+  "provenance": {
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "git_dirty": false,
+    "source": "git manifests: tributes/**/*.md",
+    "as_of": "2026-08-11T00:19:58Z",
+    "status": "live | empty | unavailable",
+    "note": "human sentence; REQUIRED when status != live"
+  },
+  "data": { }
+}
+```
+
+3. **`status` semantics — the honesty rule made machine-readable.**
+   `live` = real records present. `empty` = the source works and truthfully
+   holds nothing yet (`note` states the milestone that fills it, e.g. "no
+   verdict yet — first gauntlet run expected after the 72h acceptance").
+   `unavailable` = the source could not be read (`note` states why, e.g. "no
+   Supabase credentials configured"). **`empty` and `unavailable` are never
+   collapsed** — "nothing happened" and "we could not look" are different
+   facts and the site renders them differently.
+4. **A missing source is never a missing file.** The exporter always writes
+   every file in the list below, so the site never guesses.
+5. `data` collections are always present, possibly `[]`/`{}`. **No `null`
+   where a number is expected — omit the key instead**, and the site renders
+   `—`. Never invent a zero.
+6. No credential, hostname, IP, token, or absolute home path may appear in
+   any snapshot (an exporter test asserts this).
+
+## The files
+
+### `meta.json`
+`data`: `{"files": [{"name": str, "status": "live|empty|unavailable", "rows": int, "note": str|omitted}], "clock": {"started_utc": str|omitted, "completes_utc": str|omitted, "elapsed_hours": num|omitted, "accepted": bool}}`
+The site's freshness banner and the map's center read this first.
+
+### `arena_map.json` — the landing page (see docs/visual-layer.md §"The Arena Map")
+`data`:
+```
+{"center": {"label": "Cornucopia", "sublabel": "the recorded tape",
+            "motes": int,            // one per clean recording day-feed
+            "state": "dark|awaiting|live"},
+ "zones": [{"id": "gauntlet", "label": "GAUNTLET", "sublabel": "eight gates, one verdict",
+            "href": "gauntlet.html", "state": "dark|awaiting|live",
+            "milestone": "lights at the first judged tribute",
+            "dots": [{"kind": "filled|hollow|accent", "label": str,
+                      "milestone": str|omitted, "href": str|omitted}]}]}
+```
+Zone ids, in ring order: `cornucopia_feeds`, `arena`, `gauntlet`, `bench`,
+`cryochamber`, `graveyard`, `victors_village`, `observatory`, `ledger`.
+`dots` may be empty; a zone with no records is `awaiting` with `milestone`
+set, never hidden. **`filled` = a real record; `hollow` = a slot that does
+not exist yet (its `milestone` says what fills it); `accent` = touched in the
+last 24h.**
+
+### `cornucopia.json`
+`data`: `{"latest_report": {"date": str, "ok": bool, "gap_count": int, "missing_feeds": [str], "edge_notes": [str]} | {}, "recent_reports": [{"date": str, "ok": bool, "gap_count": int}], "feeds": [{"venue": str, "symbol": str, "channel": str, "expected": bool, "last_seen_utc": str|omitted}]}`
+Source: `data/qc/*.md` parsed defensively — **an unparseable report is its own
+alarm state** (`status: "unavailable"`, `note` naming the file), never silence.
+
+### `tributes.json`
+`data`: `{"tributes": [{"id", "name", "status", "family", "district", "mechanism" (VERBATIM, never truncated in the snapshot), "predicted_sign", "horizon", "kill_criteria": {...}, "holdout_period", "trials_at_entry", "manifest_path"}]}`
+
+### `verdicts.json`
+`data`: `{"verdicts": [{"tribute_id", "outcome", "dsr"?, "pbo"?, "raw_sharpe"?, "n_trials"?, "holdout_status", "graduation_blockers": [str], "gates": [{"gate", "spec_step": int, "status", "threshold"?, "comparison"?}]}]}`
+Gates in canonical SPEC §8 order: llm_audit, purged_cv, dsr, pbo,
+regime_splits, sensitivity, prosecutor, holdout.
+
+### `calibration.json`
+`data`: `{"symbols": [{"symbol", "fields": [{"field", "guess"?, "measured"?, "applied"?, "status", "reason"}]}]}`
+Source: `costs.calibration_report.build_calibration_report()`. Statuses
+include `applied`, `withheld_rules3`, `not_estimable`, `applied_amendment4`,
+`rescinded_amendment5` — the trail is the exhibit.
+
+### `fillsim.json`
+`data`: `{"symbols": [{"symbol", "verdict", "sweeps": int, "clean": int, "clean_pct": num, "median_optimism_bps": num, "mean_optimism_bps": num, "pct_optimistic": num}], "root_cause": str, "report_path": str}`
+Source: parse `tests/fillsim_validation/REPORT.md` (committed; do not re-run
+the study).
+
+### `safeguards.json`
+`data`: `{"suites": [{"name", "status": "green|red|unknown", "source"}], "findings": [{"id", "title", "severity", "status": "open|closed", "where", "closed_by"?}]}`
+Sources: `docs/redteam-report.md` (findings register, H1 closed / H2 open)
+and repo facts. **Do NOT call the GitHub API** — no network in the exporter.
+
+### `spend.json`
+`data`: `{"months": [{"month", "total_usd", "by_category": {str: num}}], "run_rate_usd"?, "gate_tripped": bool, "streak_months": int, "malformed_lines": [str]}`
+Source: `bursar.report.mission_control_summary` over `ledger/*.md`.
+Malformed lines are **reported, never dropped** (bursar's own invariant).
+
+### `trials.json`
+`data`: `{"global_n": int, "by_scope": [{"family", "district", "n"}], "counter_of_record": "MLflow"}`
+`status: "unavailable"` when no Supabase mirror/credentials — **never write
+`global_n: 0` in that case**, because "we could not look" must not render as
+"no experiments have run".
+
+## Site consumption rules
+
+- The site fetches these files **relative to itself** (`./data/<name>.json`),
+  nothing else, ever — no other host, no CDN, no analytics.
+- The site must render completely and honestly when **every** file is
+  `status: "empty"` — that is the state it first ships in and the acceptance
+  bar for Track CA.
+- A file with `status: "unavailable"` renders a distinct visual state
+  (not-configured / could-not-read) that can never be mistaken for "all
+  clear" or for "nothing has happened yet".
+- Every page shows the snapshot age from `meta.json` and turns it amber past
+  24h, red past 72h. A stale green is worse than no green.

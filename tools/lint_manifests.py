@@ -133,6 +133,36 @@ def _check_holdout_period(errors: list[str], data: dict) -> None:
         )
 
 
+def _check_holdout_snapshot(errors: list[str], data: dict) -> None:
+    """A crystallized holdout block must at least be a readable boundary.
+
+    Deliberately NOT an authorship check. A linter reads a file; it cannot
+    tell whether a YAML key was typed by an author or written by intake, and
+    a check that pretends otherwise is theatre. What actually prevents a
+    self-chosen holdout is that **registration recomputes the boundary from
+    the registration instant and overwrites whatever the file said** — see
+    ``intake.registrar._row_from_validated`` and the test that plants a forged
+    snapshot and watches it get replaced.
+
+    So this check does the one thing a linter honestly can: refuse a block
+    that will not parse into an enforceable boundary, because an unreadable
+    snapshot is a holdout nobody can enforce (RULES §1, red-team H2, D-120).
+    """
+    snapshot = data.get("holdout_snapshot")
+    if snapshot is None:
+        return
+    try:
+        from holdout import HoldoutBoundary
+
+        HoldoutBoundary.from_snapshot(snapshot)
+    except Exception as exc:  # noqa: BLE001 - any failure to parse is the finding
+        errors.append(
+            f"holdout_snapshot does not parse into an enforceable boundary ({exc}); "
+            "it is written by intake at registration and must not be hand-edited "
+            "(RULES §1)"
+        )
+
+
 def _check_trials_at_entry(errors: list[str], data: dict) -> None:
     value = data.get("trials_at_entry")
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
@@ -228,6 +258,7 @@ def validate_manifest(data: dict[str, Any]) -> list[str]:
         _check_kill_criteria(errors, data)
     if "holdout_period" in data:
         _check_holdout_period(errors, data)
+    _check_holdout_snapshot(errors, data)
     if "trials_at_entry" in data:
         _check_trials_at_entry(errors, data)
     _check_capacity_estimate(errors, data)

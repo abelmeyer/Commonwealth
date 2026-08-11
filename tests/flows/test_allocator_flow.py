@@ -13,13 +13,21 @@ from __future__ import annotations
 
 import ast
 import datetime as dt
+import json
 from pathlib import Path
 
 from allocator import AllocationPolicy, LiveReturnObservation, live_track_record
 from reconcile import Discrepancy, DiscrepancyCategory, ReconciliationReport
 
-from flows.allocator_flow import ALLOCATOR_LOOP, generate_report
-from tests.flows.fakes import FakeAlerter, FakeLiveRecordSource, FakeReconciliationSource, fixed_clock
+from flows.allocator_flow import ALLOCATOR_LOOP, ARTIFACT_NAME, generate_report
+from flows.artifacts import ArtifactStore
+from tests.flows.fakes import (
+    FakeAlerter,
+    FakeArtifactSink,
+    FakeLiveRecordSource,
+    FakeReconciliationSource,
+    fixed_clock,
+)
 
 EPOCH = dt.date(2026, 1, 1)
 
@@ -146,6 +154,169 @@ def test_empty_reconciliation_sources_render_clean_with_no_reports():
 
     assert report.reconciliation == ()
     assert report.reconciliation_clean  # vacuously — nothing halted
+
+
+# -- the report is written down, not just announced --------------------------
+
+
+def _records():
+    return [
+        _track([0.001, 0.002, -0.0005, 0.0015], "pod-a"),
+        _track([0.0008, 0.001, 0.0012, -0.0003], "pod-b"),
+    ]
+
+
+def _run(store, *, reports=None, records=None, alerter=None):
+    return generate_report(
+        FakeLiveRecordSource(_records() if records is None else records),
+        FakeReconciliationSource(reports if reports is not None else {"pod-a": CLEAN_REPORT}),
+        alerter or FakeAlerter(),
+        policy=AllocationPolicy(),
+        store=store,
+        clock=fixed_clock(),
+    )
+
+
+def test_the_report_is_persisted_alongside_the_alert_not_instead_of_it():
+    store, alerter = FakeArtifactSink(), FakeAlerter()
+
+    report = _run(store, alerter=alerter)
+
+    assert store.only()["name"] == ARTIFACT_NAME
+    assert report.persisted_path == "data/flows/morning_report/fake.json"
+    assert report.persist_error is None
+    # the alert still went out, unchanged
+    assert [a["title"] for a in alerter.sent] == ["Morning report"]
+    assert "PROPOSAL ONLY" in alerter.sent[0]["message"]
+
+
+def test_the_artifact_records_the_date_the_verdict_and_the_full_rendered_report():
+    store = FakeArtifactSink()
+
+    _run(store)
+
+    data = store.only()["data"]
+    assert data["date"] == "2026-08-07"
+    assert data["ran_at_utc"] == "2026-08-07T04:00:00Z"
+    assert data["reconciliation"]["clean"] is True
+    assert data["reconciliation"]["reports_read"] == 1
+    assert "PROPOSAL ONLY" in data["rendered_report"]
+
+
+def test_a_halt_is_a_first_class_field_not_prose_to_be_grepped_out():
+    store = FakeArtifactSink()
+
+    _run(store, reports={"pod-a": CLEAN_REPORT, "pod-b": HALTED_REPORT})
+
+    data = store.only()["data"]
+    recon = data["reconciliation"]
+    assert recon["halted"] is True
+    assert recon["halted_pods"] == ["pod-b"]
+    assert recon["new_orders_blocked_for"] == ["pod-b"]
+    assert recon["clean"] is False
+    halted_pod = next(p for p in recon["pods"] if p["pod_id"] == "pod-b")
+    assert halted_pod["halt_trading"] is True
+    assert halted_pod["new_orders_blocked"] is True
+    assert halted_pod["discrepancy_count"] == 1
+    # SPEC §12 halts NEW ORDERS; it does not withhold the proposal, and the
+    # artifact has to show both facts at once.
+    assert data["proposed_allocation"]["computed"] is True
+
+
+def test_nothing_in_the_artifact_can_be_read_as_an_executed_allocation():
+    """THE claim of this track's allocator half. A record outlives everyone
+    who remembers the context in which it was written, so the file itself has
+    to be unambiguous: the weights were proposed and were NOT put into effect.
+    """
+    store = FakeArtifactSink()
+
+    _run(store, reports={"pod-a": CLEAN_REPORT, "pod-b": HALTED_REPORT})
+
+    data = store.only()["data"]
+    proposal = data["proposed_allocation"]
+
+    # four independent ways to reach the same fact
+    assert "weights" not in proposal and "allocation" not in data
+    assert set(proposal["proposed_weights"]) == {"pod-a", "pod-b"}
+    assert proposal["is_proposal"] is True
+    assert proposal["applied"] is False
+    assert proposal["requires_human_approval"] is True
+    assert "PROPOSAL ONLY" in proposal["disclaimer"]
+    assert data["action_taken"].startswith("none:")
+
+    # and nothing anywhere in the document says otherwise
+    text = json.dumps(data).lower()
+    for forbidden in ("executed", "was applied", "applied allocation", "orders placed", "rebalanced"):
+        assert forbidden not in text, f"artifact text contains {forbidden!r}"
+    assert '"applied": true' not in text
+
+
+def test_the_proposal_omits_numbers_it_could_not_compute_rather_than_inventing_zeros():
+    store = FakeArtifactSink()
+
+    _run(store, records=[])
+
+    proposal = store.only()["data"]["proposed_allocation"]
+    assert proposal["computed"] is False
+    assert "no live track records" in proposal["not_computed_because"]
+    for absent in ("proposed_weights", "proposed_cash_weight", "proposed_total_allocated"):
+        assert absent not in proposal
+    assert proposal["applied"] is False  # still says it, with nothing to show
+
+
+def test_a_run_with_nothing_to_say_is_empty_with_a_note_never_live():
+    store = FakeArtifactSink()
+
+    _run(store, records=[], reports={})
+
+    written = store.only()
+    assert written["status"] == "empty"
+    assert "no reconciliation reports and no live track records" in written["note"]
+
+
+def test_a_run_with_a_reconciliation_report_is_live_even_with_no_allocation():
+    store = FakeArtifactSink()
+
+    _run(store, records=[], reports={"pod-a": HALTED_REPORT})
+
+    assert store.only()["status"] == "live"
+
+
+def test_a_failed_write_is_alerted_and_surfaced_and_never_silently_swallowed():
+    store = FakeArtifactSink(raises=OSError("read-only file system"))
+    alerter = FakeAlerter()
+
+    report = _run(store, alerter=alerter)
+
+    assert report.persisted_path is None
+    assert "read-only file system" in report.persist_error
+    titles = [a["title"] for a in alerter.sent]
+    assert "The morning report NOT recorded" in titles
+    assert "Morning report" in titles  # the day's information still goes out
+
+
+def test_end_to_end_against_the_real_store_on_disk(tmp_path):
+    store = ArtifactStore(tmp_path)
+
+    report = _run(store, reports={"pod-b": HALTED_REPORT})
+
+    written = Path(report.persisted_path)
+    assert written.exists()
+    envelope = json.loads(written.read_text(encoding="utf-8"))
+    assert envelope["name"] == ARTIFACT_NAME
+    assert envelope["data"]["reconciliation"]["halted_pods"] == ["pod-b"]
+    assert envelope["data"]["proposed_allocation"]["applied"] is False
+
+
+def test_no_store_means_no_write_and_no_extra_alert():
+    """The store is optional so the function stays a pure computation for a
+    caller that wants one — but then nothing survives the run, which is the
+    condition this loop was fixed to stop being the default."""
+    alerter = FakeAlerter()
+    report = _run(None, alerter=alerter)
+
+    assert report.persisted_path is None and report.persist_error is None
+    assert [a["title"] for a in alerter.sent] == ["Morning report"]
 
 
 # -- structural proof: this module never moves capital -----------------------

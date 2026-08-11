@@ -35,7 +35,9 @@ section carries a hand-written table or omits a generated page (`paper/build.py`
 
 1. **The kill list** (§6) — the centerpiece. What died, of what, at what trial count.
 2. **Pre-registration** (§2) — what was locked before any analysis, and the amendment
-   record showing every change to the rules was dated, directional, and justified.
+   record showing every change to the rules was dated, directional, and justified,
+   including the one amendment that had to be partly rescinded when the measurement
+   behind it was proven broken (§2.4).
 3. **The gauntlet** (§4) — the eight gates and their actual thresholds, including one
    worked example (D-092) of how a threshold change was itself evidence-gated.
 4. **Limitations** (§8) — what this platform measured about its own blind spots.
@@ -47,7 +49,12 @@ Everything else is depth for the reader who wants it.
 This skeleton was written and committed **before any tribute was registered or judged**
 (D-096 records that no tribute existed at the first real-data export; the git history of
 this file is the proof, per RULES.md's own pre-registration mechanism). The methodology
-sections (§1–§5, §8–§9) are final now; the results sections (§6, §7, appendix) are
-generated and fill as tributes are judged. If every hypothesis dies, the generated
+sections (§1–§5, §8–§9) are written and dated before any result exists. They are revised
+only when the platform measures something new **about itself** — as §2, §3, §5 and §8
+were on 2026-08-09, when a fill-simulation validation overturned part of the cost
+calibration and RULES gained a fifth amendment rescinding it (§2.4, §5.5) — and never in
+response to a result, which is a distinction the git history makes checkable rather than
+merely asserted. The results sections (§6, §7, appendix) are generated and fill as
+tributes are judged. If every hypothesis dies, the generated
 sections will say exactly that — **the "everything died" edition is a legitimate final
 paper** (RULES §7: failed holdouts are published; the Graveyard is a public page).

@@ -15,18 +15,39 @@ data. It enforces, on every load:
   such data (``on_leak="raise"``); ``leak_tolerance`` exists for documented
   venue clock skew, not for making failures quiet.
 
+* **The holdout boundary** — when a loader is built ``for_tribute`` (or handed
+  an explicit ``holdout=``), a window that ends past the tribute's forward
+  boundary, or overlaps a locked interval, raises
+  :class:`holdout.HoldoutReachError` *before the store is touched*. Until this
+  landed, RULES §1's "never loaded" was convention plus downstream structural
+  absence — the loader itself had no notion of a holdout and served
+  holdout-dated rows to anyone who asked (red-team finding H2).
+
 Windows are ``known_ts`` intervals and bounds must be tz-aware UTC — a naive
 timestamp is ambiguous, and ambiguity about *when we knew something* is the
 one thing this project cannot afford.
+
+**On the unclamped constructor.** ``PITLoader(store)`` with no boundary still
+exists and is still legitimate: QC, recorder health, gap scans and
+pre-registration exploration all read data that belongs to no tribute, and a
+guard that forced them to invent a boundary would teach people to invent
+boundaries. The enforcement lives where a tribute is involved:
+:meth:`PITLoader.for_tribute` is the only way to get a loader for registered
+work, and it refuses to build one when the manifest carries no crystallized
+snapshot. An unclamped loader is therefore a visible, named choice rather
+than the silent default it used to be.
 """
 from __future__ import annotations
 
 import warnings
-from typing import Any
+from typing import TYPE_CHECKING, Any, Mapping, Optional
 
 import pandas as pd
 
 from ..recorder import schemas as S
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from holdout import HoldoutBoundary
 
 _ON_LEAK_MODES = ("raise", "warn", "ignore")
 
@@ -67,12 +88,37 @@ class PITLoader:
         *,
         on_leak: str = "raise",
         leak_tolerance: pd.Timedelta = pd.Timedelta(0),
+        holdout: "Optional[HoldoutBoundary]" = None,
     ) -> None:
         if on_leak not in _ON_LEAK_MODES:
             raise ValueError(f"on_leak must be one of {_ON_LEAK_MODES}, got {on_leak!r}")
         self._store = store
         self._on_leak = on_leak
         self._leak_tolerance = leak_tolerance
+        self._holdout = holdout
+
+    @classmethod
+    def for_tribute(
+        cls,
+        store: Any,
+        frontmatter: "Mapping[str, Any]",
+        **kwargs: Any,
+    ) -> "PITLoader":
+        """A loader clamped to one registered tribute's crystallized holdout.
+
+        The only sanctioned way to read data *for a tribute*. Raises
+        :class:`holdout.HoldoutReachError` when the manifest carries no
+        snapshot — an unregistered manifest has no boundary, and inventing one
+        at read time is exactly the move RULES §1 forbids.
+        """
+        from holdout import boundary_from_manifest
+
+        return cls(store, holdout=boundary_from_manifest(frontmatter), **kwargs)
+
+    @property
+    def holdout(self) -> "Optional[HoldoutBoundary]":
+        """The boundary this loader enforces, or ``None`` if unclamped."""
+        return self._holdout
 
     def load(
         self,
@@ -93,6 +139,14 @@ class PITLoader:
         end = _require_utc("end", end)
         if end < start:
             raise ValueError(f"end {end} precedes start {start}")
+
+        if self._holdout is not None:
+            # Checked BEFORE the store read, deliberately: a refusal must not
+            # depend on what the store happens to hold. If the guard only
+            # fired when rows came back, an empty holdout window would train
+            # people that the request was fine — and it would fire later, on
+            # the day the data existed.
+            self._holdout.check(start, end)
 
         raw = self._store.read(channel, venue, symbol, start, end)
         if raw is None or raw.empty:
