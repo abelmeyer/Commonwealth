@@ -1,0 +1,169 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/fillsim.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The committed Track AY report (never re-run), with the per-symbol numbers read out of its own Results table. An unparseable cell is omitted, never defaulted: median_optimism_bps of 0.0 would read as 'the simulator is unbiased', the opposite of the finding.",
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "finding": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headline": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "report_path": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "root_cause": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbols": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "clean": {
+                "type": "integer"
+              },
+              "clean_pct": {
+                "type": "number"
+              },
+              "mean_optimism_bps": {
+                "type": "number"
+              },
+              "median_optimism_bps": {
+                "type": "number"
+              },
+              "pct_optimistic": {
+                "type": "number"
+              },
+              "sweeps": {
+                "type": "integer"
+              },
+              "symbol": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "verdict": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "symbol"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "symbols",
+        "report_path"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "fillsim"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "Fill-simulator honesty study",
+  "type": "object"
+}
