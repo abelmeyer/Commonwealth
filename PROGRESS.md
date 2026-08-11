@@ -3,10 +3,10 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-09, post merge-sweep (**ALL rounds merged, #1–#99; the build-out era is over — `docs/turning-point.md` is the roadmap (D-116)**; **first real trial = T-0002, after the 72h clock completes ~08-12 04:55 UTC AND the H2 holdout guard lands**) — **SESSION HANDOFF at the end of this file, read it first**
-**Current phase:** Phase 0 acceptance pending (clock) — every later phase's machinery is BUILT and merged
-**Overall status:** 🟢 **Recording on the VPS; the 72h zero-gap clock runs from 2026-08-09 04:54:47 UTC → completes ~2026-08-12 04:55 UTC (D-101). Do NOT restart `commonwealth-recorder` before then.** Storage crisis resolved (D-094, store at ~1% of original size); QC restart-proof (D-103); nightly QC + Slack live; D3 recording continuously; MLflow counter live (N=0); Supabase live (migrations for the newer tables still to apply — operator block, post-clock). Every SPEC organ exists as merged, tested code; red-team H1 closed (D-115); Amendment 5 applied (D-117 — BTC/ETH cost params conservative again until the recorder book-depth fix, turning-point B4). Known honest gaps and their owners: `docs/turning-point.md` §"honest-gaps register".
-**Test suite:** **7,262 items, 0 failures** on merged main with every dep set installed except empyrical (union verification 2026-08-09; 15 documented skips + the H2 strict xfail). CI sees fewer (dependency-gated suites skip there, D-088); run `python -m pytest` locally, and see the handoff's environment note about `protobuf<7`
+**Last updated:** 2026-08-11, post-fleet (**PRs #1–#118; the gauntlet has RUN end to end on real data**; four operator decisions block trial #1 — see the handoff) — **SESSION HANDOFF at the end of this file, read it first**
+**Current phase:** Phase 0 acceptance pending (clock ~2026-08-12 04:55 UTC) — every later phase's machinery is built, merged, and now assembled
+**Overall status:** 🟢 Recorder running; clock from 2026-08-09 04:54:47 UTC. Red-team H1 and H2 both CLOSED (D-115/D-120); the holdout is now crystallized at registration and enforced at the read. `python -m intake.register` and `python -m funnel.run` exist and work; a full gauntlet walked eight stages on the real fixture without touching the holdout. The Capitol (visual layer) has both halves — exporter and site — with seven of ten snapshots already carrying real content. Adversarial work this session (red-team pass II, a 73-property suite, a schema audit that ran intake instead of reading it) found **two blockers that would have failed T-0002's registration outright** (both fixed, D-121) and a ranked defect queue in the handoff.
+**Test suite:** grown by ~1,900 tests this session (holdout, redteam_ii, property II, capitol export + site, reconcile, observatory, flows, funnel, preflight). CI sees all but the dependency-gated suites (D-088); those are hand-run at review.
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
 
 > ✅ **VENUE DECIDED 2026-08-03 (D-036, closing D-006/D-034/D-035).** Account venue and recording
@@ -182,43 +182,65 @@
 ---
 
 
-## SESSION HANDOFF — 2026-08-09, post merge-sweep (read this first)
+## SESSION HANDOFF — 2026-08-11, post-fleet (read this first)
 
-**THE BUILD-OUT ERA IS OVER. Read `docs/turning-point.md` — it is the adopted
-roadmap (D-116) and this handoff is just its cursor.**
+**THE MACHINE RAN END TO END.** A gauntlet walked all eight SPEC §8 stages on
+real recorded data (52,359 trade prints, 17.6s): intake PASSED, data door
+PASSED, 9 cells declared and 9 trials registered BEFORE any ran, gauntlet
+FAILED at dsr/plateau, prosecution filed 6 charges, disposition cryo ·
+insufficient_data, **holdout never read**. `python -m funnel.run` and
+`python -m intake.register` both exist and work.
 
-**State**: **every worker deliverable is merged — Rounds 1–12 complete,
-PRs #1–#98, zero open PRs, zero unmerged branches.** The parallel-worker fleet
-is retired until the run itself surfaces new build needs. Suite on merged
-main: see the union-verification line in the session log below. Red-team H1 is
-closed (D-115); the same commit carries the turning-point doc, D-112–D-116,
-and the paper-tests move (CI now runs them).
+**2026-08-12 ~04:55 UTC — the 72h clock completes.** Do NOT restart
+`commonwealth-recorder` before then. Sequence after: `docs/first-trial-runbook.md`.
 
-**2026-08-12 ~04:55 UTC — the 72h zero-gap clock completes** (started 08-09
-04:54:47, D-101). Until then: **do NOT restart `commonwealth-recorder`.**
+**FOUR OPERATOR DECISIONS BLOCK TRIAL #1** (nothing else does — the code is
+ready):
+1. **`verdicts.outcome` CHECK rejects `judged`** — the outcome a CLEAN run
+   produces, so a PASSING tribute's verdict cannot be written while failures
+   record fine (D-121; migration drafted, unapplied).
+2. **Was the 2026-08-05 mechanism-floor migration ever applied?** No record
+   anywhere says so; the live floor may still be 40 chars, not 200. The
+   Supabase connector is org-scoped away from this project, so nobody can
+   check from a session (D-048/D-121).
+3. **The 9-cell sweep grid** permanently spends the first nine trials —
+   principled and derived, but a pre-registration commitment (PR #116).
+4. **Which model runs the SPEC §8 step-1 audit** (`ANTHROPIC_API_KEY` +
+   `LLMCLIENTS_LIVE_ENABLED=true`). The run refuses rather than skipping its
+   own first gate.
 
-**The spine (turning-point §how)**: H2 holdout guard (integrator, next work
-block — the LAST code between us and an honest first registration) → clock
-completes → operator runs migrations + deploy blocks (B1/B2) → **T-0002
-registers and spends trial #1** (operator-gated, D-111) → first gauntlet →
-first verdict → Bench.
+**INTEGRATOR FIX QUEUE, ranked** (all found by adversarial work, all pinned as
+strict xfails so each flips red when closed):
+* `sweep.SweepHarness` builds its Engine with **no fill_model** → optimistic
+  ImmediateFillModel, not the recorded-L2 simulation RULES §3 requires for D1.
+  Fix BEFORE trial #1: combined with the known fill-sim optimism, a verdict
+  today is flattered twice (PR #116).
+* `costs.aggregate.cost()` can return a **negative** cost (maker leg with a
+  measured adverse below the half-spread + 0 bps maker tier); `arena.fills`
+  then fills a buy BELOW reference while reporting a positive cost. Masked
+  today only because `maker_adverse_bps` is None everywhere (PR #110).
+* `llmclients`: the live-call gate is **advisory** — `AnthropicClient` is
+  exported, validates nothing, defaults to the real transport, so a direct
+  construction POSTs with the key attached even with the flag off. Key also
+  sits in frame locals, which every crash reporter prints (PR #105).
+* `factors.attribution`: a flat series is convicted as repackaged beta with
+  R²=1.0 (exact-float guard misses at ~1e-30) (PR #110).
+* `lifecycle.predicates`: NaN answered silently; `!=` answers True, so an
+  all-`!=` cryo record auto-trips → automatic Arena re-entry → spends a trial
+  (PR #110).
+* bench evidence curatable three ways (`verify()` never called from `bench/`);
+  paper honesty check only greps for pipe characters (PR #105).
+* `flows/warden.py::default_dependencies()` raises ImportError against the
+  merged `lifecycle/` (pre-existing drift).
 
-**Open operator decisions** (details in D-114/D-117 and turning-point Lane B):
-~~Amendment 5~~ (APPROVED and applied 2026-08-09, D-117 — BTC/ETH spreads
-back to guesses, SOL measured, calibrator loud; note BTC/ETH backtest costs
-remain somewhat optimistic until the recorder fix lands); the recorder
-book-depth fix window (first QC-green day after acceptance, never
-mid-clock); then the standing tail (D-007 deferred, Deribit feed, MiroFish
-forecasts, Phase 7+ live-capital gates).
+**H3 IS NOT TRIAL #2** — zero cascade events in the recorded tape, displacement
+leg short by 2.5-4.4x. Needs a stress episode or the Phase 4 perp connector.
 
-**Watch out**: local pytest ghost-ERRORs after branch-hopping are stale
-`__pycache__` — fresh-checkout CI is authoritative (bit twice). Never pipe
-pytest to `tail` and read `$?` (three strikes). CI runs two numpy builds —
-derived tolerances must state their "same binary" assumption (D-107). CI does
-NOT install services/native deps — any suite that skips there must be run by
-hand at review (D-088; bit three separate ways). `pip install streamlit`
-upgrades protobuf past what arcticdb accepts — pin `protobuf<7` after
-(2026-08-09 environment note).
+**Watch out**: stale `__pycache__` after branch-hopping; never pipe pytest to
+`tail` and read `$?`; CI runs two numpy builds; CI installs no
+services/native deps so skip-gated suites must be hand-run (D-088); `pip
+install streamlit` upgrades protobuf past arcticdb's ceiling — pin
+`protobuf<7`; `git add -A` sweeps in agent worktrees (now gitignored).
 
-**Standing obligation**: the D-065 status token has NO expiration — tell the
-operator explicitly if the channel ever becomes unnecessary.
+**Standing obligation**: the D-065 status token has NO expiration.
+
