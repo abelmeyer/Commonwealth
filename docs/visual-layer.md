@@ -63,9 +63,15 @@ Rules that hold on every page, forever:
   golden drift-guard test asserts the two surfaces can never silently
   disagree while both exist.
 
-**Streamlit Mission Control is frozen, not extended**: it keeps running as-is
-until the Capitol covers its surface, then retires. No further worker effort
-goes into it.
+**Streamlit Mission Control is scheduled for DELETION** (operator instruction,
+2026-08-10, after viewing it: "let's delete it though because we're creating
+the true platform" — D-119). Sequencing so nothing breaks: Track CA **copies**
+the reader layer (`mission_control/data.py` + `local_sources.py` logic) into
+`capitol/export/` — capitol must NOT import from `mission_control` — and once
+CA merges, the integrator deletes `mission_control/`, `tests/mission_control/`
+and `requirements-missioncontrol.txt` in one reviewed commit (with the SPEC
+§15 changelog note that the Capitol is §15's implementation). Until that
+commit lands, MC still runs but receives zero effort.
 
 **pretext** (`@chenglou/pretext`, operator-supplied): vendored into
 `capitol/site/vendor/` (MIT; no CDN) when the canvas-dense views land
@@ -80,8 +86,8 @@ recorder liveness), kill-switch + gate-chain panel, spend + D-012 hardware-
 gate meter, the sacred N masthead, and a decision queue in plain English with
 an honest "Nothing needs you today".
 
-**Tournament wing** (the Games, staged from the ledger): the Arena Gates
-landing map (nine zones, each lighting as its organ produces records),
+**Tournament wing** (the Games, staged from the ledger): **the Arena Map**
+(the landing page — see "The Arena Map" below),
 Tribute Cards (mechanism paragraph verbatim, kill criteria, status badge),
 the Gauntlet Walk (eight gates lighting in order, verdict reveal), the Kill
 Wall (cause-of-death plaques), the Cryochamber thaw watch (revival-predicate
@@ -121,7 +127,42 @@ Phase 0 acceptance evidence).
 - **Write-up day**: scrub pass (no IPs/telemetry/keys — the snapshot dir is
   data, review it like data), GitHub Pages deploy of the season.
 
+## The Arena Map (landing page — from operator idea #1)
+
+The operator supplied a visual reference (2026-08-10): a dark radial
+"constellation" map — a colorful particle burst at center, seven serif-labeled
+sector anchors arranged in a ring, each anchor sprouting a branching
+constellation of small dots, some filled and some hollow, with tiny accent-
+colored nodes near each anchor. Adopted as the Capitol's landing page,
+translated to this project:
+
+- **Center: the Cornucopia** — literally the center of the arena in the
+  source material, and literally the data source here. The particle burst is
+  the recorded feeds (one mote per feed/day of clean data; the 72h clock and
+  QC verdict live at the core).
+- **The ring: the organs as constellations** — Arena, Gauntlet, Bench,
+  Cryochamber, Graveyard, Victors' Village, Observatory, Ledger, each with a
+  serif label + plain-language sublabel (e.g. GAUNTLET · "eight gates, one
+  verdict"), each **clickable into its wing/page** — the map is the
+  navigation, not decoration.
+- **Dot semantics = honest-empty made visual** (the reference's filled vs
+  hollow dots, adopted as a rule): **hollow** = a record slot that does not
+  exist yet (with its lighting milestone in the hover/caption), **filled** =
+  a real record exists, **accent-colored** = activity in the last 24h. The
+  Graveyard constellation grows a dot per death; the Gauntlet shows eight
+  dots per judged tribute (one per gate, colored by PASS/FAIL); the
+  Cornucopia burst thickens with every clean recording day. On day one the
+  map is mostly hollow — and states plainly what lights each branch, so an
+  empty machine reads as "a season about to start", never as broken.
+- Pure inline SVG (no libraries); layout is a fixed radial template computed
+  from the snapshot files; phone renders the same map scaled (D-045).
+
 ## Operator ideas
 
 *(standing section — paste ideas here or in chat; each gets sorted into a
-wing and a round. Nothing here yet — the operator's list is still owed.)*
+wing and a round.)*
+
+1. **2026-08-10 — radial constellation map as the high-level platform view,
+   click-through to deeper layers** (visual reference supplied) → adopted as
+   the landing page, spec above; ships in Track CA (round 13). Operator has
+   more ideas to share later.

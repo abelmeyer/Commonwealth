@@ -2405,3 +2405,22 @@ Streamlit MC can never silently disagree while both exist; MC itself is frozen a
 covered. `@chenglou/pretext` (operator-supplied) is vendored when canvas-dense views land (~round
 3). Plan of record: `docs/visual-layer.md`; Round 13 Track CA chartered (the one exception to the
 D-113 fleet retirement — need surfaced, exactly as D-116 prescribed). FINAL.
+
+**D-119 · 2026-08-10 · Operator idea #1 adopted as the Capitol's landing page (the Arena Map, a radial constellation); Streamlit Mission Control scheduled for deletion, sequenced so nothing breaks.**
+The operator viewed the existing Streamlit Mission Control (first launch on their Mac this session)
+and supplied a visual reference — a dark radial constellation map with a central particle burst,
+ring-arranged labeled sector anchors, branching dot constellations, and a filled-vs-hollow dot
+vocabulary — with the instruction to merge it into the Capitol plan and to DELETE Mission Control
+("we're creating the true platform"). Both adopted. The map translates almost one-to-one: the
+Cornucopia (literally the arena's center in the source material, literally the data source here)
+is the central burst; the organs are the ring constellations; hollow/filled/accent dots become the
+project's honest-empty rule made visual — an empty machine reads as "a season about to start",
+with every hollow dot naming the milestone that fills it. Full binding spec in
+`docs/visual-layer.md` §"The Arena Map"; Track CA's charter updated to match. Deletion sequencing,
+so the working UI never disappears before its successor exists and the charter's directory
+discipline holds: (1) Track CA COPIES the reader logic into `capitol/export/` and imports nothing
+from `mission_control`; (2) after CA merges, the INTEGRATOR deletes `mission_control/`,
+`tests/mission_control/`, and `requirements-missioncontrol.txt` in one reviewed commit, carrying
+the SPEC §15 changelog note that the Capitol is §15's implementation (presentation naming, not a
+methodology change). Until then MC runs but receives zero effort. The operator has more visual
+ideas to come; the ideas ledger in docs/visual-layer.md is the intake. FINAL.
