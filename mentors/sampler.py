@@ -487,10 +487,12 @@ def seen_from_manifests(paths: "Iterable[str | Path]") -> SeenTributes:
     """Read committed manifests and drafts through the parser ``intake`` uses.
 
     ``paths`` may name files or directories (directories are walked for
-    ``*.md``). A file that is not a parseable manifest, or one missing an
-    axis, is reported in :attr:`SeenTributes.unreadable` with a reason rather
-    than dropped quietly — "we deduplicated against nothing" is precisely the
-    failure that would silently re-propose an idea already in flight.
+    ``*.md``). A path that does not exist, a file that is not a parseable
+    manifest, and one missing an axis are each reported in
+    :attr:`SeenTributes.unreadable` with a reason rather than dropped quietly
+    — "we deduplicated against nothing" is precisely the failure that would
+    silently re-propose an idea already in flight, and a mistyped drafts
+    directory is the cheapest way to cause it.
 
     A manifest that happens to carry a ``conditioning_variable`` frontmatter
     key (the SPEC §7 schema does not require one, and the linter permits
@@ -499,9 +501,12 @@ def seen_from_manifests(paths: "Iterable[str | Path]") -> SeenTributes:
     """
     keys: "set[StructuralKey]" = set()
     projections: "set[StructuralKey]" = set()
-    unreadable: "list[Tuple[str, str]]" = []
+    files, missing = _manifest_files(paths)
+    unreadable: "list[Tuple[str, str]]" = [
+        (str(path), "path does not exist") for path in missing
+    ]
 
-    for path in _manifest_files(paths):
+    for path in files:
         try:
             data = parse_frontmatter(path.read_text(encoding="utf-8"))
         except ManifestError as exc:
@@ -530,15 +535,19 @@ def seen_from_manifests(paths: "Iterable[str | Path]") -> SeenTributes:
     )
 
 
-def _manifest_files(paths: "Iterable[str | Path]") -> "list[Path]":
+def _manifest_files(paths: "Iterable[str | Path]") -> "Tuple[list[Path], list[Path]]":
+    """``(files to read, paths that are not there)``."""
     files: "list[Path]" = []
+    missing: "list[Path]" = []
     for raw in paths:
         path = Path(raw)
         if path.is_dir():
             files.extend(sorted(path.rglob("*.md")))
         elif path.exists():
             files.append(path)
-    return sorted(set(files))
+        else:
+            missing.append(path)
+    return sorted(set(files)), sorted(set(missing))
 
 
 # --- the record -------------------------------------------------------------

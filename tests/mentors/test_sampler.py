@@ -388,6 +388,14 @@ def test_seen_from_manifests_reports_what_it_could_not_read(tmp_path):
     assert "missing" in reasons["missing_axes.md"]
 
 
+def test_seen_from_manifests_reports_a_path_that_is_not_there(tmp_path):
+    """A mistyped drafts directory is the cheapest way to end up
+    deduplicating against nothing while believing you deduplicated."""
+    seen = seen_from_manifests([tmp_path / "drafts_that_do_not_exist"])
+    assert seen.projections == frozenset()
+    assert [reason for _, reason in seen.unreadable] == ["path does not exist"]
+
+
 def test_seen_from_manifests_reads_the_committed_tributes_directory():
     """The seam works against the real repo, and the manifest axes it finds
     are reported rather than assumed."""
