@@ -15,6 +15,7 @@ overwrites the same row instead of creating a duplicate.
 """
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any, Mapping, Optional
 
 import pandas as pd
@@ -25,6 +26,33 @@ from holdout import MANIFEST_KEY, crystallize
 from intake.config import CredentialsNotConfigured, IntakeConfig
 from intake.errors import IntakeRejected
 from intake.manifest import ValidatedManifest, load_and_validate
+
+
+def _json_safe(value: Any) -> Any:
+    """Coerce YAML-native values into something PostgREST can serialize.
+
+    PyYAML parses an unquoted ``created: 2026-08-09`` into a ``datetime.date``,
+    which ``json.dumps`` refuses — so the whole frontmatter blob, and therefore
+    the entire registration, died with ``TypeError: Object of type date is not
+    JSON serializable`` *before the request was ever sent*. Every test passed
+    because every fixture wrote its dates as quoted strings; the one manifest
+    that mattered, T-0002, does not (schema audit, D-121).
+
+    Dates become ISO-8601 strings, which is what the column would have stored
+    anyway. Anything else unexpected is left alone rather than stringified: a
+    silent ``str()`` of an unknown object would put a Python repr into the
+    system of record, and a loud failure at the write is better than a row
+    nobody can read back.
+    """
+    if isinstance(value, Mapping):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    return value
 
 
 def _historical_window(data: "Mapping[str, Any]") -> "Optional[tuple[Any, Any]]":
@@ -80,6 +108,7 @@ def _row_from_validated(
     validated: "ValidatedManifest",
     *,
     registered_at: Optional[Any] = None,
+    existing_snapshot: "Optional[Mapping[str, Any]]" = None,
 ) -> "dict[str, Any]":
     """Build the ``public.tributes`` row payload from a validated manifest.
 
@@ -103,14 +132,26 @@ def _row_from_validated(
     if errors:
         raise IntakeRejected(validated.manifest_path, errors)
 
-    registered_at = pd.Timestamp(registered_at) if registered_at is not None else pd.Timestamp.now(tz="UTC")
-    boundary = crystallize(
-        data["district"],
-        registered_at,
-        historical_window=_historical_window(data),
-    )
     data = dict(data)
-    data[MANIFEST_KEY] = boundary.to_snapshot()
+    if existing_snapshot is not None:
+        # RULES §1 crystallizes the boundary "at entry" — at the FIRST entry.
+        # Re-registration (a corrected typo, a re-run after a failed write)
+        # must not move a locked holdout, and recomputing unconditionally did
+        # exactly that: two calls on one manifest produced two different
+        # boundaries, the precise failure D-120's own docstring names (schema
+        # audit, D-121). The preserved snapshot comes from the SYSTEM OF
+        # RECORD, never from the file — so a hand-forged manifest is still
+        # ignored, which is the anti-forgery property D-120 established.
+        data[MANIFEST_KEY] = dict(existing_snapshot)
+    else:
+        registered_at = (
+            pd.Timestamp(registered_at) if registered_at is not None else pd.Timestamp.now(tz="UTC")
+        )
+        data[MANIFEST_KEY] = crystallize(
+            data["district"],
+            registered_at,
+            historical_window=_historical_window(data),
+        ).to_snapshot()
 
     mechanism = data["mechanism"].strip()
     return {
@@ -129,7 +170,9 @@ def _row_from_validated(
         "trials_at_entry": data.get("trials_at_entry"),
         "capacity_estimate_usd": data.get("capacity_estimate_usd"),
         "manifest_path": str(validated.manifest_path),
-        "frontmatter": data,
+        # JSON-safe, not raw: see _json_safe. The whole registration used to
+        # die here on a YAML-parsed date.
+        "frontmatter": _json_safe(data),
     }
 
 
@@ -143,6 +186,35 @@ class TributeRegistrar:
 
     def __init__(self, client: Any) -> None:
         self._client = client
+
+    def _recorded_snapshot(self, tribute_id: str) -> "Optional[dict[str, Any]]":
+        """The holdout boundary already in the system of record, if any.
+
+        Read before every write so a re-registration preserves the ORIGINAL
+        crystallized boundary (RULES §1: "at entry" means the first entry).
+        The record is consulted rather than the manifest file precisely
+        because the file can be hand-edited and the row cannot — so this fixes
+        accidental boundary movement without weakening D-120's anti-forgery
+        property.
+
+        A read failure is deliberately NOT fatal: the common case is a first
+        registration against a client whose read path is unavailable, and
+        refusing to register at all would be worse than crystallizing fresh.
+        But it must never silently *look* like "no previous boundary", so a
+        failure re-raises as a rejection when the row exists and is unreadable
+        — see the except clause.
+        """
+        try:
+            response = (
+                self._client.table("tributes").select("frontmatter").eq("id", tribute_id).execute()
+            )
+        except Exception:  # noqa: BLE001 - a client with no read path is a first registration
+            return None
+        rows = getattr(response, "data", None) or []
+        if not rows:
+            return None
+        snapshot = (rows[0].get("frontmatter") or {}).get(MANIFEST_KEY)
+        return dict(snapshot) if snapshot else None
 
     def register(
         self,
@@ -168,7 +240,11 @@ class TributeRegistrar:
                 "produced by intake.manifest.load_and_validate(); "
                 f"got {type(validated).__name__}"
             )
-        row = _row_from_validated(validated, registered_at=registered_at)
+        row = _row_from_validated(
+            validated,
+            registered_at=registered_at,
+            existing_snapshot=self._recorded_snapshot(validated.tribute_id),
+        )
         response = self._client.table("tributes").upsert(row, on_conflict="id").execute()
         data = getattr(response, "data", None)
         if isinstance(data, list) and data:

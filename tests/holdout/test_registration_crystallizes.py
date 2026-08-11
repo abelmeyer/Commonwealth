@@ -119,3 +119,53 @@ def test_registration_without_write_back_leaves_the_file_untouched(tmp_path):
     before = path.read_text(encoding="utf-8")
     register_manifest(path, FakeSupabaseClient(), registered_at=REGISTERED, write_back=False)
     assert path.read_text(encoding="utf-8") == before
+
+
+# --- D-121: two blockers the schema audit found by RUNNING intake -----------
+
+
+def test_a_yaml_parsed_date_does_not_break_the_write(tmp_path):
+    """THE blocker that would have failed T-0002's registration live.
+
+    PyYAML turns an unquoted ``created: 2026-08-09`` into a ``datetime.date``;
+    PostgREST serializes the row with ``json.dumps``, which refuses it — so
+    registration died with a TypeError before the request was ever sent. Every
+    test passed because every fixture quoted its dates. The real manifest does
+    not.
+    """
+    import datetime
+    import json
+
+    data = manifest_dict(district="D1")
+    data["created"] = datetime.date(2026, 8, 9)  # exactly what the parser yields
+    path = write_manifest(tmp_path, data)
+
+    row = TributeRegistrar(FakeSupabaseClient()).register(
+        load_and_validate(path), registered_at=REGISTERED
+    )
+
+    json.dumps(row)  # the assertion IS that this does not raise
+    assert row["frontmatter"]["created"] == "2026-08-09"
+
+
+def test_re_registering_preserves_the_original_holdout_boundary(tmp_path):
+    """A locked boundary must never move because someone fixed a typo.
+
+    RULES §1 crystallizes "at entry" — the FIRST entry. Recomputing on every
+    upsert meant two registrations of one manifest produced two different
+    boundaries, which is the exact failure D-120's own docstring names. The
+    preserved value comes from the system of record, not the file, so a
+    hand-forged manifest is still ignored.
+    """
+    path = write_manifest(tmp_path, manifest_dict(district="D1"))
+    client = FakeSupabaseClient()
+    registrar = TributeRegistrar(client)
+
+    first = registrar.register(load_and_validate(path), registered_at=REGISTERED)
+    later = REGISTERED + pd.Timedelta(days=3)
+    second = registrar.register(load_and_validate(path), registered_at=later)
+
+    assert second["frontmatter"][MANIFEST_KEY] == first["frontmatter"][MANIFEST_KEY]
+    assert HoldoutBoundary.from_snapshot(second["frontmatter"][MANIFEST_KEY]).forward_boundary == (
+        REGISTERED
+    ), "a re-registration moved a locked holdout boundary"
