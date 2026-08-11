@@ -88,6 +88,23 @@
     return parts.join("");
   }
 
+  /**
+   * The state the contract says cannot happen: a file that declares itself
+   * `live` (real records present) and carries none. It is neither "awaiting"
+   * nor "could not read" — it is a snapshot disagreeing with itself, and the
+   * one thing it must never be is a silently blank section.
+   */
+  function liveButEmpty(state, rowCount, what) {
+    if (state !== "live" || rowCount > 0) { return ""; }
+    return '<div class="state state--inconsistent" data-state="live-but-empty">'
+      + '<span class="state-glyph" aria-hidden="true">!</span>'
+      + '<span class="state-label">SNAPSHOT DISAGREES WITH ITSELF</span>'
+      + '<p class="state-plain">This file reports <code>status: "live"</code>, which means real '
+      + "records were read, and then contains no " + esc(what) + ". Something is wrong with the "
+      + "export — do not read the blank space as either an all-clear or an empty season.</p>"
+      + "</div>";
+  }
+
   function section(id, title, sub, inner) {
     return '<section class="panel" id="' + esc(id) + '">'
       + '<header class="panel-head"><h2>' + esc(title) + "</h2>"
@@ -219,7 +236,8 @@
     return section("tributes", "Tribute dossiers",
       "One card per registered strategy: its mechanism verbatim, its pre-registered kill criteria, "
       + "its status.",
-      inner + stateBlock(vm.state, vm.note, vm.milestone));
+      inner + liveButEmpty(vm.state, vm.cards.length, "tributes")
+      + stateBlock(vm.state, vm.note, vm.milestone));
   }
 
   // ----------------------------------------------------------- calibration
@@ -249,7 +267,8 @@
       '<p class="lede">The rule is one-directional: a cost may always be made harsher, but making '
       + "it gentler than the number written down in advance takes a written, dated amendment. "
       + "That is why some measurements sit here measured but unused.</p>"
-      + body + stateBlock(vm.state, vm.note, ""));
+      + body + liveButEmpty(vm.state, vm.symbols.length, "symbols")
+      + stateBlock(vm.state, vm.note, ""));
   }
 
   // --------------------------------------------------------------- fillsim
@@ -285,6 +304,7 @@
       + '<div class="fs-rows">' + rows + "</div>"
       + '<h3>Root cause, in plain words</h3><p class="root-cause">' + esc(vm.root_cause) + "</p>"
       + '<p class="footnote">Full report: ' + esc(vm.report_path) + "</p>"
+      + liveButEmpty(vm.state, vm.symbols.length, "symbols")
       + stateBlock(vm.state, vm.note, ""));
   }
 
@@ -315,6 +335,7 @@
       + '<h3>Red-team findings register</h3><div class="table-scroll"><table class="board">'
       + "<thead><tr><th>id</th><th>finding</th><th>severity</th><th>state</th><th>where</th>"
       + "<th>closed by</th></tr></thead><tbody>" + findings + "</tbody></table></div>"
+      + liveButEmpty(vm.state, vm.suites.length + vm.findings.length, "suites or findings")
       + stateBlock(vm.state, vm.note, ""));
   }
 
@@ -379,6 +400,7 @@
     glossaryList: glossaryList,
     freshnessBanner: freshnessBanner,
     stateBlock: stateBlock,
+    liveButEmpty: liveButEmpty,
     section: section,
     ringSvg: ringSvg,
     meterSvg: meterSvg,

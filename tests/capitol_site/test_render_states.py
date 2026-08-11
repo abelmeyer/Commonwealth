@@ -332,6 +332,24 @@ def test_a_lit_source_with_no_view_yet_says_that_instead_of_awaiting(tmp_path):
     assert "frame--lit" in markup
 
 
+def test_a_live_file_with_no_rows_is_flagged_not_left_blank(tmp_path):
+    """The contract says `live` means real records are present, so this state
+    should not exist. If it ever does, the section must say so — a silently
+    blank panel under a green status is the exact shape of a stale green."""
+    world_dir = tmp_path / "live-but-empty"
+    shutil.copytree(FIXTURES / "populated", world_dir)
+    doc = json.loads((world_dir / "tributes.json").read_text())
+    doc["data"]["tributes"] = []
+    (world_dir / "tributes.json").write_text(json.dumps(doc, indent=2, sort_keys=True))
+
+    markup = _render_dir(world_dir)["pages"]["tributes"]
+    assert "state--inconsistent" in markup
+    assert "SNAPSHOT DISAGREES WITH ITSELF" in markup
+    # ...and it is not mistaken for either of the two honest absences.
+    assert "state--empty" not in markup
+    assert "state--unavailable" not in markup
+
+
 # --------------------------------------------------------------- glossary
 
 def test_the_glossary_page_defines_every_term_the_site_uses(populated_render):
