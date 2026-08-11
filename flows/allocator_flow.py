@@ -210,7 +210,9 @@ class MorningReport:
         allocation = self.allocation
         record["method"] = str(allocation.policy.method)
         record["pod_ids"] = list(allocation.pod_ids)
-        record["proposed_weights"] = {pod: float(w) for pod, w in sorted(allocation.weights.items())}
+        record["proposed_weights"] = {
+            pod: float(weight) for pod, weight in sorted(allocation.weights.items())
+        }
         record["proposed_cash_weight"] = float(allocation.cash_weight)
         record["proposed_total_allocated"] = float(allocation.total_allocated)
         record["ladder_rungs"] = {
@@ -238,7 +240,10 @@ class MorningReport:
                 "halted": bool(self.halted_pods),
                 "halted_pods": list(self.halted_pods),
                 "new_orders_blocked_for": list(self.halted_pods),
-                "pods": [status.as_record() for status in sorted(self.reconciliation, key=lambda s: s.pod_id)],
+                "pods": [
+                    status.as_record()
+                    for status in sorted(self.reconciliation, key=lambda s: s.pod_id)
+                ],
             },
             "proposed_allocation": self.proposal_record(),
             "rendered_report": self.render(),
