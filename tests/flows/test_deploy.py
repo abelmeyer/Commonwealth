@@ -1,7 +1,7 @@
 """Deployment wiring: exercised against a fake Prefect module (no real
-``prefect`` needed) and fake dependency bundles for all three real loops
-(no real ``lifecycle``, no real Mentor/allocator infrastructure needed) —
-see tests/flows/fakes.py.
+``prefect`` needed) and fake dependency bundles for every real loop
+(no real ``lifecycle``, no real Mentor/allocator/Bench infrastructure
+needed) — see tests/flows/fakes.py.
 """
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from mentors.ratelimit import RateLimiter
 from flows.deploy import build_deployments
 from tests.flows.fakes import (
     FakeAlerter,
+    FakeArtifactSink,
+    FakeBenchRoster,
     FakeCandidateSource,
     FakeIdMinter,
     FakeLiveRecordSource,
@@ -19,6 +21,7 @@ from tests.flows.fakes import (
     FakeReconciliationSource,
     FakeRegistry,
     FakeReviver,
+    FakeShadowRecordSource,
     FakeTribute,
     FakeTrialCounter,
 )
@@ -52,6 +55,25 @@ def _allocator_deps():
         "live_record_source": FakeLiveRecordSource([]),
         "reconciliation_source": FakeReconciliationSource({}),
         "alerter": FakeAlerter(),
+        "store": FakeArtifactSink(),
+    }
+
+
+def _bench_deps():
+    return {
+        "roster": FakeBenchRoster([]),
+        "record_source": FakeShadowRecordSource({}),
+        "alerter": FakeAlerter(),
+        "store": FakeArtifactSink(),
+        "policy": None,
+    }
+
+
+def _reconcile_deps():
+    return {
+        "reconciliation_source": FakeReconciliationSource({}),
+        "alerter": FakeAlerter(),
+        "store": FakeArtifactSink(),
     }
 
 
@@ -60,10 +82,12 @@ def _all_deps():
         warden_dependencies=_warden_deps(),
         mentor_dependencies=_mentor_deps(),
         allocator_dependencies=_allocator_deps(),
+        bench_dependencies=_bench_deps(),
+        reconcile_dependencies=_reconcile_deps(),
     )
 
 
-def test_build_deployments_registers_all_five_loops():
+def test_build_deployments_registers_every_standing_loop():
     prefect = FakePrefect()
     deployments = build_deployments(prefect_module=prefect, **_all_deps())
 
@@ -73,7 +97,64 @@ def test_build_deployments_registers_all_five_loops():
         "nightly-qc",
         "mentor-hypothesis-generation",
         "allocator-report",
+        "bench-shadow-review",
+        "reconciliation-sweep",
     }
+
+
+def test_bench_deployment_carries_its_declared_daily_schedule():
+    from flows.bench_flow import BENCH_LOOP
+
+    deployments = build_deployments(prefect_module=FakePrefect(), **_all_deps())
+
+    deployment = deployments["bench-shadow-review"]
+    assert deployment.flow_name == "bench-shadow-review"
+    assert deployment.cron == BENCH_LOOP.schedule
+    assert BENCH_LOOP.schedule.endswith(" * * *")  # daily cadence
+
+
+def test_reconciliation_deployment_is_hourly_as_spec_12_requires():
+    from flows.reconcile_flow import RECONCILE_LOOP
+
+    deployments = build_deployments(prefect_module=FakePrefect(), **_all_deps())
+
+    deployment = deployments["reconciliation-sweep"]
+    assert deployment.flow_name == "reconciliation-sweep"
+    assert deployment.cron == RECONCILE_LOOP.schedule == "0 * * * *"
+
+
+def test_the_bench_and_reconciliation_flow_bodies_run_the_real_loops():
+    """Not just registered — invoking the deployment's flow must reach the
+    real loop functions with the injected dependencies."""
+    prefect = FakePrefect()
+    bench_deps = _bench_deps()
+    bench_deps["roster"] = FakeBenchRoster(["T-0002"])
+    reconcile_deps = _reconcile_deps()
+    deps = _all_deps()
+    deps["bench_dependencies"] = bench_deps
+    deps["reconcile_dependencies"] = reconcile_deps
+
+    build_deployments(prefect_module=prefect, **deps)
+    bench_result = prefect.flows["bench-shadow-review"]()
+    reconcile_result = prefect.flows["reconciliation-sweep"]()
+
+    assert [o.tribute_id for o in bench_result.outcomes] == ["T-0002"]
+    assert bench_result.outcomes[0].status == "no_record"
+    assert bench_result.persisted_path is not None
+    assert reconcile_result.statuses == ()
+    assert reconcile_result.persisted_path is not None
+
+
+def test_an_older_dependency_bundle_without_a_store_still_builds():
+    """``store``/``policy`` were added after these loops shipped; a caller
+    holding an older bundle must get the loop it had, not a KeyError at
+    deployment-definition time."""
+    deps = _all_deps()
+    for bundle in ("allocator_dependencies", "bench_dependencies", "reconcile_dependencies"):
+        deps[bundle] = {k: v for k, v in deps[bundle].items() if k not in ("store", "policy")}
+
+    deployments = build_deployments(prefect_module=FakePrefect(), **deps)
+    assert "allocator-report" in deployments
 
 
 def test_warden_deployment_runs_the_real_sweep():

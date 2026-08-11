@@ -22,7 +22,7 @@ real packages once every piece exists.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Iterable, Mapping, Protocol
+from typing import Any, Callable, Iterable, Mapping, Optional, Protocol
 
 import pandas as pd
 
@@ -134,6 +134,65 @@ class ReconciliationSource(Protocol):
     """
 
     def latest_reports(self) -> "Mapping[str, Any]": ...
+
+
+# -- Bench loop (flows/bench_flow.py) ----------------------------------------
+#
+# bench/ is fully built and tested (Track AZ, merged D-113) and is imported
+# directly for its real functions — shadow_performance, review_bench,
+# render_review. Two pieces around it are not built: knowing WHICH tributes
+# are currently on the Bench (lifecycle state), and where the shadow journal
+# lives (a path, but a deployment-level fact). The first stays a duck-typed
+# contract; the second is satisfied by a real ``bench.ShadowJournal``, whose
+# ``days()`` signature is exactly ``ShadowRecordSource`` below — the contract
+# is written to fit the built thing, not the other way round.
+
+
+class BenchRoster(Protocol):
+    """Which tributes are on the Bench right now (SPEC §9).
+
+    This is lifecycle state. Reading the shadow journal is NOT a substitute:
+    a tribute benched this morning has no shadow days yet, and the difference
+    between "benched, nothing recorded" and "not benched" is the whole
+    question the Bench loop is asking.
+    """
+
+    def benched_tributes(self) -> "Iterable[str]": ...
+
+
+class ShadowRecordSource(Protocol):
+    """Every recorded shadow day for one tribute, oldest first.
+
+    Satisfied by ``bench.ShadowJournal`` as built — same method name, same
+    signature, same ordering guarantee.
+    """
+
+    def days(self, tribute_id: str) -> "Iterable[Any]": ...
+
+
+# -- Durable artifacts (flows/artifacts.py) ----------------------------------
+
+
+class ArtifactSink(Protocol):
+    """Where a loop writes the document it computed, so that it survives the
+    run (``flows.artifacts.ArtifactStore`` is the implementation).
+
+    Deliberately write-only from a loop's point of view, and deliberately
+    NOT an allocation store, an order store, or a config store: the only
+    thing any loop in this package may persist is a description of what it
+    read and what it proposes.
+    """
+
+    def record(
+        self,
+        name: str,
+        data: "Mapping[str, Any]",
+        *,
+        ran_at: Any,
+        status: str,
+        source: str,
+        note: "Optional[str]" = None,
+    ) -> Any: ...
 
 
 Clock = Callable[[], pd.Timestamp]
