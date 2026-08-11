@@ -22,6 +22,7 @@ from chronicle.frontmatter import build_frontmatter
 
 from observatory.engine import RegimeReading
 from observatory.memo_records import NEAR_TRIPPING_THRESHOLD, PredicateGauge, TiltProposal
+from observatory.regime_records import RegimeRecord
 from observatory.memo_render import (
     render_cryo_predicates,
     render_regime_history,
@@ -47,7 +48,7 @@ def generate_memo(
     *,
     generated_at: pd.Timestamp,
     spend_summary: Mapping,
-    regime_history: Sequence[RegimeReading] = (),
+    regime_history: "Sequence[RegimeReading | RegimeRecord]" = (),
     tilt_history: Sequence[TiltProposal] = (),
     cryo_gauges: Sequence[PredicateGauge] = (),
     near_tripping_threshold: float = NEAR_TRIPPING_THRESHOLD,
@@ -64,6 +65,13 @@ def generate_memo(
     empty or missing ledger directory honestly (see its own tests) — this
     function does not invent a second, hand-rolled "empty spend" default
     that could drift from bursar's.
+
+    ``regime_history`` is normally
+    ``observatory.regime_journal.RegimeJournal(...).records(start=..., end=...)``
+    — the persisted, append-only series. Those records also carry
+    ``known_ts``, which the renderer shows as its own column; a bare
+    ``RegimeReading`` handed straight from the engine still renders, without
+    it. An empty sequence renders as "no history yet", never as a regime.
     """
     if generated_at.tzinfo is None:
         raise ValueError("generated_at must be tz-aware (UTC)")

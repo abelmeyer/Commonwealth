@@ -13,6 +13,13 @@ Track AR added an optional fourth input: a fitted ``options_lab`` vol
 surface's level/skew/term slope (``observatory.vol_regime``), on the same
 interpretable footing as the original four features. Still no Kronos.
 
+The engine itself is stateless, so its readings are persisted separately:
+``observatory.regime_journal.RegimeJournal`` is the append-only, hash-chained
+regime series (``observatory.regime_records.RegimeRecord``), carrying the
+full per-feature evidence and BOTH timestamps — ``as_of`` (the period the
+reading is about) and ``known_ts`` (when the system came to believe it). An
+empty series reads as "no history yet"; it never reads as a regime.
+
 Track BC added the quarterly top-down memo generator (SPEC §13,
 ``observatory.memo_generator`` / ``observatory.memo_render`` /
 ``observatory.memo_records``): a deterministic, LLM-free Markdown renderer
@@ -32,11 +39,19 @@ Public surface:
 * ``observatory.vol_regime`` — the vol-surface feature extraction
   ``RegimeEngine.label`` calls when given a surface.
 * ``observatory.memo_generator.generate_memo`` — the quarterly memo.
+* ``observatory.regime_journal.RegimeJournal`` — the persisted regime series.
 """
 from __future__ import annotations
 
 from . import metrics
 from .engine import EngineConfig, RegimeEngine, RegimeReading
+from .errors import (
+    BackdatedRegimeReading,
+    ObservatoryError,
+    RegimeJournalError,
+    RegimeReadingRevision,
+    RegimeRecordError,
+)
 from .memo_generator import generate_memo, quarter_label, spend_from_ledger, write_memo
 from .memo_records import (
     NEAR_TRIPPING_THRESHOLD,
@@ -45,6 +60,15 @@ from .memo_records import (
     predicate_gauges,
     tilt_proposal_from_allocation,
 )
+from .regime_journal import (
+    DEFAULT_JOURNAL_PATH,
+    EMPTY,
+    LIVE,
+    UNAVAILABLE,
+    HistoryStatus,
+    RegimeJournal,
+)
+from .regime_records import REGIME_READING_KIND, RegimeRecord
 from .timeseries import TwoTimestampViolation, validate_pit_frame
 from .vol_regime import VolRegimeFeatures, vol_regime_features
 
@@ -67,4 +91,18 @@ __all__ = [
     "PredicateGauge",
     "predicate_gauges",
     "NEAR_TRIPPING_THRESHOLD",
+    # the persisted, append-only regime series
+    "RegimeJournal",
+    "RegimeRecord",
+    "HistoryStatus",
+    "DEFAULT_JOURNAL_PATH",
+    "REGIME_READING_KIND",
+    "LIVE",
+    "EMPTY",
+    "UNAVAILABLE",
+    "ObservatoryError",
+    "RegimeRecordError",
+    "RegimeJournalError",
+    "RegimeReadingRevision",
+    "BackdatedRegimeReading",
 ]
