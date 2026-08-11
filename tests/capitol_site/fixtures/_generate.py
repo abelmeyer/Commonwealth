@@ -1,0 +1,372 @@
+"""Regenerate the three fixture worlds for tests/capitol_site.
+
+Run with ``python tests/capitol_site/fixtures/_generate.py``. The JSON files it
+writes ARE the fixtures — this script exists so a reviewer can see how they
+were built and can regenerate them after a contract change, not because the
+suite runs it. ``test_fixtures_conform.py`` asserts the output obeys
+capitol/CONTRACT.md whether it came from here or from a hand edit.
+
+Written to conform EXACTLY to capitol/CONTRACT.md v1: the envelope, the status
+vocabulary, "no null where a number is expected — omit the key instead", and
+the per-file `data` shapes. Nothing here is real project output; the populated
+world borrows real committed numbers (the AY fill-sim report, the calibration
+report's Amendment 4/5 statuses, the red-team register) so the fixtures
+exercise shapes the exporter will genuinely produce.
+"""
+import json
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent
+
+SHA = "cc32648a0c86d0e4fc87c7b00b8fad469b06e629"
+NAMES = [
+    "meta", "arena_map", "cornucopia", "tributes", "verdicts",
+    "calibration", "fillsim", "safeguards", "spend", "trials",
+]
+
+ZONES = [
+    ("cornucopia_feeds", "CORNUCOPIA", "the recorded tape", "index.html#cockpit",
+     "lights with the first clean nightly QC report"),
+    ("arena", "ARENA", "where strategies are backtested", "tributes.html",
+     "lights at the first registered tribute"),
+    ("gauntlet", "GAUNTLET", "eight gates, one verdict", "gauntlet.html",
+     "lights at the first judged tribute"),
+    ("bench", "BENCH", "the benchmarks everything is measured against", "bench.html",
+     "lights when the bench evidence ledger is exported"),
+    ("cryochamber", "CRYOCHAMBER", "frozen strategies awaiting revival", "cryochamber.html",
+     "lights at the first freeze"),
+    ("graveyard", "GRAVEYARD", "one plaque per death", "killwall.html",
+     "lights at the first killed tribute"),
+    ("victors_village", "VICTORS' VILLAGE", "strategies trusted with money", "village.html",
+     "lights at the first graduation, which requires passing all eight gates"),
+    ("observatory", "OBSERVATORY", "regime readings", "observatory.html",
+     "lights when the first regime reading is persisted"),
+    ("ledger", "LEDGER", "what this has cost", "index.html#cockpit",
+     "lights at the first ledger month with a recorded line"),
+]
+
+
+def envelope(name, status, note, data, generated="2026-08-11T00:20:00Z",
+             as_of="2026-08-11T00:19:58Z", source="fixture"):
+    prov = {
+        "as_of": as_of,
+        "generated_at_utc": generated,
+        "git_dirty": False,
+        "git_sha": SHA,
+        "source": source,
+        "status": status,
+    }
+    if status != "live":
+        prov["note"] = note
+    return {"schema_version": 1, "name": name, "provenance": prov, "data": data}
+
+
+# --------------------------------------------------------------- empty world
+
+def empty_world():
+    files = []
+    out = {}
+
+    def add(name, note, data, rows=0):
+        out[name] = envelope(name, "empty", note, data)
+        files.append({"name": name, "status": "empty", "rows": rows, "note": note})
+
+    add("arena_map", "no records anywhere yet — the season has not started", {
+        "center": {"label": "Cornucopia", "sublabel": "the recorded tape",
+                   "motes": 0, "state": "awaiting"},
+        "zones": [
+            {"id": zid, "label": label, "sublabel": sub, "href": href,
+             "state": "awaiting", "milestone": milestone, "dots": []}
+            for zid, label, sub, href, milestone in ZONES
+        ],
+    })
+    add("cornucopia", "no nightly QC report has been written yet — the first one lands after "
+        "a full night of recording",
+        {"latest_report": {}, "recent_reports": [], "feeds": []})
+    add("tributes", "no tribute has been registered yet — intake opens when the 72h "
+        "acceptance clock completes", {"tributes": []})
+    add("verdicts", "no verdict yet — the first gauntlet run happens after the 72h acceptance",
+        {"verdicts": []})
+    add("calibration", "no cost parameter has been measured yet", {"symbols": []})
+    add("fillsim", "the fill-simulator validation study has not been run yet",
+        {"root_cause": "", "report_path": "", "symbols": []})
+    add("safeguards", "no suite result and no red-team finding has been recorded yet",
+        {"findings": [], "suites": []})
+    add("spend", "no ledger month has any recorded line yet",
+        {"gate_tripped": False, "malformed_lines": [], "months": [], "streak_months": 0})
+    add("trials", "the trial counter is reachable and has counted nothing yet",
+        {"by_scope": [], "counter_of_record": "MLflow", "global_n": 0})
+
+    out["meta"] = envelope("meta", "empty",
+                           "every source was read successfully and every one is empty",
+                           {"clock": {"accepted": False}, "files": files})
+    return out
+
+
+# --------------------------------------------------- all-unavailable world
+
+def unavailable_world():
+    reasons = {
+        "arena_map": "no snapshot could be assembled: every upstream source failed to read",
+        "cornucopia": "data/qc/2026-08-10.md could not be parsed (unexpected front-matter)",
+        "tributes": "tributes/ is not readable from this machine",
+        "verdicts": "no Supabase credentials configured",
+        "calibration": "fixtures/real/ is absent, so build_calibration_report() cannot run",
+        "fillsim": "tests/fillsim_validation/REPORT.md could not be read",
+        "safeguards": "docs/redteam-report.md could not be read",
+        "spend": "ledger/ is not readable from this machine",
+        "trials": "no Supabase mirror and no credentials configured",
+    }
+    files = []
+    out = {}
+    for name, why in reasons.items():
+        empty_data = {
+            "arena_map": {"center": {}, "zones": []},
+            "cornucopia": {"latest_report": {}, "recent_reports": [], "feeds": []},
+            "tributes": {"tributes": []},
+            "verdicts": {"verdicts": []},
+            "calibration": {"symbols": []},
+            "fillsim": {"symbols": []},
+            "safeguards": {"findings": [], "suites": []},
+            "spend": {"malformed_lines": [], "months": []},
+            "trials": {"by_scope": [], "counter_of_record": "MLflow"},
+        }[name]
+        out[name] = envelope(name, "unavailable", why, empty_data)
+        files.append({"name": name, "status": "unavailable", "rows": 0, "note": why})
+    out["meta"] = envelope("meta", "unavailable",
+                           "the exporter ran but could not read a single source",
+                           {"clock": {"accepted": False}, "files": files})
+    return out
+
+
+# ----------------------------------------------------------- populated world
+
+def populated_world():
+    out = {}
+    files = []
+
+    def add(name, status, note, data, rows):
+        out[name] = envelope(name, status, note, data)
+        entry = {"name": name, "status": status, "rows": rows}
+        if status != "live":
+            entry["note"] = note
+        files.append(entry)
+
+    # --- arena map: some organs lit, most still awaiting -------------------
+    def dots(spec):
+        return [dict(d) for d in spec]
+
+    zone_dots = {
+        "cornucopia_feeds": dots([
+            {"kind": "filled", "label": "kraken BTC-USD trades 2026-08-09"},
+            {"kind": "filled", "label": "kraken ETH-USD trades 2026-08-09"},
+            {"kind": "accent", "label": "kraken SOL-USD trades 2026-08-10"},
+            {"kind": "hollow", "label": "kalshi weather 2026-08-10",
+             "milestone": "lights when the Kalshi poller records a full day"},
+        ]),
+        "arena": dots([
+            {"kind": "filled", "label": "TG-001 basis-carry", "href": "tributes.html"},
+            {"kind": "hollow", "label": "slot 2",
+             "milestone": "lights at the second registered tribute"},
+        ]),
+        "gauntlet": dots([
+            {"kind": "hollow", "label": "gate 1 · llm_audit",
+             "milestone": "lights when TG-001 reaches the first gate"},
+            {"kind": "hollow", "label": "gate 2 · purged_cv",
+             "milestone": "lights when TG-001 reaches the second gate"},
+        ]),
+        "graveyard": [],
+        "victors_village": [],
+        "observatory": [],
+        "cryochamber": [],
+        "bench": [],
+        "ledger": dots([
+            {"kind": "filled", "label": "2026-07"},
+            {"kind": "accent", "label": "2026-08"},
+        ]),
+    }
+    lit = {"cornucopia_feeds", "arena", "ledger"}
+    add("arena_map", "live", "", {
+        "center": {"label": "Cornucopia", "sublabel": "the recorded tape",
+                   "motes": 37, "state": "live"},
+        "zones": [
+            {"id": zid, "label": label, "sublabel": sub, "href": href,
+             "state": "live" if zid in lit else "awaiting",
+             "milestone": milestone, "dots": zone_dots[zid]}
+            for zid, label, sub, href, milestone in ZONES
+        ],
+    }, len(ZONES))
+
+    add("cornucopia", "live", "", {
+        "latest_report": {"date": "2026-08-10", "ok": True, "gap_count": 0,
+                          "missing_feeds": [], "edge_notes": ["book depth capped at 3 levels"]},
+        "recent_reports": [
+            {"date": "2026-08-10", "ok": True, "gap_count": 0},
+            {"date": "2026-08-09", "ok": False, "gap_count": 2},
+        ],
+        "feeds": [
+            {"venue": "kraken", "symbol": "BTC-USD", "channel": "trades", "expected": True,
+             "last_seen_utc": "2026-08-11T00:12:00Z"},
+            {"venue": "kraken", "symbol": "ETH-USD", "channel": "book_l2", "expected": True,
+             "last_seen_utc": "2026-08-11T00:12:00Z"},
+        ],
+    }, 2)
+
+    add("tributes", "live", "", {"tributes": [{
+        "id": "TG-001",
+        "name": "Perp basis carry, funding-aware",
+        "status": "registered",
+        "family": "carry",
+        "district": "D1",
+        "mechanism": (
+            "Perpetual futures pay a funding rate that resets every eight hours to pull the "
+            "perp price back to spot. When leveraged long demand is crowded, funding turns "
+            "persistently positive and a long-spot / short-perp position is paid to hold the "
+            "spread. The payer is the crowded directional trader who wants leverage and is "
+            "willing to rent it; the risk being taken is a gap in the spot-perp basis during a "
+            "liquidation cascade, when the hedge can widen faster than funding compensates. "
+            "This is a rent, not a forecast: no price prediction is required, and the position "
+            "is flat in direction."
+        ),
+        "predicted_sign": "positive",
+        "horizon": "8h funding periods, held in weeks",
+        "kill_criteria": {"max_drawdown_pct": 12.0, "min_funding_bps": 1.5,
+                          "review_after_days": 90},
+        "holdout_period": "LOCKED",
+        "trials_at_entry": 0,
+        "manifest_path": "tributes/d1/TG-001.md",
+    }]}, 1)
+
+    add("verdicts", "empty",
+        "no verdict yet — TG-001 is registered but has not been run through the gauntlet",
+        {"verdicts": []}, 0)
+
+    cal_reason_a4 = (
+        "RULES Amendment 4 (2026-08-09, DECISIONS D-104, operator-approved) authorizes adopting "
+        "this measurement despite it being less conservative than the pre-registered guess."
+    )
+    cal_reason_a5 = (
+        "RULES Amendment 5 (2026-08-09, DECISIONS D-117, operator-approved) rescinds Amendment "
+        "4's adoption for this field: the book stream feeding the spread calibration is "
+        "depth-capped without removal events, so the crossed-state filter silently discarded "
+        ">95% of samples on this symbol."
+    )
+    cal_reason_tod = (
+        "book_l2 fixture coverage is two short bursts inside a ~50.6h recorder gap, touching "
+        "only 4 of 24 UTC hours — 20 hours have zero book samples. Flat 1.0 guess kept."
+    )
+    add("calibration", "live", "", {"symbols": [
+        {"symbol": "BTC-USD", "fields": [
+            {"field": "spread_bps_median", "guess": 2.0, "measured": 0.0154, "applied": 2.0,
+             "status": "rescinded_amendment5", "reason": cal_reason_a5},
+            {"field": "sigma_daily", "guess": 0.03, "measured": 0.0217, "applied": 0.0217,
+             "status": "applied_amendment4", "reason": cal_reason_a4},
+            {"field": "adv_usd", "guess": 150000000.0, "measured": 96000000.0,
+             "applied": 96000000.0, "status": "applied",
+             "reason": "measured lower than the guess, which raises modelled impact cost — "
+                       "more conservative, so it applies under RULES §3 with no amendment."},
+            {"field": "tod_spread_mult", "status": "not_estimable", "reason": cal_reason_tod},
+        ]},
+        {"symbol": "ETH-USD", "fields": [
+            {"field": "spread_bps_median", "guess": 3.0, "measured": 0.0523, "applied": 3.0,
+             "status": "rescinded_amendment5", "reason": cal_reason_a5},
+            {"field": "sigma_daily", "guess": 0.04, "measured": 0.0461, "applied": 0.0461,
+             "status": "applied",
+             "reason": "measured higher than the guess, which raises modelled impact cost — "
+                       "more conservative, so it applies under RULES §3."},
+            {"field": "tod_spread_mult", "status": "not_estimable", "reason": cal_reason_tod},
+        ]},
+        {"symbol": "SOL-USD", "fields": [
+            {"field": "spread_bps_median", "guess": 5.0, "measured": 1.38, "applied": 1.38,
+             "status": "applied_amendment4", "reason": cal_reason_a4},
+            {"field": "maker_adverse_bps", "guess": 2.0,
+             "status": "withheld_rules3",
+             "reason": "the adverse-selection term needs our own fills to measure, and the "
+                       "fixture contains only anonymous public prints — the pessimistic guess "
+                       "ships."},
+        ]},
+    ]}, 3)
+
+    add("fillsim", "live", "", {
+        "root_cause": (
+            "Every snapshot in the committed fixture carries exactly three bids and three asks: "
+            "the recorder ran with book_max_depth=3 and the stream is missing the size-0 removal "
+            "events, so the reconstructed book degrades into a crossed or one-sided state within "
+            "seconds of each snapshot. The fill arithmetic is correct — on SOL-USD, where the "
+            "book is coherent, it reproduces the realised price to floating-point noise. What is "
+            "wrong is the book it is handed."
+        ),
+        "report_path": "tests/fillsim_validation/REPORT.md",
+        "symbols": [
+            {"symbol": "BTC-USD", "verdict": "NOT VALIDATABLE", "sweeps": 677, "clean": 80,
+             "clean_pct": 11.8, "median_optimism_bps": 4.708, "mean_optimism_bps": 7.24,
+             "pct_optimistic": 77.4},
+            {"symbol": "ETH-USD", "verdict": "NOT VALIDATABLE", "sweeps": 330, "clean": 6,
+             "clean_pct": 1.8, "median_optimism_bps": 4.365, "mean_optimism_bps": 10.253,
+             "pct_optimistic": 87.9},
+            {"symbol": "SOL-USD", "verdict": "VALIDATED", "sweeps": 252, "clean": 248,
+             "clean_pct": 98.4, "median_optimism_bps": 0.0, "mean_optimism_bps": 0.005,
+             "pct_optimistic": 0.8},
+        ],
+    }, 3)
+
+    add("safeguards", "live", "", {
+        "suites": [
+            {"name": "lookahead audit", "status": "green", "source": "tests/lookahead/"},
+            {"name": "red-team regression", "status": "green", "source": "tests/redteam/"},
+            {"name": "fill-sim validation", "status": "unknown",
+             "source": "tests/fillsim_validation/ (needs pyarrow; not run in CI)"},
+        ],
+        "findings": [
+            {"id": "H1", "title": "A hand-built verdict object can report 'graduated'",
+             "severity": "high", "status": "closed",
+             "where": "gamemaker.verdict.Verdict / funnel.record.TributeRecord",
+             "closed_by": "D-115 constructor guards"},
+            {"id": "H2", "title": "The raw data loaders have no holdout awareness",
+             "severity": "high", "status": "open",
+             "where": "cornucopia.loaders.pit.PITLoader, districts/d2/"},
+        ],
+    }, 5)
+
+    add("spend", "live", "", {
+        "gate_tripped": False,
+        "malformed_lines": ["ledger/2026-07.md:41 — amount column unparseable"],
+        "months": [
+            {"month": "2026-07", "total_usd": 74.12,
+             "by_category": {"llm": 61.4, "infra": 12.72}},
+            {"month": "2026-08", "total_usd": 38.9,
+             "by_category": {"llm": 31.5, "infra": 7.4}},
+        ],
+        "run_rate_usd": 82.0,
+        "streak_months": 0,
+    }, 2)
+
+    add("trials", "live", "", {
+        "by_scope": [{"family": "carry", "district": "D1", "n": 12}],
+        "counter_of_record": "MLflow",
+        "global_n": 12,
+    }, 1)
+
+    out["meta"] = envelope("meta", "live", "", {
+        "clock": {"started_utc": "2026-08-09T09:00:00Z",
+                  "completes_utc": "2026-08-12T09:00:00Z",
+                  "elapsed_hours": 39.3,
+                  "accepted": False},
+        "files": files,
+    })
+    return out
+
+
+def write(world, name):
+    d = ROOT / name
+    d.mkdir(parents=True, exist_ok=True)
+    assert sorted(world) == sorted(NAMES), sorted(world)
+    for fname, payload in world.items():
+        p = d / (fname + ".json")
+        p.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print("wrote", name, len(world), "files")
+
+
+write(empty_world(), "empty")
+write(unavailable_world(), "unavailable")
+write(populated_world(), "populated")

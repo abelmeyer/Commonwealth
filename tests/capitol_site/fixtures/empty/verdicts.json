@@ -1,0 +1,16 @@
+{
+  "data": {
+    "verdicts": []
+  },
+  "name": "verdicts",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "note": "no verdict yet \u2014 the first gauntlet run happens after the 72h acceptance",
+    "source": "fixture",
+    "status": "empty"
+  },
+  "schema_version": 1
+}
