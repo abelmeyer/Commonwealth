@@ -2,8 +2,8 @@
 title: Adversarial red-team audit of main's load-bearing safety claims
 author: track-redteam (worker session)
 date: 2026-08-09
-status: delivered; H1 closed by D-115 on 2026-08-09 (same day)
-tests: tests/redteam/ — 51 passed, 1 xfailed (was 49+4; H1's three xfails became two live guard tests when D-115 landed; H2's xfail stands)
+status: delivered; BOTH findings closed — H1 by D-115 (2026-08-09), H2 by D-120 (2026-08-11)
+tests: tests/redteam/ — all passing, zero xfails (was 49+4; H1 closed by D-115, H2 closed by D-120; every xfail became a live guard test)
 ---
 
 # Red-team audit — what holds, what does not, what a test cannot reach
@@ -51,7 +51,7 @@ below with a failing test that will turn green the day someone fixes them.
 
 | Attack surface | Result | Where it's pinned |
 |---|---|---|
-| Reach the locked holdout from any entry point | **Held at the judged/record/LLM layer; NOT held at the loader layer (H2)** | `test_holdout.py` |
+| Reach the locked holdout from any entry point | **Held at the judged/record/LLM layer; loader layer (H2) — CLOSED by D-120, boundary crystallized at registration and enforced at the read** | `test_holdout.py` |
 | Spend a trial without the counter seeing it | **Held** (crash/exception/mirror); scope-tagging is a trust boundary | `test_trial_counter.py` |
 | Order past the village gate with the kill switch on | **Held** (every path) | `test_village_gate.py` |
 | Make the funnel graduate anything | **Held via the runner; contract forgery (H1) — CLOSED by D-115, constructor guards added** | `test_funnel_graduation.py` |
@@ -122,6 +122,22 @@ against, even if one wanted to add the guard.
 registration timestamp (D1/D3) or the fixed D2 window and refuses `end`/`asof`
 past the boundary — the one raising guard that would move "never loaded" from
 convention to code. It requires implementing the manifest date-snapshot first.
+
+> **CLOSED — 2026-08-11, D-120 (integrator).** Both halves shipped, in the
+> order this section named. The new `holdout/` package crystallizes a
+> tribute's exact dates at registration (`crystallize`, written into the
+> system-of-record row and back into the git-tracked manifest), and
+> `PITLoader.for_tribute` / `D2District.for_tribute` refuse a window that ends
+> past the forward boundary or overlaps a locked interval — **before the store
+> is touched**, so a refusal never depends on what the data happens to hold.
+> A manifest with no crystallized snapshot cannot produce a tribute-scoped
+> reader at all. Two limits recorded honestly rather than papered over: the
+> unclamped constructor still exists for QC/ops (a guard that broke gap scans
+> would have been deleted within a week), and a researcher who hand-edits a
+> registered manifest's snapshot and reads against the file is committing
+> fraud rather than making an API mistake — the same documented class as the
+> allocator's reconciliation stamp. Registration overwrites a forged snapshot,
+> and that is the guard a linter honestly can enforce.
 
 ---
 
@@ -407,7 +423,7 @@ structural guarantee.
 | # | Finding | Severity today | Fix |
 |---|---|---|---|
 | H1 | ~~`Verdict`/`TributeRecord` do not structurally enforce the graduation-blocker invariant~~ **CLOSED by D-115 (2026-08-09)**: both `__post_init__` methods now reject an empty blocker list | Closed | Done — guards live, xfails converted to regression tests |
-| H2 | Data loaders have no holdout boundary; `PITLoader`/D2 return holdout-window data. RULES §1's per-tribute date snapshot is unimplemented | Low today (no tribute registered), rising once tributes register | Implement the manifest holdout-date snapshot; add a raising loader wrapper that clamps `end`/`asof` to the boundary |
+| H2 | ~~Data loaders have no holdout boundary; RULES §1's per-tribute date snapshot is unimplemented~~ **CLOSED by D-120 (2026-08-11)**: `holdout/` crystallizes the dates at registration, `PITLoader.for_tribute` / `D2District.for_tribute` raise before the store is touched, and a manifest with no snapshot cannot produce a tribute-scoped reader | Closed | Done — guard live, xfail converted to regression tests |
 | — | Chronicle completeness depends on the upstream DB enum, not on the Chronicle | Latent | Normalize status, reconcile source-vs-output counts, cross-check the verdict disposition inside the Chronicle |
 | — | Chronicle/MC readers unpaginated (`.select("*")`) | Dormant until roster > ~1000 | Paginate before the roster grows |
 
@@ -418,7 +434,7 @@ python -m pip install -r requirements-property.txt
 python -m pytest tests/redteam/ -rA
 ```
 
-Expected: **51 passed, 1 xfailed** (the xfail is H2; H1's three xfails became
-two live guard tests under D-115). An `XPASS` on the remaining xfail means H2
-was closed — convert or delete that test and strike the finding from this
-report.
+Expected: **all passing, zero xfails.** Both findings this pass raised are
+now closed (H1 by D-115, H2 by D-120) and every tripwire xfail has been
+converted into a live guard test. A red run here means a closed finding has
+regressed, which is exactly what the conversion was for.

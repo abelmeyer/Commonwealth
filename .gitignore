@@ -226,3 +226,6 @@ __marimo__/
 # Recorded market data (ArcticDB / DuckDB / Parquet) — never in git (volume; wrong tool)
 data/
 *.lmdb
+
+# Subagent worktrees (transient; never committed)
+.claude/worktrees/

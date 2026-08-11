@@ -116,34 +116,47 @@ class _HoldoutWindowStore:
         )
 
 
-def test_pit_loader_returns_holdout_window_data_today():
-    """Documents the current reality plainly (this PASSES): a windowed PIT load
-    inside the locked holdout returns the rows, no raise. It is the premise the
-    xfail below is about — kept as a non-xfail so the report's claim is anchored
-    to observed behaviour rather than only to an expectation.
+def test_an_unclamped_loader_still_serves_any_window_by_design():
+    """Unchanged since pass I, and deliberately so: a loader built with no
+    boundary reads anything, because QC, recorder health and gap scans read
+    data that belongs to no tribute. What changed under D-120 is that this is
+    now a NAMED choice rather than the only behaviour — see the guard below.
     """
     from cornucopia.loaders.pit import PITLoader
 
     df = PITLoader(_HoldoutWindowStore()).load_trades(
         "KRAKEN", "BTC-USD", pd.Timestamp("2025-01-01", tz="UTC"), pd.Timestamp("2025-02-01", tz="UTC")
     )
-    assert len(df) == 1  # holdout-dated data, served without objection
+    assert len(df) == 1
 
 
-@pytest.mark.xfail(
-    reason="H2: no loader-level holdout guard exists. RULES §1 says the holdout "
-    "must never be loaded, but PITLoader has no notion of a holdout boundary and "
-    "returns holdout-window rows. Protection is convention + downstream structural "
-    "absence, not a raising guard at the read. See docs/redteam-report.md.",
-    strict=False,
-)
-def test_pit_loader_should_refuse_a_window_inside_the_locked_holdout():
+def test_a_tribute_scoped_loader_refuses_a_window_inside_the_locked_holdout():
+    """H2 CLOSED (D-120). Was a strict-adjacent xfail through pass I: the
+    readers had no notion of a holdout and served holdout-dated rows to
+    anyone who asked. A loader built for a registered tribute now raises
+    before the store is touched. Kept as permanent regression armour."""
     from cornucopia.loaders.pit import PITLoader
+    from holdout import HoldoutReachError, crystallize
 
-    with pytest.raises(Exception):
-        PITLoader(_HoldoutWindowStore()).load_trades(
+    loader = PITLoader(
+        _HoldoutWindowStore(), holdout=crystallize("D2", pd.Timestamp("2026-08-12", tz="UTC"))
+    )
+    with pytest.raises(HoldoutReachError):
+        loader.load_trades(
             "KRAKEN",
             "BTC-USD",
             pd.Timestamp("2025-01-01", tz="UTC"),
             pd.Timestamp("2025-02-01", tz="UTC"),
         )
+
+
+def test_a_tribute_loader_cannot_be_built_without_a_crystallized_boundary():
+    """The other half of H2: RULES §1's "each tribute's manifest snapshots its
+    exact holdout dates at entry" was unimplemented, so there was no boundary
+    a reader could have checked. Now a manifest with no snapshot cannot
+    produce a tribute-scoped reader at all."""
+    from cornucopia.loaders.pit import PITLoader
+    from holdout import HoldoutReachError
+
+    with pytest.raises(HoldoutReachError, match="never crystallized"):
+        PITLoader.for_tribute(_HoldoutWindowStore(), {"id": "T-9999", "district": "D1"})

@@ -72,11 +72,16 @@ crashing, cannot hand the allocator a backtest.
    states, and on BTC/ETH the corrupted reconstruction crosses 95–98% of the
    time. The adopted spread (0.0154 bps vs the 2.0 bps guess) is a ~130×
    cost reduction standing on nine unrepresentative samples. Anti-conservative
-   direction. Operator decision required (D-114).
-3. **The locked holdout is a convention, not a wall, at the loader layer**
-   (red-team H2): `PITLoader`/D2 will hand back holdout-dated data if asked,
-   and RULES §1's per-tribute holdout-date snapshot is unimplemented. Must
-   close **before T-0002 registers**.
+   direction. **RESOLVED 2026-08-11: operator approved the revert; RULES
+   Amendment 5 / D-117 restored the conservative guesses on BTC/ETH (SOL's
+   validated measurement stands).** The underlying recorder defect (item 1)
+   is still open, so those costs remain somewhat optimistic until it lands.
+3. ~~**The locked holdout is a convention, not a wall, at the loader layer**~~
+   **CLOSED 2026-08-11 (D-120)**: `holdout/` crystallizes each tribute's exact
+   dates at registration and `PITLoader.for_tribute` / `D2District.for_tribute`
+   refuse a holdout window before the store is touched. Residual, stated
+   honestly: the unclamped reader still exists for QC/ops, and hand-editing a
+   registered manifest's snapshot is fraud rather than an API mistake.
 4. **Two SPEC organs are still stubs**: the §10 grammar candidate sampler
    (Mentors can validate candidates, not generate them) and tribute-id
    minting. MiroFish runs on placeholder forecasts. Kronos deferred.
@@ -161,7 +166,7 @@ below the lanes is the order that matters.
 | # | Item | Status |
 |---|---|---|
 | C1 | H1 constructor guards (`Verdict`/`TributeRecord` refuse empty blockers) | **done in this commit** |
-| C2 | H2: RULES §1 manifest holdout-date snapshot + raising loader clamp | next integrator work block; design: registrar computes and writes the dates at registration; a `HoldoutBoundary` wrapper refuses `end`/`asof` past it |
+| C2 | H2: RULES §1 manifest holdout-date snapshot + raising loader clamp | **DONE 2026-08-11 (D-120)** — `holdout/` crystallizes at registration; `PITLoader.for_tribute` / `D2District.for_tribute` raise before the store is read. The last code gate before T-0002 is cleared |
 | C3 | `costs/calibrate.py` reports dropped crossed-state counts loudly | **done with B3** (D-117): counts logged always, warning under 50% survival, non-adoptable per Amendment 5 |
 | C4 | `paper/tests` → `tests/paper` so CI runs the 19 build tests | **done in this commit** |
 | C5 | `requirements-allocator.txt` stale header comment | **done in this commit** |
