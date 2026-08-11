@@ -106,6 +106,25 @@ flips green when the holdout guard merges), then verdict anatomy, the bench
 evidence ledger, and data provenance (feed coverage matrix, gap Gantt,
 Phase 0 acceptance evidence).
 
+## Running it (operator)
+
+Both halves are merged. One block on the **Mac** builds the snapshots and
+serves the site; it needs no credentials and no network, and the pages that
+have real content today (the calibration decision trail, the fill-sim
+explainer, the safeguard board, the tribute roster) will fill in immediately
+while the verdict-lit views show their designed "awaits" states.
+
+```
+cd ~/Commonwealth && git pull && source .venv/bin/activate && python -m capitol.export && ln -sfn "$PWD/data/capitol" "$PWD/capitol/site/data" && cd capitol/site && python3 -m http.server 8765
+```
+
+Then open `http://localhost:8765/` — the Arena Map is the landing page.
+Ctrl+C stops the server. If the `source` line fails with "no such file", run
+`python3 -m venv .venv` once and repeat the block.
+
+Phone access over Tailscale and a real add-to-home-screen manifest arrive in
+a later round; today this is a desktop page that happens to be responsive.
+
 ## Sequencing (worker rounds; charters in docs/parallel-tracks.md)
 
 - **Round 13 — Track CA, the foundation** (one track, `capitol/` +
