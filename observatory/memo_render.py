@@ -19,12 +19,26 @@ from typing import Mapping, Sequence
 
 from observatory.engine import RegimeReading
 from observatory.memo_records import NEAR_TRIPPING_THRESHOLD, PredicateGauge, TiltProposal
+from observatory.regime_records import RegimeRecord
 
 
 def _fmt_float(value: float) -> str:
     if isinstance(value, float) and math.isnan(value):
         return "NaN"
     return f"{value:.6g}"
+
+
+def _known_ts(reading) -> object:
+    """When this reading became KNOWN, if it says.
+
+    Read structurally rather than by type so this renderer takes either an
+    ``observatory.regime_journal`` record (which carries ``known_ts``) or a
+    bare ``RegimeReading`` handed straight from the engine (which does not).
+    ``None`` renders as an explicit em dash, never as the ``as_of`` — a
+    reading with no recorded knowledge time is not a reading known at the
+    time it describes.
+    """
+    return getattr(reading, "known_ts", None)
 
 
 def render_world_thesis_stub() -> str:
@@ -57,7 +71,7 @@ def render_world_thesis_stub() -> str:
     )
 
 
-def render_regime_history(readings: Sequence[RegimeReading]) -> str:
+def render_regime_history(readings: "Sequence[RegimeReading | RegimeRecord]") -> str:
     """Every regime reading handed in, with its full feature evidence.
 
     The summary table alone (as-of/label/confidence/explanation) already
@@ -65,6 +79,13 @@ def render_regime_history(readings: Sequence[RegimeReading]) -> str:
     it show every feature the engine computed, winner or not — SPEC §13's
     "no black-box labels" applied to the memo, not only to
     ``RegimeReading`` itself.
+
+    Readings read from ``observatory.regime_journal`` also carry ``known_ts``
+    — when the system actually formed that belief, as against ``as of``, the
+    period the belief is about. When present it gets its own column, because
+    a label produced by a backfill months later is a different piece of
+    evidence from one the system held at the time, and a memo that showed
+    only ``as of`` would present them as the same thing.
     """
     lines = ["## Regime history (Observatory, SPEC §13)\n"]
     if not readings:
@@ -78,10 +99,26 @@ def render_regime_history(readings: Sequence[RegimeReading]) -> str:
         )
         return "\n".join(lines) + "\n"
 
-    lines.append("| as of | label | confidence | explanation |")
-    lines.append("|---|---|---|---|")
-    for r in readings:
-        lines.append(f"| {r.as_of} | {r.label} | {r.confidence:.3f} | {r.explanation} |")
+    show_known = any(_known_ts(r) is not None for r in readings)
+    if show_known:
+        lines.append(
+            "`as of` is the period each reading is **about**; `known` is when "
+            "the system actually formed that belief. A `known` far after its "
+            "`as of` is a backfilled reading, not a call made at the time.\n"
+        )
+        lines.append("| as of | known | label | confidence | explanation |")
+        lines.append("|---|---|---|---|---|")
+        for r in readings:
+            known = _known_ts(r)
+            lines.append(
+                f"| {r.as_of} | {known if known is not None else '—'} | {r.label} "
+                f"| {r.confidence:.3f} | {r.explanation} |"
+            )
+    else:
+        lines.append("| as of | label | confidence | explanation |")
+        lines.append("|---|---|---|---|")
+        for r in readings:
+            lines.append(f"| {r.as_of} | {r.label} | {r.confidence:.3f} | {r.explanation} |")
     lines.append("")
 
     lines.append("### Full feature evidence per reading\n")
@@ -91,7 +128,9 @@ def render_regime_history(readings: Sequence[RegimeReading]) -> str:
         "feature, never a silent zero (see `observatory.engine`).\n"
     )
     for r in readings:
-        lines.append(f"**{r.as_of} — {r.label}** (confidence {r.confidence:.3f})\n")
+        known = _known_ts(r)
+        known_s = f", known {known}" if known is not None else ""
+        lines.append(f"**{r.as_of} — {r.label}** (confidence {r.confidence:.3f}{known_s})\n")
         lines.append("| feature | value | threshold |")
         lines.append("|---|---|---|")
         for metric in sorted(r.features):
