@@ -86,6 +86,23 @@ impossible, scored by Brier and log loss against both the market price at predic
 time and the base rate, with a floor of 30 resolved events before any calibration claim
 (SPEC §8; `mirofish/`).
 
+The same standard is applied to the instruments the gauntlet depends on, not only to the
+tributes that face it. The leak detector was falsified against leak shapes its author
+never wrote and then had its detection floor measured rather than assumed (§3.3, §4.3).
+The **fill simulator was replayed against real venue orders** — 248 genuine Kraken
+orders on the one symbol whose book reconstruction is coherent, which it reproduces to
+floating-point noise — and returned **NOT VALIDATABLE** on the two symbols where the
+reconstruction is not coherent, reporting alongside it the +4.708 and +4.365 bps of
+optimism a backtest would have been consuming in the meantime (§5.4; D-114). That
+instrument sits underneath the discovery bar itself, not only under §5: RULES §2's
+"positive expected net edge under the Arena cost model at intended size" is only as good
+as the fills the model assumes, so a simulator biased toward generous fills would loosen
+a pre-registered condition without anyone editing a threshold. An acceptance that only a
+passing instrument can produce is not an acceptance — each of these was chartered so that
+a failing result was a legitimate deliverable, and in the fill simulator's case a failing
+result is what it delivered, which then cost a live cost-model parameter set by dated
+amendment (§2.4, §5.5).
+
 ## 4.3 Worked example: retuning a gate without flattering anyone (D-092)
 
 This is the one gate-threshold change made after pre-registration, shown in full

@@ -19,17 +19,51 @@ therefore evidence against *gross* leakage, not proof of none; moderate leakage 
 to the statistical gates (DSR, PBO, purged CV) and the Prosecutor. Recorded so no reader
 — and no future session of this project — mistakes the gate for more than it is.
 
-## 8.2 Cost realism is bounded by what has been measured
+## 8.2 Cost realism is bounded by what has been measured — and one bound is currently breached
 
-Spread and volatility parameters are measured from our own recorded books (RULES
-Amendment 4), but: the impact coefficient is a literature-anchored guess held above its
-cited band until live fills exist (RULES §3; D-068); maker adverse selection defaults to
-the half-spread until real markouts replace it (D-068); the time-of-day profile is flat
-because the fixture window covered 4 of 24 UTC hours and inventing the shape would be
-worse (Amendment 4, bound 2); and the fill simulator's validation against held-out
-recorded trades is an open acceptance at skeleton time (PROGRESS Phase 2). Until that
-validation reports, every backtest consumes a cost model that is *designed* conservative
-but not yet *proven* unbiased.
+Volatility and volume parameters are measured from our own recorded trades, and spread
+parameters from our own recorded books where that measurement survived audit (RULES
+Amendments 4 and 5). The limitations, most serious first:
+
+* **The as-shipped fill pipeline is measurably optimistic on two of three D1 symbols,
+  right now.** The fill-simulation validation (§5.4) found it filling BTC-USD orders
+  **+4.708 bps** and ETH-USD **+4.365 bps** better than the venue actually did — not
+  because the fill arithmetic is wrong (on a coherent book it is exact) but because the
+  recorded L2 book stream is depth-capped with no removal events, so the reconstruction
+  it consumes degrades between snapshots. RULES Amendment 5 reverted those symbols'
+  spread parameters to the pre-registered guesses, which raises modelled cost — **but
+  the restored guesses do not cover the measured gap: 2.0 bps of guessed spread against
+  +4.7 bps of measured optimism on BTC-USD** (D-117). The honest statement is that
+  BTC-USD and ETH-USD backtest costs remain somewhat optimistic until the recorder is
+  fixed, and **any verdict produced before that fix must carry this caveat**, on the
+  tribute's own page as well as here.
+* **The fix is known and scheduled, not done.** It is to record deeper book levels
+  and/or the level-removal events the stream is missing — integrator work on the
+  recorder (`cornucopia/`), held for the first QC-green day *after* the 72-hour
+  acceptance run completes, because changing the recorder changes the data clock and
+  doing it mid-clock would damage the tape it is meant to improve (D-114;
+  `docs/turning-point.md` lane B4). Re-adopting measured spreads for those two symbols
+  then requires both that fix and a fresh run of the same validation harness scoring
+  the reconstruction VALIDATED on the symbol being adopted (RULES Amendment 5).
+* The **impact coefficient** is a literature-anchored guess held above its cited band
+  until live fills exist (RULES §3; D-068).
+* **Maker adverse selection** defaults to the full half-spread until real markouts
+  replace it — and the queue-position fill model could not be validated at all from the
+  fixture this project holds, because validating a passive fill needs a record of one of
+  our own passive orders and the fixture contains only anonymous public prints (D-068;
+  §5.4).
+* The **time-of-day profile** is flat because the fixture window covered 4 of 24 UTC
+  hours and inventing the shape would be worse (Amendment 4, bound 2).
+* Even the one **VALIDATED** symbol is validated narrowly: SOL-USD's clean sample is
+  small marketable orders against the touch (median $60, 95th percentile $4,391, deepest
+  walk three price levels), not the multi-level walk at size where a taker cost model
+  earns its keep (§5.4).
+
+An earlier draft of this section said that until the validation reported, every backtest
+consumed a cost model *designed* conservative but not yet *proven* unbiased. The
+validation has now reported, and on two of three symbols the delivered fills are biased
+in the flattering direction. That is the correction this list exists to state; the
+superseded wording stands in this file's git history rather than being quietly absent.
 
 ## 8.3 Breadth is real but the venues are narrow
 
