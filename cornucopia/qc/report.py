@@ -15,18 +15,33 @@ window is MISSING, the loudest failure. D3 (Kalshi) market tickers are
 discovered dynamically by the poller, so kalshi channels are audited
 observed-only: whatever was recorded must be schema-clean and gap-free at poll
 cadence, but the absence of a specific market is not a finding.
+
+Emission: a finished :class:`QCReport` renders twice — Markdown for humans,
+JSON for machines — from a single :meth:`QCReport.facts` traversal, and
+:func:`write_report_pair` puts both on disk in one call. See the "emission"
+section of :class:`QCReport` for why neither may ever be parsed out of the
+other.
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
 from dataclasses import dataclass, field
-from typing import Any, List, Mapping, Optional, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
 from ..recorder import schemas as S
 from ..recorder.feed import _CHANNEL_MAP
+
+# Version of the JSON sidecar's shape (``data/qc/YYYY-MM-DD.json``). Consumers
+# MUST branch on this rather than sniffing for keys. Bump on any change that
+# could break a reader: a removed/renamed key, a changed type, or a changed
+# meaning of an existing key. Adding a new optional key does not require a bump.
+QC_JSON_SCHEMA_VERSION = 1
 
 # universe channel key (cryptofeed naming) -> stored channel name. Reuses the
 # recorder's own map so a channel added there is immediately QC-covered.
@@ -115,52 +130,220 @@ class QCReport:
             f"({self.window_start:%Y-%m-%d %H:%M} → {self.window_end:%Y-%m-%d %H:%M} UTC)"
         )
 
+    # -- emission ------------------------------------------------------------
+    #
+    # The report is emitted twice: Markdown for humans, JSON for machines
+    # (``data/qc/YYYY-MM-DD.md`` and ``.json``). NEITHER is parsed out of the
+    # other — both are renderings of :meth:`facts`, one traversal of this
+    # object. That is the whole point: a dashboard that parsed the prose would
+    # silently start lying the day someone reworded a heading. The only thing
+    # a renderer may decide on its own is FORMATTING (how a timestamp is
+    # spelled, which sections a human wants); every FACT — which feeds exist,
+    # which silences count as findings, the verdict — is decided once, here.
+
+    def facts(self) -> Dict[str, Any]:
+        """Everything this report asserts, as one plain structure.
+
+        Values stay native (``pd.Timestamp``, ``bool``, ``int``) — serialization
+        to JSON-safe types happens in :meth:`to_dict`, so the Markdown renderer
+        can print a Timestamp the way a human reads it while the JSON prints
+        ISO-8601, without either of them re-deciding *what* is true.
+        """
+        feeds = [
+            {
+                "venue": f.venue,
+                "channel": f.channel,
+                "symbol": f.symbol,
+                "rows": f.rows,
+                # Observation vs expectation for this feed: `expected` is True
+                # for D1 universe feeds (which must be alive) and False for
+                # observed-only D3 feeds (which need not exist at all).
+                "expected": f.expected,
+                "existed_before_window": f.existed_before_window,
+                "ok": f.ok,
+                "schema_ok": f.schema_ok,
+                "schema_error": f.schema_error,
+                "findings": [_gap_facts(g) for g in f.findings],
+                "edge_notes": [_gap_facts(g) for g in f.edge_notes],
+            }
+            for f in self.feeds
+        ]
+        missing = [
+            {"venue": venue, "channel": channel, "symbol": symbol}
+            for venue, channel, symbol in self.missing
+        ]
+        return {
+            "report_date": self.window_end,  # the report's filename stem
+            "window_start": self.window_start,
+            "window_end": self.window_end,
+            "window_hours": (self.window_end - self.window_start).total_seconds() / 3600.0,
+            "ok": self.ok,
+            "verdict": "OK" if self.ok else "FAIL",
+            "summary": self.summary(),
+            "counts": {
+                "feeds_audited": len(feeds),
+                "feeds_expected_present": sum(1 for f in feeds if f["expected"]),
+                "feeds_observed_only": sum(1 for f in feeds if not f["expected"]),
+                "missing": len(missing),
+                "feeds_with_findings": sum(1 for f in feeds if f["findings"]),
+                "gap_findings": sum(len(f["findings"]) for f in feeds),
+                "edge_notes": sum(len(f["edge_notes"]) for f in feeds),
+                "schema_breaches": sum(1 for f in feeds if not f["schema_ok"]),
+            },
+            "missing": missing,
+            "feeds": feeds,
+            # The 72h continuity clock the Phase 0 acceptance reads is NOT
+            # computed anywhere in this package — nothing here knows when
+            # continuous recording began, only what fell inside the audit
+            # window. The key is present and null on purpose: a consumer must
+            # render "not computed" rather than synthesize a clock from the
+            # window bounds, which would be a 24h fact wearing a 72h label.
+            "continuity_clock": None,
+        }
+
+    def to_dict(self) -> Dict[str, Any]:
+        """JSON-safe form of :meth:`facts` — the sidecar's payload.
+
+        Timestamps become ISO-8601 strings and nothing else changes shape: this
+        is a serializer, not a second opinion about the audit.
+        """
+        facts = self.facts()
+        facts["report_date"] = f"{facts['report_date']:%Y-%m-%d}"
+        facts["window_start"] = _iso(facts["window_start"])
+        facts["window_end"] = _iso(facts["window_end"])
+        for feed in facts["feeds"]:
+            for key in ("findings", "edge_notes"):
+                feed[key] = [
+                    {**gap, "start": _iso(gap["start"]), "end": _iso(gap["end"])}
+                    for gap in feed[key]
+                ]
+        # schema_version leads the file so a consumer can dispatch on it before
+        # reading anything else.
+        payload = {"schema_version": QC_JSON_SCHEMA_VERSION}
+        payload.update(facts)
+        return payload
+
+    def to_json(self, indent: int = 2) -> str:
+        # ensure_ascii (the default) keeps the file pure ASCII, so it parses
+        # identically whatever locale the reader's machine is set to — the
+        # summary line contains a non-ASCII arrow.
+        return json.dumps(self.to_dict(), indent=indent, sort_keys=False)
+
     def to_markdown(self) -> str:
+        facts = self.facts()
         lines = [
-            f"# QC report — {self.window_end:%Y-%m-%d}",
+            f"# QC report — {facts['report_date']:%Y-%m-%d}",
             "",
-            f"Window: {self.window_start} → {self.window_end}",
-            f"Result: **{'OK' if self.ok else 'FAIL'}**",
+            f"Window: {facts['window_start']} → {facts['window_end']}",
+            f"Result: **{facts['verdict']}**",
             "",
         ]
-        if self.missing:
+        if facts["missing"]:
             lines.append("## MISSING expected feeds (no rows in window)")
-            for venue, channel, symbol in self.missing:
-                lines.append(f"- {venue} {channel} {symbol}")
+            for m in facts["missing"]:
+                lines.append(f"- {m['venue']} {m['channel']} {m['symbol']}")
             lines.append("")
         lines.append("## Feeds")
         lines.append("")
         lines.append("| venue | channel | symbol | rows | gaps | schema |")
         lines.append("|---|---|---|---:|---:|---|")
-        for f in self.feeds:
-            schema = "ok" if f.schema_ok else "BREACH"
+        for f in facts["feeds"]:
+            schema = "ok" if f["schema_ok"] else "BREACH"
             lines.append(
-                f"| {f.venue} | {f.channel} | {f.symbol} | {f.rows} | {len(f.findings)} | {schema} |"
+                f"| {f['venue']} | {f['channel']} | {f['symbol']} | {f['rows']} "
+                f"| {len(f['findings'])} | {schema} |"
             )
-        gapped = [f for f in self.feeds if f.findings]
+        gapped = [f for f in facts["feeds"] if f["findings"]]
         if gapped:
             lines.append("")
             lines.append("## Gap detail")
             for f in gapped:
-                for g in f.findings:
-                    lines.append(f"- {f.venue} {f.channel} {f.symbol}: {g.start} → {g.end} ({g.seconds:.0f}s, {g.kind})")
-        noted = [f for f in self.feeds if f.edge_notes]
+                lines.extend(_gap_lines(f, f["findings"]))
+        noted = [f for f in facts["feeds"] if f["edge_notes"]]
         if noted:
             lines.append("")
             lines.append("## Edge notes (informational, not findings — D-103)")
             lines.append("Window edges where the feed verifiably did not exist yet")
             lines.append("(leading) or legitimately ended (trailing, observed-only feeds).")
             for f in noted:
-                for g in f.edge_notes:
-                    lines.append(f"- {f.venue} {f.channel} {f.symbol}: {g.start} → {g.end} ({g.seconds:.0f}s, {g.kind})")
-        breached = [f for f in self.feeds if not f.schema_ok]
+                lines.extend(_gap_lines(f, f["edge_notes"]))
+        breached = [f for f in facts["feeds"] if not f["schema_ok"]]
         if breached:
             lines.append("")
             lines.append("## Schema breaches")
             for f in breached:
-                lines.append(f"- {f.venue} {f.channel} {f.symbol}: {f.schema_error}")
+                lines.append(f"- {f['venue']} {f['channel']} {f['symbol']}: {f['schema_error']}")
         lines.append("")
         return "\n".join(lines)
+
+
+def _gap_facts(gap: Gap) -> Dict[str, Any]:
+    return {
+        "start": gap.start,
+        "end": gap.end,
+        "seconds": gap.seconds,
+        "kind": gap.kind,  # interior | leading | trailing (D-103)
+    }
+
+
+def _gap_lines(feed: Mapping[str, Any], gaps: List[Mapping[str, Any]]) -> List[str]:
+    return [
+        f"- {feed['venue']} {feed['channel']} {feed['symbol']}: "
+        f"{g['start']} → {g['end']} ({g['seconds']:.0f}s, {g['kind']})"
+        for g in gaps
+    ]
+
+
+def _iso(ts: Optional[pd.Timestamp]) -> Optional[str]:
+    return None if ts is None else pd.Timestamp(ts).isoformat()
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` so no reader can ever see it half-written.
+
+    Temp-file-plus-``os.replace``: the rename is atomic within a filesystem, so
+    a crash mid-write leaves the temp file behind and the real path either
+    absent or holding the PREVIOUS complete report — never a truncated one. A
+    dashboard reading a half-flushed JSON would fail to parse; a human reading a
+    half-flushed Markdown would read a report whose FAIL section had not been
+    written yet, which is the worse of the two.
+    """
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
+def write_report_pair(report: QCReport, directory: Path) -> Tuple[Path, Path]:
+    """Emit both renderings of ``report`` into ``directory``; return (json, md).
+
+    Ordering is deliberate and is the second half of the atomicity argument.
+    Both texts are rendered BEFORE anything is written, so a rendering bug
+    leaves neither file rather than a mismatched pair. Then the JSON lands
+    first: the only asymmetry a crash between the two writes can produce is a
+    machine record with no human twin — loud and obvious to anyone opening the
+    directory. The reverse order could leave a Markdown report that reads
+    complete and OK while every machine consumer sees nothing for that date,
+    and "the dashboard is blank" is a far quieter failure than "the report is
+    missing".
+
+    The filename stem comes from the report's own ``window_end``, not from a
+    caller-supplied clock, so the date on the file can never disagree with the
+    date inside it.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    stem = f"{report.window_end:%Y-%m-%d}"
+    json_path = directory / f"{stem}.json"
+    md_path = directory / f"{stem}.md"
+
+    json_text = report.to_json()
+    md_text = report.to_markdown()
+
+    _atomic_write_text(json_path, json_text)
+    _atomic_write_text(md_path, md_text)
+    return json_path, md_path
 
 
 def expected_d1_feeds(universe: Mapping[str, Any]) -> List[FeedId]:
