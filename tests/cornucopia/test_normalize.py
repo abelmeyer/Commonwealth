@@ -35,23 +35,13 @@ def test_event_ts_imputed_when_exchange_ts_missing():
     assert row[S.EVENT_TS] == row[S.KNOWN_TS] == EXPECTED_KNOWN
 
 
-def test_book_snapshot_emits_all_levels():
-    book = make_book(delta=None, bids={100.0: 2.0, 99.5: 1.0}, asks={100.5: 3.0})
-    rows = N.normalize_book(book, RECEIPT_EPOCH)
-    assert len(rows) == 3
-    assert all(r[S.IS_SNAPSHOT] for r in rows)
-    assert {r[S.SIDE] for r in rows} == {"bid", "ask"}
-    bid = next(r for r in rows if r[S.PRICE] == 100.0)
-    assert bid[S.SIDE] == "bid" and bid[S.SIZE] == 2.0
-
-
-def test_book_delta_preserves_zero_size_removal():
-    book = make_book(delta={"bid": [(100.0, 0.0)], "ask": [(101.0, 5.0)]})
-    rows = N.normalize_book(book, RECEIPT_EPOCH)
-    assert len(rows) == 2
-    assert all(not r[S.IS_SNAPSHOT] for r in rows)
-    removal = next(r for r in rows if r[S.SIDE] == "bid")
-    assert removal[S.SIZE] == 0.0  # a level removal is kept verbatim
+def test_the_book_has_no_stateless_normalizer():
+    """D-114: the L2 book cannot be normalized one message at a time, so there is
+    deliberately nothing here to reach for. Book rows come from
+    ``cornucopia.recorder.bookdiff.BookDiffer`` — see tests/cornucopia/test_bookdiff.py.
+    """
+    assert not hasattr(N, "normalize_book")
+    assert S.CHANNEL_BOOK not in N.NORMALIZERS
 
 
 def test_funding_handles_optional_mark_price():

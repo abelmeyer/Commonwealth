@@ -35,6 +35,7 @@ from pandera.errors import SchemaError, SchemaErrors  # noqa: E402
 
 from cornucopia.recorder import normalize as N  # noqa: E402
 from cornucopia.recorder import schemas as S  # noqa: E402
+from cornucopia.recorder.bookdiff import BookDiffer, top_levels  # noqa: E402
 
 pytestmark = pytest.mark.property
 
@@ -291,8 +292,11 @@ def test_an_unknown_channel_is_an_error_not_a_pass(channel):
     receipt=EPOCHS,
     venue=venues,
     symbol=symbols,
-    bids=st.dictionaries(prices, sizes, min_size=1, max_size=3),
-    asks=st.dictionaries(prices, sizes, min_size=1, max_size=3),
+    # positive sizes only: a zero-size level in the venue's book means "absent",
+    # and the recorder collapses the two on purpose (a reader cannot tell them
+    # apart, so the recorder must not pretend it can).
+    bids=st.dictionaries(prices, positive_sizes, min_size=1, max_size=3),
+    asks=st.dictionaries(prices, positive_sizes, min_size=1, max_size=3),
 )
 def test_normalized_book_snapshots_always_satisfy_the_schema_and_the_clock(
     event, receipt, venue, symbol, bids, asks
@@ -312,7 +316,7 @@ def test_normalized_book_snapshots_always_satisfy_the_schema_and_the_clock(
         delta=None,
         book=SimpleNamespace(bids=bids, asks=asks),
     )
-    rows = N.normalize_book(book, receipt)
+    rows = BookDiffer(record_depth=None, snapshot_seconds=None).normalize(book, receipt)
     assert len(rows) == len(bids) + len(asks)
 
     expected_known = pd.Timestamp(receipt, unit="s", tz="UTC")
@@ -393,29 +397,53 @@ def test_normalized_funding_and_open_interest_satisfy_their_schemas(
     receipt=EPOCHS,
     venue=venues,
     symbol=symbols,
-    bid_levels=st.lists(st.tuples(prices, sizes), min_size=0, max_size=3),
-    ask_levels=st.lists(st.tuples(prices, sizes), min_size=0, max_size=3),
+    depth=st.one_of(st.none(), st.integers(min_value=1, max_value=4)),
+    books=st.lists(
+        st.tuples(
+            st.dictionaries(prices, positive_sizes, min_size=0, max_size=6),
+            st.dictionaries(prices, positive_sizes, min_size=0, max_size=6),
+        ),
+        min_size=1,
+        max_size=8,
+    ),
 )
-def test_normalized_book_deltas_preserve_zero_size_level_removals(
-    event, receipt, venue, symbol, bid_levels, ask_levels
+def test_recorded_book_stream_reconstructs_the_top_n_for_any_sequence_of_books(
+    event, receipt, venue, symbol, depth, books
 ):
-    """A size of 0 is a level *removal*, not a missing value: drop it and the
-    book cannot be reconstructed, which is the whole point of recording L2."""
-    assume(bid_levels or ask_levels)
-    book = SimpleNamespace(
-        exchange=venue,
-        symbol=symbol,
-        timestamp=event,
-        delta={"bid": bid_levels, "ask": ask_levels},
-        book=SimpleNamespace(bids={}, asks={}),
-    )
-    rows = N.normalize_book(book, receipt)
-    assert len(rows) == len(bid_levels) + len(ask_levels)
-    assert all(row[S.IS_SNAPSHOT] is False for row in rows)
+    """The property D-114 broke: a recorded book stream must be *reconstructable*.
 
-    emitted = [(row[S.SIDE], row[S.PRICE], row[S.SIZE]) for row in rows]
-    expected = [("bid", float(p), float(s)) for p, s in bid_levels]
-    expected += [("ask", float(p), float(s)) for p, s in ask_levels]
-    assert emitted == expected
+    For ANY sequence of book states the venue hands us, folding the emitted rows
+    with the reader's own last-write-wins semantics must reproduce the recorded
+    top-N exactly — which requires an explicit size-0 row for every level that
+    leaves, including levels pushed out of the depth window rather than cancelled
+    by the venue. The shipped recorder wrote the venue's delta verbatim and had
+    no way to emit those, so a reader accumulated every price ever quoted.
+    """
+    differ = BookDiffer(record_depth=depth, snapshot_seconds=None)
+    state = {"bid": {}, "ask": {}}
 
-    S.validate(S.CHANNEL_BOOK, pd.DataFrame(rows))
+    for i, (bids, asks) in enumerate(books):
+        book = SimpleNamespace(
+            exchange=venue,
+            symbol=symbol,
+            timestamp=event,
+            delta={"bid": [], "ask": []},  # contents deliberately never read
+            book=SimpleNamespace(bids=bids, asks=asks),
+        )
+        rows = differ.normalize(book, receipt + i)
+        if rows:
+            S.validate(S.CHANNEL_BOOK, pd.DataFrame(rows))
+        for row in rows:
+            if row[S.IS_SNAPSHOT] and row is rows[0]:
+                state = {"bid": {}, "ask": {}}
+            if row[S.SIZE] > 0:
+                state[row[S.SIDE]][row[S.PRICE]] = row[S.SIZE]
+            else:
+                state[row[S.SIDE]].pop(row[S.PRICE], None)
+
+        assert state == {
+            "bid": top_levels(bids, "bid", depth),
+            "ask": top_levels(asks, "ask", depth),
+        }
+        if depth is not None:
+            assert len(state["bid"]) <= depth and len(state["ask"]) <= depth
