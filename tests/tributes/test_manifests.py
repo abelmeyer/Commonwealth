@@ -72,3 +72,52 @@ def test_manifest_is_a_draft_that_never_registered(path):
     assert data["status"] == "draft"
     assert data["trials_at_entry"] == 0
     assert data["capacity_estimate_usd"] is None  # filled by the Arena, later
+
+
+@pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.name)
+def test_draft_manifest_carries_no_holdout_snapshot(path):
+    """The holdout boundary is crystallized BY intake at registration and
+    written back into the file (D-120). A draft that ships one is either
+    claiming a registration that never happened or asserting a boundary it
+    chose for itself — and RULES §1 exists so nobody chooses their own."""
+    data = parse_frontmatter(path.read_text(encoding="utf-8"))
+    assert "holdout_snapshot" not in data
+    assert data["holdout_period"] == "LOCKED"
+
+
+@pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.name)
+def test_kill_criteria_are_machine_readable_single_key_thresholds(path):
+    """Kill criteria are pre-registration commitments, so they have to be
+    checkable without a human reading prose: each entry is one
+    ``{name: threshold}`` mapping."""
+    data = parse_frontmatter(path.read_text(encoding="utf-8"))
+    criteria = data["kill_criteria"]
+    assert isinstance(criteria, list) and criteria
+    for entry in criteria:
+        assert isinstance(entry, dict) and len(entry) == 1, entry
+        [(name, value)] = entry.items()
+        assert isinstance(name, str) and name
+        assert isinstance(value, (int, float)) and not isinstance(value, bool), entry
+
+
+def test_h3_kill_criteria_are_pinned_at_their_pre_registered_values():
+    """H3's thresholds were derived from its mechanism paragraph before any
+    return series was computed (manifest, "Why each pre-committed threshold
+    is where it is"). Pinning them here makes a later quiet loosening — the
+    single most valuable thing a pre-registration can prevent — show up as a
+    failing test rather than as a diff nobody reads."""
+    [path] = [p for p in MANIFESTS if p.name.startswith("T-0004")]
+    data = parse_frontmatter(path.read_text(encoding="utf-8"))
+    merged = {k: v for entry in data["kill_criteria"] for k, v in entry.items()}
+    assert merged == {
+        "dsr_below": 0.0,
+        "pbo_above": 0.5,
+        "live_dd_pct": 8,
+        "cascade_events_below": 30,
+        "net_edge_bps_below": 0.0,
+        "conditional_lift_ratio_below": 1.5,
+        "severity_slope_below": 0.0,
+        "reversal_half_life_above_min": 120,
+    }
+    assert data["predicted_sign"] == "positive"
+    assert data["horizon"] == "30m"
