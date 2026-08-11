@@ -16,7 +16,13 @@ import yaml
 from ..recorder.alerts import SlackAlerter
 from .arctic_reader import ArcticReader
 from .config import QCConfig
-from .report import QCReport, expected_d1_feeds, qc_report, recorder_health
+from .report import (
+    QCReport,
+    expected_d1_feeds,
+    qc_report,
+    recorder_health,
+    write_report_pair,
+)
 
 log = logging.getLogger("qc")
 
@@ -30,7 +36,14 @@ def _expected(config: QCConfig):
 
 
 def run_once(config: QCConfig, now: Optional[pd.Timestamp] = None) -> QCReport:
-    """One full QC pass: audit, write the markdown report, alert the summary."""
+    """One full QC pass: audit, write both report renderings, alert the summary.
+
+    Two files land per run, from one audit and one report object: the Markdown
+    a human reads and the JSON a machine reads (``write_report_pair``). The
+    JSON is not a summary of the Markdown and the Markdown is not a pretty-print
+    of the JSON — parsing either out of the other is what this exists to
+    prevent.
+    """
     now = now if now is not None else pd.Timestamp.now(tz="UTC")
     window_start = now - pd.Timedelta(hours=config.window_hours)
     reader = ArcticReader(config.arctic_uri)
@@ -39,10 +52,8 @@ def run_once(config: QCConfig, now: Optional[pd.Timestamp] = None) -> QCReport:
         chunk=pd.Timedelta(minutes=config.chunk_minutes),
     )
 
-    config.report_dir.mkdir(parents=True, exist_ok=True)
-    path = config.report_dir / f"{now:%Y-%m-%d}.md"
-    path.write_text(report.to_markdown())
-    log.info("QC report written to %s", path)
+    json_path, md_path = write_report_pair(report, config.report_dir)
+    log.info("QC report written to %s (+ machine-readable %s)", md_path, json_path)
 
     SlackAlerter(config.slack_webhook_url).send(
         title="Nightly QC",
