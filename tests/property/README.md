@@ -188,8 +188,11 @@ an absent one already raised; both derive from a new `UnusableReadingError` base
 so a caller can treat "the snapshot could not answer" as one case. A non-finite
 *threshold* is refused at construction for the same reason, one step earlier —
 it is authored, not measured, so no outage excuses it.
-`observatory.memo_records.predicate_gauges` is unaffected: it already screened
-`None`/NaN into an explicit "no data" gauge before calling here.
+`observatory.memo_records.predicate_gauges` — the one caller that must answer
+rather than raise — already screened `None`/NaN into an explicit "no data"
+gauge before calling here, and its screen was widened in the same commit to
+match the new refusal exactly (±inf, non-numbers, bools), so a memo render
+still cannot raise.
 
 ### 4. `test_costs.py::test_no_wellformed_cost_parameterisation_ever_pays_you_to_trade` — FIXED
 
