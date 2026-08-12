@@ -63,8 +63,13 @@ def warden_run(
 
     Every record is evaluated against the SAME ``readings`` mapping — the
     Warden runs once per night over the whole Cryochamber, not once per
-    tribute against a bespoke fetch, so a metric outage is visible as
-    ``MissingReadingError`` for every record that references it rather than
-    silently skipping just one.
+    tribute against a bespoke fetch, so a metric outage is visible as an
+    ``UnusableReadingError`` for every record that references it rather than
+    silently skipping just one. An outage comes in two shapes and both raise:
+    the metric is absent (``MissingReadingError``) or it is present but not a
+    finite number (``UnmeasurableReadingError`` — NaN is what the analytics
+    return when they cannot compute, and a bare comparison would answer
+    False for five operators and True for ``!=``, tripping an all-``!=``
+    record straight into the Arena on no data).
     """
     return tuple(evaluate_cryo_record(record, readings) for record in records)

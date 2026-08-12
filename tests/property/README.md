@@ -108,20 +108,22 @@ To turn the suite on, an integrator adds `-r requirements-property.txt` to the
 | `test_trial_counter.py` | N never decreases under any interleaving of register / soft-delete / fail / read — driven by a `RuleBasedStateMachine` over generated operation sequences; family × district scopes partition the global count; a refused registration moves the counter in neither direction; pagination never truncates the count |
 | `test_schemas.py` | A conforming frame survives validation unchanged; validation is idempotent; any extra column, any missing column, any out-of-bound value is rejected; an unknown channel raises rather than validating everything; and `normalize_* → validate` holds the two-timestamp rule on every emitted row — `known_ts` is always the receipt time and `event_ts_imputed` is true exactly when the venue gave no timestamp |
 | `test_allocator.py` | The ladder is monotone in drawdown on **any pair** of inputs, and every multiplier matches SPEC §11's inclusive −5%/−8% rungs re-derived independently; the ladder conserves weight between the book and cash (`sum(weights) + cash_weight == 1`, *not* `sum(weights) == 1`); **deepening one pod's drawdown never levers up its neighbours**; risk-parity weights sum to 1, are never negative, and are scale-invariant; uncorrelated pods get the closed-form inverse-volatility weights; an allocation always accounts for the whole book; a reported rung always matches the weight the pod actually got; a backdated `as_of` is always refused |
-| `test_costs.py` | The shipped parameter table never returns a negative cost at any asset × size × urgency × hour, and **no well-formed parameterisation should either** (strict xfail — see below); a larger order is never cheaper than a smaller one; urgency blends the two legs linearly at every point, not just at the endpoints; impact scales as *exactly* the square root of notional (`k²` size → `k` impact); the hour of day reaches cost only through the spread multiplier; the taker fee never falls below the maker fee at any volume tier; a NaN size or an out-of-range urgency is always refused |
+| `test_costs.py` | The shipped parameter table never returns a negative cost at any asset × size × urgency × hour, and **no well-formed parameterisation does either** (was a strict xfail — see below); a larger order is never cheaper than a smaller one; urgency blends the two legs linearly at every point, not just at the endpoints; impact scales as *exactly* the square root of notional (`k²` size → `k` impact); the hour of day reaches cost only through the spread multiplier; the taker fee never falls below the maker fee at any volume tier; a NaN size or an out-of-range urgency is always refused |
 | `test_turnover.py` | The chord penalty **never undercharges the Arena cost model anywhere in its sampled span** — the claim the pod optimizer's honesty reduces to, and the half `tests/allocator/test_turnover.py` cannot reach because a chord is exact at a knot by construction; exactness at every knot (so "never undercharges" is not satisfied by `+inf`); convexity on every chord of the domain, since cvxpy's epigraph lift is only equivalent to the penalty if it really is a max of lines; trading more never costs less; not trading is exactly free; any trade past the sampled span is refused rather than extrapolated (the one direction a chord falls *below* a convex curve), while `cost_model_value` deliberately keeps answering; no hand-typed cost curve can enter as a parameter table |
 | `test_pod_optimizer.py` | Every solved program respects the gross cap, net band and per-name limit it declared — none of which is re-checked on the way out today, because `PodOptimization.gross` is *measured* from the solution rather than verified against the cap; the penalty charged always bounds the cost model at the same weights; reported turnover is the distance actually travelled; the objective re-adds from its own three terms; a factor band holds in exposure space (the one constraint whose breach is invisible in the weight vector); a penalty too short to price the permitted trades, an unpriced name, and anything that is not a factory-built `TurnoverPenalty` are all refused. **Skips twice — hypothesis and cvxpy (D-031/D-088).** |
 | `test_rotation.py` | **No two rotations are ever closer than the pre-registered window, under any generated label/date/confidence sequence** — RULES §5's "≤ 1 structural rotation / 2 weeks" is a claim about paths, and a path is where a carried `last_rotation_on` fails to advance; a signal that never earns a rotation leaves the regime *and the rotation clock* exactly where they were; the book is only ever positioned for a label the signal actually carried; every rotation states a cause and a qualifying run; the walk is pure; a non-increasing history is refused. Plus the pipeline consequence no property covered before: `allocate` **with a rotation table attached** still satisfies `sum(weights) + cash == 1`, and the allocated total never exceeds the regime's absolute gross |
-| `test_factors.py` | Ledoit-Wolf: the intensity is always a valid mixing weight in `[0, 1]`, the trace is preserved exactly, the result is symmetric PSD (an indefinite Σ makes the pod program unbounded along the negative eigendirection), `K=1` returns the exact closed form, and the intensity is scale-invariant. Attribution: a target built as an exact linear combination of the factors recovers its loadings with R² of 1; a target projected onto the orthogonal complement of `[1 | F]` attributes to none of them, *exactly*; the bookkeeping identity `total == alpha·n + Σ contributions + residual` holds on arbitrary inputs; a flat return **should never be reported as repackaged beta** (strict xfail — see below); an underdetermined regression is refused rather than answered. And the lookahead tripwire: **appending rows with `known_ts > eval_ts` never moves any exposure, bit for bit** |
-| `test_lifecycle_warden.py` | A predicate always answers what its manifest grammar says, checked against an independently written operator table; a missing reading always raises rather than answering; **a NaN reading should too** (strict xfail — see below); a verdict trips on ALL predicates, never ANY, and the satisfied/unsatisfied sets partition the record's own list; `tripped` is never vacuous; the nightly run is a pure function of one shared snapshot and ignores metrics the record never named; a freeze with no thaw condition can never be recorded; a revival window is accepted exactly when it contains the death period, re-derived independently; every revival spends exactly one trial with `kind="revival"`, and a refused one spends none; a `DeathRecord` can never be walked through the revival path |
+| `test_factors.py` | Ledoit-Wolf: the intensity is always a valid mixing weight in `[0, 1]`, the trace is preserved exactly, the result is symmetric PSD (an indefinite Σ makes the pod program unbounded along the negative eigendirection), `K=1` returns the exact closed form, and the intensity is scale-invariant. Attribution: a target built as an exact linear combination of the factors recovers its loadings with R² of 1; a target projected onto the orthogonal complement of `[1 | F]` attributes to none of them, *exactly*; the bookkeeping identity `total == alpha·n + Σ contributions + residual` holds on arbitrary inputs; a flat return is **never reported as repackaged beta** (was a strict xfail — see below); an underdetermined regression is refused rather than answered. And the lookahead tripwire: **appending rows with `known_ts > eval_ts` never moves any exposure, bit for bit** |
+| `test_lifecycle_warden.py` | A predicate always answers what its manifest grammar says, checked against an independently written operator table; a missing reading always raises rather than answering; **a NaN reading does too** (was a strict xfail — see below); a verdict trips on ALL predicates, never ANY, and the satisfied/unsatisfied sets partition the record's own list; `tripped` is never vacuous; the nightly run is a pure function of one shared snapshot and ignores metrics the record never named; a freeze with no thaw condition can never be recorded; a revival window is accepted exactly when it contains the death period, re-derived independently; every revival spends exactly one trial with `kind="revival"`, and a refused one spends none; a `DeathRecord` can never be walked through the revival path |
 
-## Open findings
+## Findings — all four fixed, all four kept as armour
 
-Three strict xfails live in this suite, plus one finding already fixed. Each is a
-real defect this suite found, left unfixed on purpose: `strict=True` means the
-moment somebody fixes it the test XPASSes and **fails the suite**, which is the
-reminder to delete it. A worker session owns `tests/property/` and does not edit
-other tracks' packages.
+This suite found four real defects and carried three of them as strict xfails
+(`strict=True` means the moment somebody fixes it the test XPASSes and **fails
+the suite**, which is the reminder to come back). All four are now fixed and
+every one of the properties is a **live regression test**, kept rather than
+deleted: three of the four were invisible to the example-based suites that
+covered the same functions, and a defect found by a quantifier is one that only
+a quantifier will catch again.
 
 ### 1. `test_reconcile.py::test_a_side_or_symbol_flip_is_reported` — FIXED, kept as armour
 
@@ -131,7 +133,7 @@ side and a SELL on the venue's — same `venue_fill_id`, same quantity, same pri
 `SIDE_MISMATCH`/`SYMBOL_MISMATCH` categories; the property is kept as permanent
 regression armour rather than deleted, and is no longer an xfail.
 
-### 2. `test_factors.py::test_a_flat_return_is_never_reported_as_repackaged_beta`
+### 2. `test_factors.py::test_a_flat_return_is_never_reported_as_repackaged_beta` — FIXED
 
 A return series that **never moved** is reported as repackaged beta, with an R²
 computed entirely from floating-point dust.
@@ -150,9 +152,17 @@ search over flat targets flags roughly a third of them.
 beta is reported as such"). A tribute that was flat over the attribution window —
 fully hedged, benched, or simply not filled — is convicted of disguised beta on
 no evidence at all, and a reported R² of 1.00 makes the conviction look
-unanswerable. Fix is a design call for the owner of `factors/`.
+unanswerable.
 
-### 3. `test_lifecycle_warden.py::test_an_unmeasurable_reading_is_never_silently_answered`
+Fixed 2026-08-12 by the owner of `factors/`: degeneracy is now tested against a
+floor derived from the target's own scale — `n³·ε²·max|y|²`, the most squared
+deviation a constant series can accumulate through the rounding of its own mean
+— instead of an exact `ss_tot == 0.0`. A degenerate target reports `r_squared`
+NaN and `is_repackaged_beta` False. Whether a NaN R² should read as *unknown*
+rather than *not repackaged* is a separate open finding (`tests/redteam_ii` F3)
+and was deliberately left alone.
+
+### 3. `test_lifecycle_warden.py::test_an_unmeasurable_reading_is_never_silently_answered` — FIXED
 
 A NaN reading is answered silently instead of raising, and for `!=` it answers
 **True**.
@@ -170,10 +180,18 @@ Both directions are the failure the module's own docstring refuses: five
 operators answer False (silently "stalling a revival that should have happened"),
 and `!=` answers True — so a record whose predicates are all `!=` **auto-trips on
 missing data**, and SPEC §9's trip path is automatic re-entry to the Arena, which
-increments the RULES §7 trial counter irreversibly. Fix is a design call for the
-owner of `lifecycle/`.
+increments the RULES §7 trial counter irreversibly.
 
-### 4. `test_costs.py::test_no_wellformed_cost_parameterisation_ever_pays_you_to_trade`
+Fixed 2026-08-12 by the owner of `lifecycle/`: a reading that is not a finite
+number now raises `UnmeasurableReadingError`, alongside the `MissingReadingError`
+an absent one already raised; both derive from a new `UnusableReadingError` base
+so a caller can treat "the snapshot could not answer" as one case. A non-finite
+*threshold* is refused at construction for the same reason, one step earlier —
+it is authored, not measured, so no outage excuses it.
+`observatory.memo_records.predicate_gauges` is unaffected: it already screened
+`None`/NaN into an explicit "no data" gauge before calling here.
+
+### 4. `test_costs.py::test_no_wellformed_cost_parameterisation_ever_pays_you_to_trade` — FIXED
 
 `costs.aggregate.cost` returns a **negative** `bps_expected` for well-formed,
 non-negative parameters.
@@ -194,8 +212,22 @@ the fixture that "happens to agree", D-110's exact shape.
 Consequence: `arena.fills.build_market_fill` prices a taking fill at
 `ref_price * (1 + side.sign * bps_expected/1e4)`, so a negative bps fills a buy
 *below* reference — the Arena pays the strategy to trade — while the same fill's
-`cost_usd` takes `abs(bps_expected)` and reports a positive cost. Fix is a design
-call for the owner of `costs/`.
+`cost_usd` takes `abs(bps_expected)` and reports a positive cost.
+
+Fixed 2026-08-12 by the owner of `costs/`, and deliberately not with a clamp on
+the result. The maker leg's earned half-spread is netted against adverse
+selection down to zero and no further (`maker_fee + max(0, adverse −
+half_spread) + impact`): the aggregate prices execution of an alpha-driven
+order with no fill-probability term, so crediting net spread capture asserts a
+market-making P&L it has not measured — and one blended scalar consumed as both
+a signed price adjustment on a *taking* fill and an `abs()` cost cannot express
+a genuine rebate anyway. Where the floor binds, `cost` warns
+(`ModelledRebateWarning`) rather than correcting silently; a negative value
+surviving to the return (reachable only from a signed fee override or a
+non-finite parameter) raises `NegativeCostError`. The shipped table is
+bit-for-bit unchanged, `allocator.turnover` translates the new refusal into its
+own "pays you to trade" `PolicyError`, and the direction is conservative, so
+RULES §3 permits it without an amendment.
 
 ## The one invariant worth reading twice
 
