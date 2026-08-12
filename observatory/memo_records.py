@@ -26,6 +26,7 @@ build them:
 from __future__ import annotations
 
 import math
+import numbers
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Tuple
 
@@ -104,12 +105,22 @@ class PredicateGauge:
 
 
 def _is_missing(value: Any) -> bool:
-    """True for ``None`` or NaN — both mean "no usable reading", not "0"."""
-    if value is None:
+    """True for anything that is not a finite number — "no usable reading", not "0".
+
+    Mirrors ``lifecycle.predicates``'s measurability test exactly, and must
+    keep doing so: everything this screens out is something
+    ``evaluate_predicate`` refuses (``UnmeasurableReadingError``), and the
+    contract of this module is that a report generator renders an explicit
+    "no data" gauge instead of raising. ``None`` and NaN are the common
+    cases; ±inf is a computation that blew up rather than a measurement, and
+    a ``bool`` would compare as 0/1 against a threshold and gauge with total
+    confidence.
+    """
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
         return True
     try:
-        return math.isnan(float(value))
-    except (TypeError, ValueError):
+        return not math.isfinite(float(value))
+    except (TypeError, ValueError):  # pragma: no cover - a Real that will not convert
         return True
 
 

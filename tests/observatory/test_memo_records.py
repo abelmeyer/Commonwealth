@@ -190,6 +190,22 @@ def test_predicate_gauges_nan_reading_is_no_data_not_silently_not_tripped():
     assert g.proximity is None
 
 
+@pytest.mark.parametrize("junk", [float("inf"), float("-inf"), True, "4.0", None])
+def test_predicate_gauges_any_unmeasurable_reading_is_no_data(junk):
+    """The screen matches what ``lifecycle.predicates`` refuses, exactly.
+
+    ``evaluate_predicate`` raises ``UnmeasurableReadingError`` for every value
+    here, so anything this module let through would surface as an exception
+    out of a memo render rather than as a "no data" row. ``True`` is the
+    non-obvious one: it compares as 1.0 and would gauge confidently.
+    """
+    record = _cryo_record((RevivalPredicate(metric="spread_bps", op="<=", value=5.0),))
+    g = predicate_gauges(record, {"spread_bps": junk})[0]
+    assert g.current is None
+    assert g.proximity is None
+    assert g.tripped is False
+
+
 def test_predicate_gauges_never_drops_a_predicate_for_lacking_data():
     record = _cryo_record(
         (

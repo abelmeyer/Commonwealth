@@ -12,6 +12,7 @@ CLAUDE.md's "synthetic fixtures only" scope for this package.
 from __future__ import annotations
 
 import math
+import numbers
 import operator
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
@@ -108,7 +109,7 @@ class RevivalPredicate:
         # the first Warden run and reads as machine-checkable while doing it.
         # Refused here rather than at evaluation because a threshold is
         # authored, not measured — there is no outage that excuses it.
-        if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
+        if isinstance(self.value, bool) or not isinstance(self.value, numbers.Real):
             raise ValueError(
                 f"threshold for {self.metric!r} must be a number, got {self.value!r}"
             )
@@ -120,15 +121,21 @@ class RevivalPredicate:
             )
 
 
-def _require_measurement(metric: str, reading: Any) -> float:
-    """The reading as a finite float, or an exception naming the problem.
+def _require_measurement(metric: str, reading: Any) -> None:
+    """Raise unless ``reading`` is a finite number; return nothing.
 
-    The conversion is deliberately narrow: ``bool``, ``None``, strings and
-    other non-numbers are unmeasurable too, and a predicate is a numeric
-    comparison. ``bool`` in particular would compare as 0/1 against a
-    threshold and answer confidently.
+    Deliberately narrow: ``bool``, ``None``, strings and other non-numbers are
+    unmeasurable too, and a predicate is a numeric comparison. ``bool`` in
+    particular would compare as 0/1 against a threshold and answer
+    confidently. The comparison itself is then made against the ORIGINAL
+    value, not a converted copy — an exact int reading must not silently
+    change its answer by being rounded to a double on the way in.
     """
-    if isinstance(reading, bool) or not isinstance(reading, (int, float)):
+    # ``numbers.Real`` rather than ``(int, float)``: numpy's float32/int64
+    # scalars are Real but are not Python ints or floats, and a reading that
+    # arrived through pandas is a perfectly good measurement. ``bool`` is a
+    # Real and is excluded by hand.
+    if isinstance(reading, bool) or not isinstance(reading, numbers.Real):
         raise UnmeasurableReadingError(
             f"reading for metric {metric!r} is {reading!r} ({type(reading).__name__}), "
             f"not a number; a predicate is a numeric comparison and an unusable "
@@ -145,7 +152,6 @@ def _require_measurement(metric: str, reading: Any) -> float:
             f"rather than from the data — and an all-'!=' record would auto-trip into "
             f"the Arena on an outage, spending a RULES §7 trial"
         )
-    return value
 
 
 def evaluate_predicate(predicate: RevivalPredicate, readings: Mapping[str, float]) -> bool:
