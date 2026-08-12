@@ -118,8 +118,10 @@ def wellformed_params(draw):
 def test_the_shipped_cost_model_never_pays_you_to_trade(asset, size, urgency, tod):
     """On the day-one parameter table, every cost is non-negative and finite.
 
-    This is the companion that stops the strict xfail below from being the only
-    claim in the file. It also isolates *why* the shipped table is safe: with
+    This is the companion that stops the property below from being the only
+    claim in the file — it was a strict xfail until the sign contract landed,
+    and a file whose only sign property is an expected failure asserts nothing.
+    It also isolates *why* the shipped table is safe on its own terms: with
     ``maker_adverse_bps=None`` on all three D1 symbols the adverse-selection
     guess is defined as exactly the half-spread, so the maker leg collapses to
     ``maker_fee + impact`` and the spread cancels itself out. The table is
