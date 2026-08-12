@@ -56,6 +56,13 @@ If no channel is in force across a silence (the stream changes channel
 coverage exactly there) the most permissive tolerance among the channels
 present is used: refusing to call something an outage on the strength of a
 coverage change is the reading that fabricates the least.
+
+Only ``CONTINUITY_CHANNELS`` take part. A funding stream is silent between
+settlements *by design*, and judging an eight-hourly cadence against a
+two-hour tolerance would declare a blackout at every funding interval and
+flatten the position each time — inventing forced trades out of a channel
+working perfectly. A stream carrying no continuity channel therefore gets no
+gap verdict at all, and says so rather than reporting a reassuring zero.
 """
 from __future__ import annotations
 
@@ -79,6 +86,21 @@ CHANNEL_GAP_TOLERANCE: Mapping[str, pd.Timedelta] = {
 
 #: Everything slower (funding, open interest) — ``QCConfig.slow_gap_seconds``.
 SLOW_CHANNEL_GAP_TOLERANCE = pd.Timedelta(seconds=7200.0)
+
+#: The channels whose silence means "the recorder stopped" rather than "this
+#: number only changes every eight hours". Only these can establish that the
+#: Arena was blind: a funding stream is silent between settlements by
+#: design, and reading its cadence as an outage would flatten a position at
+#: every funding interval on a funding-only stream. A stream carrying none
+#: of these has no continuity signal at all, so no gap can be asserted from
+#: it — which is reported (``GapReport.gap_detection_possible``) rather than
+#: quietly treated as "no gaps".
+CONTINUITY_CHANNELS: Tuple[str, ...] = (
+    S.CHANNEL_BOOK,
+    S.CHANNEL_TRADES,
+    S.CHANNEL_KALSHI_BOOK,
+    S.CHANNEL_KALSHI_TRADES,
+)
 
 # D-103's vocabulary, verbatim.
 INTERIOR = "interior"
@@ -155,23 +177,24 @@ def find_stream_gaps(
 
     coverage = channel_coverage(events)
     resolve = (lambda ch: tolerances[ch]) if tolerances else channel_tolerance
-    present = sorted(coverage)
-    permissive = max((resolve(ch) for ch in present), default=SLOW_CHANNEL_GAP_TOLERANCE)
+    present = sorted(ch for ch in coverage if ch in CONTINUITY_CHANNELS)
+    if not present:
+        return []
+    tightest = min(resolve(ch) for ch in present)
+    permissive = max(resolve(ch) for ch in present)
 
     gaps: List[Gap] = []
     for before, after in zip(events, events[1:]):
         silence = after.known_ts - before.known_ts
-        if silence <= min(
-            (resolve(ch) for ch in present), default=SLOW_CHANNEL_GAP_TOLERANCE
-        ):
+        if silence <= tightest:
             # Shorter than the tightest tolerance in the stream: cannot be a
             # gap under any bracketing, and this is the overwhelmingly common
             # case, so it is checked first and cheaply.
             continue
         in_force = tuple(
             ch
-            for ch, (first, last) in coverage.items()
-            if first <= before.known_ts and last >= after.known_ts
+            for ch in present
+            if coverage[ch][0] <= before.known_ts and coverage[ch][1] >= after.known_ts
         )
         tolerance = (
             min(resolve(ch) for ch in in_force) if in_force else permissive
@@ -260,6 +283,13 @@ class GapReport:
     cancelled_orders: int = 0
     unpriced_legs: int = 0
     forced_cost_usd: float = 0.0
+    #: Continuity channels present in the stream. Empty means no verdict was
+    #: possible — NOT that the recording was continuous.
+    continuity_channels: Tuple[str, ...] = ()
+
+    @property
+    def gap_detection_possible(self) -> bool:
+        return bool(self.continuity_channels)
 
     @property
     def n_gaps(self) -> int:
@@ -295,6 +325,12 @@ class GapReport:
         return float(sum(leg.blind_pnl_usd or 0.0 for leg in self.legs))
 
     def summary(self) -> str:
+        if not self.gap_detection_possible:
+            return (
+                "recorder gaps: NOT ASSESSED — the stream carries no continuity "
+                f"channel ({', '.join(CONTINUITY_CHANNELS)}), so blackouts cannot "
+                "be distinguished from a slow channel's own cadence"
+            )
         if not self.gaps:
             return "recorder gaps: none"
         return (

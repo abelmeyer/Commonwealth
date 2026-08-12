@@ -32,6 +32,7 @@ from arena.taker import (
     STATUS_CROSSED,
     STATUS_NO_BOOK,
     STATUS_NO_PARAMS,
+    STATUS_ONE_SIDED,
     STATUS_PARTIAL,
     STATUS_WALKED,
     BookWalkTaker,
@@ -207,6 +208,23 @@ def test_no_book_at_all_is_reported_not_guessed():
     result = taker.walk(_order(), 1.0, 100.0, B.t(1))
     assert result.status == STATUS_NO_BOOK
     assert result.excess_bps == 0.0
+
+
+def test_a_one_sided_book_is_distinguished_from_no_book_at_all():
+    """"Fix the recorder" and "fix the reader" are different findings.
+
+    A book with levels on one side only is what a reconstruction that is
+    LOSING levels produces — and it is what ``arena.book.BookTracker``
+    produces on every fill over ``fixtures/real/``
+    (``tests/arena/test_book_reconstruction_divergence.py``). Collapsing it
+    into ``no_book`` would have blamed the recorder for the reader's
+    contract mismatch.
+    """
+    taker = BookWalkTaker(_tracker([("ask", 101.0, 5.0)]), params=WIDE_PARAMS)
+    result = taker.walk(_order(), 1.0, 100.0, B.t(1))
+    assert result.status == STATUS_ONE_SIDED
+    assert not result.usable
+    assert taker.report().by_status == {STATUS_ONE_SIDED: 1}
 
 
 def test_an_asset_with_no_calibrated_spread_has_nothing_to_ratchet_against():

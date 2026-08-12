@@ -89,8 +89,16 @@ STATUS_WALKED = "walked"
 #: is a LOWER bound on the true cost (``costs.taker``'s own contract), so it
 #: is still usable for a ratchet that only ever charges more.
 STATUS_PARTIAL = "partial_depth"
-#: No reconstructed book at all for this asset at this instant.
+#: No reconstructed book at all for this asset at this instant — the
+#: recorder had not started, had stopped, or was dark.
 STATUS_NO_BOOK = "no_book"
+#: Levels on one side only. Distinguished from ``no_book`` on purpose: it is
+#: the signature of a RECONSTRUCTION that is losing levels rather than of a
+#: recording that never had them, and on ``fixtures/real/`` it is what
+#: ``arena.book.BookTracker`` produces on every single fill (see that
+#: module's "Known divergence" section). Keeping the two apart is the
+#: difference between "fix the recorder" and "fix the reader".
+STATUS_ONE_SIDED = "one_sided"
 #: best_bid >= best_ask. The D-114 depth-cap pathology; never prices a fill.
 STATUS_CROSSED = "crossed_book"
 #: The side we would have to take is empty.
@@ -293,8 +301,10 @@ class BookWalkTaker:
 
         bids = self._book.levels(asset, BID)
         asks = self._book.levels(asset, ASK)
-        if not bids or not asks:
+        if not bids and not asks:
             return WalkResult(status=STATUS_NO_BOOK)
+        if not bids or not asks:
+            return WalkResult(status=STATUS_ONE_SIDED)
         best_bid, best_ask = max(bids), min(asks)
         if best_bid >= best_ask:
             # An incoherent reconstruction (D-114). Its mid is meaningless and

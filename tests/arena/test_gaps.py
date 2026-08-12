@@ -146,6 +146,37 @@ def test_the_book_channel_tightens_the_tolerance_where_it_is_in_force():
     assert set(gaps[0].channels_in_force) == {S.CHANNEL_BOOK, S.CHANNEL_TRADES}
 
 
+def test_a_slow_channels_own_cadence_is_never_an_outage():
+    """A funding stream is silent between settlements. That is not a blackout.
+
+    Found the hard way: judging an 8-hourly funding cadence against the
+    2-hour slow-channel tolerance declared a blackout at EVERY settlement and
+    flattened the position each time — forced trades invented out of a
+    channel working perfectly. Only ``CONTINUITY_CHANNELS`` can establish
+    that the recorder stopped.
+    """
+    from tools.synth_market_data import generate_funding
+
+    events = build_event_stream({S.CHANNEL_FUNDING: generate_funding(periods=6, seed=3)})
+    assert len(events) == 6
+    assert (events[-1].known_ts - events[0].known_ts) > SLOW_CHANNEL_GAP_TOLERANCE
+    assert find_stream_gaps(events) == []
+
+    result = Engine(events, lambda ctx: None, zero_cost_model,
+                    gap_policy=POLICY_FLATTEN).run()
+    report = result.gap_report
+    assert not report.gap_detection_possible
+    assert report.n_gaps == 0
+    # …and it says "not assessed", not a reassuring "none".
+    assert "NOT ASSESSED" in report.summary()
+
+
+def test_a_stream_with_a_continuity_channel_reports_a_real_verdict():
+    result = Engine(_trades_stream([0, 1, 2]), lambda ctx: None, zero_cost_model).run()
+    assert result.gap_report.gap_detection_possible
+    assert result.gap_report.continuity_channels == (S.CHANNEL_TRADES,)
+
+
 def test_a_channel_that_has_not_started_yet_does_not_tighten_the_tolerance():
     """A book that begins AFTER a silence was not silent through it.
 

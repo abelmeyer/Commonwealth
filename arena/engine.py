@@ -88,6 +88,7 @@ from arena.fills import ExecutionContext, FillModel, ImmediateFillModel, build_m
 # fill models, which are the things that need a cost-model ``tod``.
 from arena.fills import time_of_day as _time_of_day  # noqa: F401
 from arena.gaps import (
+    CONTINUITY_CHANNELS,
     GAP_POLICIES,
     POLICY_FLATTEN,
     POLICY_IGNORE,
@@ -96,6 +97,7 @@ from arena.gaps import (
     GapLeg,
     GapRefusedError,
     GapReport,
+    channel_coverage,
     find_stream_gaps,
 )
 from arena.orders import (
@@ -235,6 +237,9 @@ class Engine:
 
         # --- gap accounting (D-122 defect 1) ---------------------------------
         self.gap_policy = gap_policy
+        self._continuity_channels = tuple(
+            sorted(ch for ch in channel_coverage(events) if ch in CONTINUITY_CHANNELS)
+        )
         self._gaps: List[Gap] = find_stream_gaps(events)
         # Index of the event that ENDS each gap -> the gap itself. Matched on
         # the (start, end) pair rather than on the start alone, so repeated
@@ -297,6 +302,7 @@ class Engine:
             cancelled_orders=self._gap_cancelled,
             unpriced_legs=self._gap_unpriced,
             forced_cost_usd=self._gap_cost,
+            continuity_channels=self._continuity_channels,
         )
 
     def _advance(self, index: int, event: MarketEvent) -> None:
