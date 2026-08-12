@@ -95,8 +95,10 @@ from cornucopia.recorder import schemas as S
 from arena.book import ASK, BID, BookTracker, BookUpdate, LevelChange, price_key
 from arena.costs import CostModel
 from arena.events import MarketEvent
+from arena.gaps import Gap
+from arena.taker import TakerModel
 from arena.latency import ZERO_LATENCY, LatencyModel
-from arena.orders import Fill, Order, OrderType, Side
+from arena.orders import ORIGIN_STRATEGY, Fill, Order, OrderType, Side
 from arena.pricing import MidPriceTracker
 
 _SECONDS_PER_DAY = 86_400.0
@@ -127,14 +129,21 @@ def _close(a: float, b: float) -> bool:
 class ExecutionContext:
     """The live handles a fill model needs — no history, no future.
 
-    Deliberately three *objects*, not three snapshots: a live router holds
-    exactly these (a price feed, a book, a cost estimator) and passes the
-    same thing in. Nothing here can be indexed by a future timestamp.
+    Deliberately *objects*, not snapshots: a live router holds exactly these
+    (a price feed, a book, a cost estimator, a book-walking taker model) and
+    passes the same thing in. Nothing here can be indexed by a future
+    timestamp.
+
+    ``taker`` is optional and defaults to absent so that every existing
+    caller — the fakes in ``tests/arena``, any hand-built context — keeps its
+    old behaviour exactly. ``arena.engine.make_production_engine`` attaches a
+    real one.
     """
 
     prices: MidPriceTracker
     book: BookTracker
     cost_model: CostModel
+    taker: Optional["TakerModel"] = None
 
 
 @dataclass
@@ -178,6 +187,20 @@ class FillModel(Protocol):
         """Orders still unfilled — the count the fill-rate metric needs."""
         ...
 
+    def on_gap(self, gap: "Gap") -> int:
+        """The recorder went dark; return how many working orders were pulled.
+
+        A resting order that survives a blackout is the fill-layer version of
+        D-122's defect 1: the first post-gap print can be two days past our
+        limit, and a model that matches on "did a trade reach my price?"
+        would fill it in full at that limit — booking the entire blackout
+        move as price improvement on an order nobody could have managed.
+        Every model therefore treats a gap as a cancel: a feed blackout means
+        the quotes come down, and re-quoting afterwards is the strategy's
+        decision, made on post-gap information like any other.
+        """
+        ...
+
 
 # --- fill construction, shared by every model --------------------------------
 
@@ -202,11 +225,23 @@ def build_market_fill(
     model: str,
     arrival_ts: Optional[pd.Timestamp] = None,
     remaining_after: float = 0.0,
+    origin: str = ORIGIN_STRATEGY,
 ) -> Fill:
-    """A liquidity-taking fill: the cost model sets the price."""
+    """A liquidity-taking fill: the cost model sets the price.
+
+    When an ``arena.taker.BookWalkTaker`` is present on the context, the
+    recorded L2 book is walked as well and its verdict is applied on top of
+    the parametric estimate — see that module for the ratchet's semantics and
+    for why it is a ratchet rather than a replacement. With no taker attached
+    (every ``tests/arena`` fake, every pre-D-122 caller) this behaves exactly
+    as it did: the injected cost model alone sets the price.
+    """
     bps_expected, bps_std = ctx.cost_model(
         order.asset, size, order.urgency, time_of_day(ts)
     )
+    walk = ctx.taker.walk(order, size, ref_price, ts) if ctx.taker is not None else None
+    excess = walk.excess_bps if walk is not None else 0.0
+    bps_expected += excess
     price = ref_price * (1 + order.side.sign * bps_expected / 1e4)
     return Fill(
         order_id=order.order_id,
@@ -226,6 +261,11 @@ def build_market_fill(
         arrival_ts=arrival_ts,
         queue_ahead_at_entry=None,
         remaining_after=remaining_after,
+        origin=origin,
+        walk_status=walk.status if walk is not None else None,
+        walk_slippage_bps=walk.slippage_bps if walk is not None else None,
+        walk_levels=walk.levels_walked if walk is not None else None,
+        walk_excess_bps=excess,
     )
 
 
@@ -333,6 +373,9 @@ class ImmediateFillModel:
     def open_orders(self) -> Sequence[RestingOrder]:
         return ()
 
+    def on_gap(self, gap: "Gap") -> int:
+        return 0  # nothing ever rests under this model
+
 
 class _RestingFillModel:
     """Shared machinery for the latency-aware models.
@@ -406,6 +449,13 @@ class _RestingFillModel:
         are the same disappointment.
         """
         return tuple(self._pending) + tuple(self._resting)
+
+    def on_gap(self, gap: "Gap") -> int:
+        """Pull every working order — see ``FillModel.on_gap``."""
+        pulled = len(self._pending) + len(self._resting)
+        self._pending = []
+        self._resting = []
+        return pulled
 
     # -- subclass hooks ----------------------------------------------------
 

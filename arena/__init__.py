@@ -9,8 +9,10 @@ reference-price tracker (``arena.pricing``), an L2 depth reconstruction
 (``arena.book``), a portfolio/position ledger (``arena.portfolio``),
 order/fill objects (``arena.orders``), the fill models and latency model
 that decide whether an order trades at all (``arena.fills``,
-``arena.latency``, ``arena.spread``), and per-run outputs — equity curve,
-per-trade log, turnover (``arena.results``).
+``arena.latency``, ``arena.spread``), recorder-gap detection and the policy
+that keeps P&L from leaking across a blackout (``arena.gaps``), the L2 book
+walk RULES §3 D1 binds taker slippage to (``arena.taker``), and per-run
+outputs — equity curve, per-trade log, turnover (``arena.results``).
 
 The fill models are shared code by design, not Arena-private (SPEC §6,
 D-095): one implementation of queue position and latency, imported by live
@@ -33,12 +35,31 @@ from arena.fills import (
     RestingOrder,
     TouchFillModel,
 )
+from arena.gaps import (
+    POLICY_FLATTEN,
+    POLICY_IGNORE,
+    POLICY_REFUSE,
+    Gap,
+    GapLeg,
+    GapRefusedError,
+    GapReport,
+    find_stream_gaps,
+)
 from arena.latency import ZERO_LATENCY, LatencyModel
-from arena.orders import Fill, Order, OrderType, Side
+from arena.orders import (
+    ORIGIN_GAP_FLATTEN,
+    ORIGIN_GAP_REENTER,
+    ORIGIN_STRATEGY,
+    Fill,
+    Order,
+    OrderType,
+    Side,
+)
 from arena.portfolio import Portfolio, Position
 from arena.results import RunResult
 from arena.spread import FillSpread, fill_assumption_spread, run_fill_spread
 from arena.strategies import MeanReversionStrategy, MomentumStrategy
+from arena.taker import BookWalkReport, BookWalkTaker, UnwalkableBookError, WalkResult
 
 __all__ = [
     "AggregateCostModel",
@@ -64,6 +85,21 @@ __all__ = [
     "Order",
     "OrderType",
     "Side",
+    "ORIGIN_STRATEGY",
+    "ORIGIN_GAP_FLATTEN",
+    "ORIGIN_GAP_REENTER",
+    "Gap",
+    "GapLeg",
+    "GapReport",
+    "GapRefusedError",
+    "find_stream_gaps",
+    "POLICY_FLATTEN",
+    "POLICY_IGNORE",
+    "POLICY_REFUSE",
+    "BookWalkTaker",
+    "BookWalkReport",
+    "WalkResult",
+    "UnwalkableBookError",
     "Portfolio",
     "Position",
     "RunResult",

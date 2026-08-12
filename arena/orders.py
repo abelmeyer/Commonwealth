@@ -47,6 +47,18 @@ class OrderType(str, Enum):
 
 _order_ids = itertools.count(1)
 
+#: Who asked for a fill. Almost everything is ``strategy``; the two gap
+#: origins are the Engine's own forced trades when the recorder went dark
+#: (``arena.gaps``, D-122 defect 1). They are real trades — they pay the full
+#: taker cost and move the ledger — but they are not the strategy's
+#: decisions, so anything counting a strategy's orders (fill rate, decision
+#: tapes, IC) must be able to tell them apart without guessing from
+#: timestamps.
+ORIGIN_STRATEGY = "strategy"
+ORIGIN_GAP_FLATTEN = "gap_flatten"
+ORIGIN_GAP_REENTER = "gap_reenter"
+GAP_ORIGINS = (ORIGIN_GAP_FLATTEN, ORIGIN_GAP_REENTER)
+
 
 @dataclass(frozen=True)
 class Order:
@@ -168,3 +180,15 @@ class Fill:
     arrival_ts: Optional[pd.Timestamp] = None  # when the order reached the venue
     queue_ahead_at_entry: Optional[float] = None  # size in front on joining, LIMIT only
     remaining_after: float = 0.0  # unfilled size left on the order after this fill
+    origin: str = ORIGIN_STRATEGY  # strategy | gap_flatten | gap_reenter
+
+    # Taker book-walk provenance (D-122 defect 2; ``arena.taker``). ``None``
+    # on limit fills and whenever no book walk was attempted. ``walk_status``
+    # is the reason a walk did or did not produce a usable slippage number,
+    # and it is recorded on EVERY market fill precisely so that "the Arena
+    # priced this fill off a flat spread constant" is a fact in the trade
+    # log rather than something a reader has to infer.
+    walk_status: Optional[str] = None
+    walk_slippage_bps: Optional[float] = None
+    walk_levels: Optional[int] = None
+    walk_excess_bps: float = 0.0  # bps added to the parametric estimate by the walk
