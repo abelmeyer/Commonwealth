@@ -182,65 +182,61 @@
 ---
 
 
-## SESSION HANDOFF — 2026-08-11, post-fleet (read this first)
+## SESSION HANDOFF — 2026-08-12 ~08:15 UTC (read this first)
 
-**THE MACHINE RAN END TO END.** A gauntlet walked all eight SPEC §8 stages on
-real recorded data (52,359 trade prints, 17.6s): intake PASSED, data door
-PASSED, 9 cells declared and 9 trials registered BEFORE any ran, gauntlet
-FAILED at dsr/plateau, prosecution filed 6 charges, disposition cryo ·
-insufficient_data, **holdout never read**. `python -m funnel.run` and
-`python -m intake.register` both exist and work.
+**THE 72h CLOCK COMPLETED at 2026-08-12 04:54:47 UTC.** Phase 0 acceptance is
+now an EVIDENCE step, not a wait: operator runs the 72h QC block
+(docs/first-trial-runbook.md Step 2) and pastes the tail; integrator judges
+zero interior gaps and records acceptance in DECISIONS + ticks the Phase 0
+box. Recorder restarts are now permissible ONCE that evidence is banked.
 
-**2026-08-12 ~04:55 UTC — the 72h clock completes.** Do NOT restart
-`commonwealth-recorder` before then. Sequence after: `docs/first-trial-runbook.md`.
+**OPERATOR ANSWERS RECEIVED 2026-08-12 (in-session, binding):**
+1. **verdicts.outcome migration: APPROVED** with "do your due diligence" —
+   verify the drafted migration against funnel/store.py's write path, then
+   apply via the versioned file. NOT yet applied.
+2. **Supabase: the operator is re-scoping the MCP connector to the lucien
+   org** (which holds the commonwealth project) TEMPORARILY. While scoped:
+   (a) inspect the live schema — specifically whether the 2026-08-05
+   mechanism-floor migration (length(trim(mechanism))>=200) was ever applied;
+   (b) apply the approved verdicts.outcome migration (+ the mechanism-floor
+   one if missing — it was approved in the D-057 era); (c) do NOT apply the
+   other five drafted audit migrations without item-by-item approval;
+   (d) set up a durable path for later (project-scoped token + Supabase CLI
+   on the home node was the D-048 plan) because the operator will scope the
+   connector BACK to their work org afterward. Log everything to
+   ops/operator-log.md and DECISIONS.
+3. **Sweep grid: operator wants trial count DYNAMIC, not fixed** — goal is
+   continuous strategy testing. Integrator position to present: the system
+   already IS dynamic (every cell registers; DSR deflates by whatever N
+   becomes; 9 was one run's cost, not a cap; 3 steps is the minimum that
+   reaches the pre-registered ±50% endpoints). Get an explicit yes that 9 =
+   minimum honest grid for run #1, and fold "continuous testing" into the
+   methodology doc below.
+4. **API key: operator will connect one, but FIRST wants the full testing
+   methodology outlined** so the LLM audit fits a complete system. OWED:
+   docs/testing-methodology.md — plain-language end-to-end pipeline
+   (hypothesis → manifest → registration [crystallizes holdout, D-120] →
+   gauntlet 8 gates [where the step-1 LLM audit sits, cheap tier ≈ cents] →
+   verdict → bench → holdout → live), what each stage costs (trials, money,
+   time), what is built vs pending. This gates the key, which gates the
+   first gauntlet.
+5. **PR #122 (recorder book fix): APPROVED and now MERGED to main.** Deploy
+   to the VPS is the remaining step — after acceptance evidence, via runbook
+   blocks; needs a recorder restart (now allowed once evidence is banked).
 
-**FOUR OPERATOR DECISIONS BLOCK TRIAL #1** (nothing else does — the code is
-ready):
-1. **`verdicts.outcome` CHECK rejects `judged`** — the outcome a CLEAN run
-   produces, so a PASSING tribute's verdict cannot be written while failures
-   record fine (D-121; migration drafted, unapplied).
-2. **Was the 2026-08-05 mechanism-floor migration ever applied?** No record
-   anywhere says so; the live floor may still be 40 chars, not 200. The
-   Supabase connector is org-scoped away from this project, so nobody can
-   check from a session (D-048/D-121).
-3. **The 9-cell sweep grid** permanently spends the first nine trials —
-   principled and derived, but a pre-registration commitment (PR #116).
-4. **Which model runs the SPEC §8 step-1 audit** (`ANTHROPIC_API_KEY` +
-   `LLMCLIENTS_LIVE_ENABLED=true`). The run refuses rather than skipping its
-   own first gate.
+**OPEN PR: #124 (arena honesty — gap-flatten P&L + L2-walk ratchet).**
+UNMERGED because this session ran out of context before independent
+verification. Next session: hand-run tests/arena, tests/arena_smoke
+(pyarrow), tests/lookahead per D-105/D-088, then merge. Its PR body carries
+four dispositions including one arena_smoke test that now fails BY DESIGN
+(the old full-fixture lookahead ladder was gap-contaminated) and a newly
+pinned BookTracker defect. D-124 entry owed at merge.
 
-**INTEGRATOR FIX QUEUE, ranked** (all found by adversarial work, all pinned as
-strict xfails so each flips red when closed):
-* `sweep.SweepHarness` builds its Engine with **no fill_model** → optimistic
-  ImmediateFillModel, not the recorded-L2 simulation RULES §3 requires for D1.
-  Fix BEFORE trial #1: combined with the known fill-sim optimism, a verdict
-  today is flattered twice (PR #116).
-* `costs.aggregate.cost()` can return a **negative** cost (maker leg with a
-  measured adverse below the half-spread + 0 bps maker tier); `arena.fills`
-  then fills a buy BELOW reference while reporting a positive cost. Masked
-  today only because `maker_adverse_bps` is None everywhere (PR #110).
-* `llmclients`: the live-call gate is **advisory** — `AnthropicClient` is
-  exported, validates nothing, defaults to the real transport, so a direct
-  construction POSTs with the key attached even with the flag off. Key also
-  sits in frame locals, which every crash reporter prints (PR #105).
-* `factors.attribution`: a flat series is convicted as repackaged beta with
-  R²=1.0 (exact-float guard misses at ~1e-30) (PR #110).
-* `lifecycle.predicates`: NaN answered silently; `!=` answers True, so an
-  all-`!=` cryo record auto-trips → automatic Arena re-entry → spends a trial
-  (PR #110).
-* bench evidence curatable three ways (`verify()` never called from `bench/`);
-  paper honesty check only greps for pipe characters (PR #105).
-* `flows/warden.py::default_dependencies()` raises ImportError against the
-  merged `lifecycle/` (pre-existing drift).
+**Merged this stretch**: #123 (negative-cost/R²/NaN fixes, D-123) and #122.
+Main is green. The clock being complete + #122 merged means the sequence is:
+acceptance evidence → deploy book fix → clean tape accrues → recalibrate
+BTC/ETH (Amendment 5's precondition: AY harness scores VALIDATED).
 
-**H3 IS NOT TRIAL #2** — zero cascade events in the recorded tape, displacement
-leg short by 2.5-4.4x. Needs a stress episode or the Phase 4 perp connector.
-
-**Watch out**: stale `__pycache__` after branch-hopping; never pipe pytest to
-`tail` and read `$?`; CI runs two numpy builds; CI installs no
-services/native deps so skip-gated suites must be hand-run (D-088); `pip
-install streamlit` upgrades protobuf past arcticdb's ceiling — pin
-`protobuf<7`; `git add -A` sweeps in agent worktrees (now gitignored).
-
-**Standing obligation**: the D-065 status token has NO expiration.
+**Standing**: D-065 status token has no expiration. Never pipe pytest to
+tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
 
