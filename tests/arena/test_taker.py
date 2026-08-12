@@ -21,7 +21,6 @@ Two properties carry the whole design and are tested hardest here:
 """
 from __future__ import annotations
 
-import pandas as pd
 import pytest
 
 from arena.book import BookTracker
