@@ -10,8 +10,13 @@ These tests use fake exchange classes: no cryptofeed, no network.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
+import pydantic
+
+from cornucopia.recorder import schemas as S
 from cornucopia.recorder.config import RecorderConfig
 from cornucopia.recorder.feed import RecorderEngine, venue_failure_hint
 
@@ -101,6 +106,93 @@ def test_full_depth_is_the_default_and_passes_no_cap(engine):
     )
 
     assert "max_depth" not in feeds[0][1].kwargs
+
+
+# --------------------------------------------------------------------------
+# Book depth (D-114). The cap that broke the book channel, and the guards that
+# stop it being set that way again.
+# --------------------------------------------------------------------------
+class DepthPickyExchange(FakeExchange):
+    """A venue that publishes only certain book depths, as Kraken does.
+
+    cryptofeed does NOT reject a depth outside this list: it rounds the
+    *subscription* up to the next supported value and then truncates its own
+    book down to what was asked for, silently deleting the levels in between and
+    emitting no removal for them. That is the whole D-114 defect, and it is
+    invisible at runtime — hence a guard at construction.
+    """
+
+    valid_depths = [10, 25, 100, 500, 1000]
+
+
+def _engine(tmp_path, **config_kwargs):
+    universe = tmp_path / "universe.yaml"
+    universe.write_text(
+        "venues:\n  kraken:\n    channels: [l2_book, trades]\n    symbols: [BTC-USD]\n"
+    )
+    return RecorderEngine(
+        RecorderConfig(universe_path=universe, arctic_uri="lmdb:///tmp/unused", **config_kwargs)
+    )
+
+
+def test_a_depth_the_venue_does_not_publish_is_refused_not_silently_rounded(tmp_path):
+    """The exact VPS setting from 2026-08-06: RECORDER_BOOK_MAX_DEPTH=3 against a
+    venue whose shallowest book is 10."""
+    engine = _engine(tmp_path, book_max_depth=3, book_record_depth=3)
+
+    with pytest.raises(ValueError, match="not one of kraken's supported book depths"):
+        engine.build_feeds({"kraken": DepthPickyExchange}, DEFINE_BY_KEY)
+
+
+def test_a_depth_the_venue_does_publish_is_accepted(tmp_path):
+    engine = _engine(tmp_path, book_max_depth=10, book_record_depth=10)
+
+    feeds, failures = engine.build_feeds({"kraken": DepthPickyExchange}, DEFINE_BY_KEY)
+
+    assert failures == [] and feeds[0][1].kwargs["max_depth"] == 10
+
+
+def test_full_depth_needs_no_venue_depth_check(tmp_path):
+    engine = _engine(tmp_path)
+
+    feeds, failures = engine.build_feeds({"kraken": DepthPickyExchange}, DEFINE_BY_KEY)
+
+    assert failures == [] and "max_depth" not in feeds[0][1].kwargs
+
+
+def test_recording_deeper_than_we_subscribe_is_refused_at_construction(tmp_path):
+    """A recorder that claims 10 levels while cryptofeed only holds 3 would look
+    correct and be short — the failure mode this whole change exists to end."""
+    universe = tmp_path / "universe.yaml"
+    universe.write_text("venues:\n  kraken:\n    channels: [l2_book]\n    symbols: [BTC-USD]\n")
+    with pytest.raises(pydantic.ValidationError, match="exceeds"):
+        RecorderConfig(
+            universe_path=universe, arctic_uri="lmdb:///tmp/unused",
+            book_max_depth=3, book_record_depth=10,
+        )
+
+
+def test_the_book_callback_is_the_stateful_differ_not_a_stateless_normalizer(tmp_path):
+    """Wiring regression: if the book channel ever gets a per-message normalizer
+    again, the recorded stream stops being reconstructable (D-114)."""
+    import asyncio
+
+    engine = _engine(tmp_path, book_record_depth=2, book_snapshot_seconds=None)
+    callback = engine._make_callback("l2_book")
+    book = SimpleNamespace(
+        exchange="KRAKEN", symbol="BTC-USD", timestamp=1_700_000_000.0,
+        delta={"bid": [], "ask": []},
+        book=SimpleNamespace(bids={99.0: 1.0, 98.0: 1.0}, asks={101.0: 1.0}),
+    )
+    asyncio.run(callback(book, 1_700_000_000.5))
+    book.book = SimpleNamespace(bids={99.5: 4.0, 99.0: 1.0, 98.0: 1.0}, asks={101.0: 1.0})
+    asyncio.run(callback(book, 1_700_000_001.5))
+
+    rows = engine._buffers[("KRAKEN", S.CHANNEL_BOOK)]._rows
+    assert any(r[S.SIZE] == 0.0 and r[S.PRICE] == 98.0 for r in rows), (
+        "the level pushed out of the recorded window produced no removal row"
+    )
+    assert engine.book_differ.recorded_state("KRAKEN", "BTC-USD")["bid"] == {99.5: 4.0, 99.0: 1.0}
 
 
 def test_geo_block_hint_names_the_cause_rather_than_echoing_the_traceback():

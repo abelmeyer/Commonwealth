@@ -11,6 +11,13 @@ The two-timestamp rule (SPEC §5):
 * ``event_ts`` = the exchange timestamp on the object. When the venue omits it
   we set ``event_ts = known_ts`` and ``event_ts_imputed = True`` so the
   imputation is explicit, never silent.
+
+**The L2 book is NOT normalized here.** It used to be — ``normalize_book`` wrote
+the venue's own ``book.delta`` verbatim, which for a depth-capped feed is an
+incomplete description of the book and produced the reconstruction failure of
+D-114. Book rows now come from :class:`cornucopia.recorder.bookdiff.BookDiffer`,
+which computes the delta itself and is reconstructable by construction. There is
+deliberately no stateless book normalizer left to reach for.
 """
 from __future__ import annotations
 
@@ -43,7 +50,12 @@ def _timestamps(event_epoch: float | None, receipt_epoch: float) -> tuple[pd.Tim
     return event_ts, known_ts, False
 
 
-def _base_row(venue: str, symbol: str, event_epoch: float | None, receipt_epoch: float) -> dict[str, Any]:
+def base_row(venue: str, symbol: str, event_epoch: float | None, receipt_epoch: float) -> dict[str, Any]:
+    """The identity + two-timestamp prefix every recorded row carries.
+
+    Public because :mod:`cornucopia.recorder.bookdiff` builds book rows and the
+    two-timestamp logic must live in exactly one audited place.
+    """
     event_ts, known_ts, imputed = _timestamps(event_epoch, receipt_epoch)
     return {
         S.VENUE: str(venue),
@@ -54,34 +66,8 @@ def _base_row(venue: str, symbol: str, event_epoch: float | None, receipt_epoch:
     }
 
 
-def normalize_book(book: Any, receipt_timestamp: float) -> list[dict[str, Any]]:
-    """Normalize a cryptofeed ``OrderBook`` update into level-delta rows.
-
-    On a snapshot (``book.delta is None``) every level in ``book.book.bids`` /
-    ``book.book.asks`` is emitted with ``is_snapshot=True``. On an incremental
-    update only the changed levels in ``book.delta`` are emitted; a ``size`` of
-    0 is a valid level removal and is preserved verbatim (fully reconstructable).
-    """
-    rows: list[dict[str, Any]] = []
-    event_epoch = getattr(book, "timestamp", None)
-    venue = getattr(book, "exchange", None)
-    symbol = getattr(book, "symbol", None)
-    base = _base_row(venue, symbol, event_epoch, receipt_timestamp)
-
-    delta = getattr(book, "delta", None)
-    if delta is None:  # full snapshot
-        inner = getattr(book, "book", book)
-        for side_key, side_label in (("bids", "bid"), ("asks", "ask")):
-            levels = getattr(inner, side_key, {}) or {}
-            for price, size in dict(levels).items():
-                rows.append({**base, S.SIDE: side_label, S.PRICE: float(price),
-                             S.SIZE: float(size), S.IS_SNAPSHOT: True})
-    else:  # incremental delta: {'bid': [(price, size), ...], 'ask': [...]}
-        for side_key, side_label in (("bid", "bid"), ("ask", "ask")):
-            for price, size in delta.get(side_key, []) or []:
-                rows.append({**base, S.SIDE: side_label, S.PRICE: float(price),
-                             S.SIZE: float(size), S.IS_SNAPSHOT: False})
-    return rows
+#: Back-compat alias for the pre-D-114 private name.
+_base_row = base_row
 
 
 def normalize_trade(trade: Any, receipt_timestamp: float) -> list[dict[str, Any]]:
@@ -137,8 +123,10 @@ def normalize_open_interest(oi: Any, receipt_timestamp: float) -> list[dict[str,
     return [row]
 
 
+#: Stateless normalizers, by channel. ``CHANNEL_BOOK`` is deliberately ABSENT:
+#: the book cannot be normalized one message at a time (D-114) and is handled by
+#: the stateful :class:`cornucopia.recorder.bookdiff.BookDiffer`.
 NORMALIZERS = {
-    S.CHANNEL_BOOK: normalize_book,
     S.CHANNEL_TRADES: normalize_trade,
     S.CHANNEL_FUNDING: normalize_funding,
     S.CHANNEL_OPEN_INTEREST: normalize_open_interest,
