@@ -2490,3 +2490,35 @@ Chartered as a plumbing rehearsal — drive the real T-0002 strategy through the
 **Also recorded, not fixed**: even perfect foresight loses money net under the committed cost model (the 40 bps entry-tier taker fee dominates at this frequency), so T-0002's economics at `fixed_units_draft_v1` sizing are questionable independent of signal quality — but nothing about that may be used to argue for changing costs (RULES §3), and the worker explicitly did not. `sigma_daily` looks inflated 2.4–5.4× by bid-ask bounce (errs conservative, RULES §3-safe, flagged anyway). T-0002 can only ever hold one signed exposure, so a hypothesis registered as two-sided is being evaluated one-sided. `tests/tributes/test_no_contamination.py` scans `tributes/` only, so a real-data evaluation from any other directory passes it — as this one did.
 
 **The methodological hazard, recorded because it happened**: this rehearsal produced an H2 P&L on data that will be in-sample at registration. It was explicitly chartered and the look is real; it belongs in the record before T-0002 registers, and the operator should decide whether it changes anything about how trial #1 is reported. The worker also reports noticing the pull to widen its test window when a lookahead check failed at n=58, refusing, and recording the failing subsample number instead — which is the pre-registration discipline working on a worker with no stake in the outcome. FINAL.
+
+**D-123 · 2026-08-11 · Three property-suite defects closed (PR #123): the cost model's sign contract, the attribution degeneracy floor, and the unmeasurable-reading refusal.**
+The three strict xfails from the property suite (D-113-era PR #110) are closed and converted to live
+regression tests; integrator re-ran the hypothesis-gated suite by hand per D-088 (137 passed, zero
+xfails) and verified the shipped `DEFAULT_ASSET_PARAMS` are bit-for-bit unchanged. The three
+methodology positions adopted, each argued in its module's docstring:
+
+1. **Costs: passive execution can be free, never paid.** The maker leg nets its earned half-spread
+   against adverse selection down to zero and no further — the model has no fill-probability term,
+   so crediting a net rebate would assert a market-making P&L it has not measured, and its scalar
+   return is consumed as a signed price adjustment on a TAKING fill, through which a genuine rebate
+   cannot be expressed at all. A binding floor emits `ModelledRebateWarning`; a negative value
+   surviving to the return raises `NegativeCostError`. A result-level clamp was rejected because it
+   hides the condition. Direction: modelled cost strictly UP — RULES §3 permits freely. Standing
+   note: once a measured `maker_adverse_bps` lands, the warning will fire on essentially every
+   backtest; whether it should instead hard-refuse at table-build time is an open question for the
+   recalibration that follows the recorder fix (B4).
+2. **Attribution: R² is undefined on a variance-free series, so the answer is NaN, not a verdict.**
+   Degeneracy floor `n³·ε²·max|y|²` derived from worst-case summation error at the series' own
+   level; deliberately loose because generosity only ever refuses to compute, never invents. This
+   direction (fewer repackaged-beta convictions) favours tributes and is adopted on the mathematical
+   ground alone; redteam-II's F3 (the flag should be *unknown* on NaN rather than False) remains
+   open and flagged in the docstring.
+3. **Lifecycle: an unmeasurable reading is refused exactly like a missing one.** NaN/±inf/None/str/
+   bool raise `UnmeasurableReadingError` (shared `UnusableReadingError` base preserves existing
+   handler contracts), closing the path where an all-`!=` cryo record auto-tripped on missing data
+   and spent an irreversible trial. The one render-not-raise caller (`observatory.memo_records`)
+   widened to the same measurability test so a memo still renders "no data".
+
+Out-of-territory touch reviewed and accepted: `allocator/turnover.py` translates `NegativeCostError`
+into its existing `PolicyError` at the sampling site — the redteam-II contract preserved, not
+weakened. Worker full suite 8,526 passed / 15 skipped / 21 xfailed (pre-existing, count unchanged). FINAL.
