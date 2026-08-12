@@ -21,6 +21,8 @@ from lifecycle.predicates import (
     MissingReadingError,
     RevivalPredicate,
     UnknownOperatorError,
+    UnmeasurableReadingError,
+    UnusableReadingError,
     evaluate_predicate,
 )
 from lifecycle.revival import RevivalError, RevivalResult, revive, validate_revival_window
@@ -60,6 +62,8 @@ __all__ = [
     "RevivalPredicate",
     "UnknownOperatorError",
     "MissingReadingError",
+    "UnmeasurableReadingError",
+    "UnusableReadingError",
     "evaluate_predicate",
     "CryoRecord",
     "DeathRecord",

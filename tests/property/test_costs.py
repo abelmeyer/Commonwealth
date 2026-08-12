@@ -15,9 +15,11 @@ received a subsidy. Nothing downstream reconciles those two, which is exactly
 the shape SPEC §6 calls "the failure nothing downstream can detect".
 
 The properties below therefore attack the sign from both directions: one over
-the shipped parameter table (which passes, and keeps the file from being
-vacuous), one over arbitrary well-formed parameterisations (which does not —
-see the strict xfail and its reason).
+the shipped parameter table (which is safe only by the accident that
+``maker_adverse_bps`` is ``None`` on every shipped symbol, and keeps the file
+from being vacuous), one over arbitrary well-formed parameterisations. The
+second was a strict xfail — it reported the negative-cost defect — and is a
+live regression test since ``costs.aggregate`` grew its sign contract.
 """
 from __future__ import annotations
 
@@ -116,8 +118,10 @@ def wellformed_params(draw):
 def test_the_shipped_cost_model_never_pays_you_to_trade(asset, size, urgency, tod):
     """On the day-one parameter table, every cost is non-negative and finite.
 
-    This is the companion that stops the strict xfail below from being the only
-    claim in the file. It also isolates *why* the shipped table is safe: with
+    This is the companion that stops the property below from being the only
+    claim in the file — it was a strict xfail until the sign contract landed,
+    and a file whose only sign property is an expected failure asserts nothing.
+    It also isolates *why* the shipped table is safe on its own terms: with
     ``maker_adverse_bps=None`` on all three D1 symbols the adverse-selection
     guess is defined as exactly the half-spread, so the maker leg collapses to
     ``maker_fee + impact`` and the spread cancels itself out. The table is
@@ -131,27 +135,6 @@ def test_the_shipped_cost_model_never_pays_you_to_trade(asset, size, urgency, to
     assert estimate.bps_std >= 0.0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "DEFECT (reported, not fixed by this track): costs.aggregate.cost returns a "
-        "NEGATIVE bps_expected for well-formed, non-negative parameters. The maker leg "
-        "is `maker_fee - half_spread + adverse + impact`; whenever a MEASURED "
-        "maker_adverse_bps is smaller than the half-spread and the maker fee is small "
-        "(Kraken spot charges 0.0 bps maker at the >=$10M/30d tier, which "
-        "costs.fees.kraken_spot_fee_bps returns today), the leg goes below zero and any "
-        "urgency near 0 carries it into the blend. The shipped table is safe only by "
-        "accident: maker_adverse_bps is None everywhere, which DEFINES adverse as exactly "
-        "the half-spread so the two cancel. Populating it from measured markouts is the "
-        "documented plan (costs.adverse, SPEC §12), and it removes the accident. "
-        "Consequence: arena.fills.build_market_fill prices a taking fill at "
-        "`ref_price * (1 + side.sign * bps_expected/1e4)`, so a negative bps fills a buy "
-        "BELOW reference — the Arena pays the strategy to trade — while the same fill's "
-        "cost_usd takes abs(bps_expected) and reports a positive cost. Fix is a design "
-        "call for the owner of costs/ (floor the maker leg at the fee, or state and "
-        "enforce a signed-cost contract end to end); this track owns tests/property/ only."
-    ),
-)
 @given(params=wellformed_params(), size=notionals, urgency=urgencies, tod=hours)
 @example(
     # The shrunk counterexample, pinned so this tripwire does not depend on the
@@ -185,6 +168,16 @@ def test_no_wellformed_cost_parameterisation_ever_pays_you_to_trade(
     trading is a source of return. RULES §3 fixes cost assumptions precisely so
     they cannot be tuned to rescue a strategy, and no tuning rescues a strategy
     as efficiently as a cost that pays.
+
+    Was a strict xfail; the defect it reported is fixed (2026-08-12, this
+    branch). ``cost`` now nets the maker leg's earned half-spread against
+    adverse selection down to zero and no further, warns (``ModelledRebateWarning``) at exactly the
+    parameterisations where that floor binds, and refuses outright
+    (``NegativeCostError``) if a negative number ever survives to the return.
+    The property is kept as permanent regression armour rather than deleted:
+    it is the only check that quantifies the sign over the whole parameter
+    space rather than over the three symbols that ship today, and the whole
+    point of the defect was that the shipped table was safe by accident.
     """
     estimate = cost("X", size, urgency, tod, params={"X": params})
     assert estimate.bps_expected >= 0.0, (

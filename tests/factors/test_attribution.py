@@ -121,6 +121,63 @@ def test_attribute_returns_needs_enough_periods_for_degrees_of_freedom():
         attribute_returns(target, factor_returns)
 
 
+def test_a_flat_target_is_degenerate_not_perfectly_explained():
+    """A return that never moved has no variance for the factors to explain.
+
+    ``ss_tot`` for a constant series is float dust (~1e-30), not 0.0, so the
+    old exact ``ss_tot == 0.0`` guard missed and ``r_squared`` became a ratio
+    of two noise terms — 1.0 exactly on this input, with fitted loadings of
+    ~1e-15. ``is_repackaged_beta`` is a SPEC §11 verdict input, so that is a
+    tribute convicted of disguised beta on no evidence.
+    """
+    rng = np.random.default_rng(107)
+    factor_returns = _synthetic_factor_returns(rng, 7, scales=[0.02, 0.01, 0.015, 0.005])
+    flat = pd.Series(np.full(7, 1.1), index=factor_returns.index)
+
+    result = attribute_returns(flat, factor_returns)
+
+    assert np.isnan(result.r_squared)
+    assert result.is_repackaged_beta is False
+    assert result.alpha == pytest.approx(1.1)
+    assert np.allclose(result.loadings.to_numpy(), 0.0, atol=1e-9)
+
+
+def test_the_degeneracy_floor_scales_with_the_targets_own_level():
+    """Dust comes from representing the level, so the floor tracks ``max|y|``.
+
+    A flat series at zero carries no representation error at all and is
+    degenerate by exact arithmetic; a flat series at 1e6 carries ~1e-10 of it.
+    Both must read as degenerate, which a fixed absolute tolerance chosen for
+    either end would get wrong at the other.
+    """
+    rng = np.random.default_rng(108)
+    factor_returns = _synthetic_factor_returns(rng, 12, scales=[0.02, 0.01, 0.015, 0.005])
+    for level in (0.0, 1e-6, 0.002, 1.1, 1e6):
+        flat = pd.Series(np.full(12, level), index=factor_returns.index)
+        result = attribute_returns(flat, factor_returns)
+        assert np.isnan(result.r_squared), level
+        assert result.is_repackaged_beta is False, level
+
+
+def test_a_resolvable_move_is_still_measured_however_small():
+    """The floor refuses to compute R², it does not swallow real variance.
+
+    Deviations of ~1e-6 on a level of 1.1 are twenty orders of magnitude above
+    the degeneracy floor, so the regression still answers — a floor that
+    silently declared small-but-real moves unmeasurable would hide exactly the
+    hedged-book attribution this flag exists to make.
+    """
+    rng = np.random.default_rng(109)
+    factor_returns = _synthetic_factor_returns(rng, 40, scales=[0.02, 0.01, 0.015, 0.005])
+    target = pd.Series(
+        1.1 + 1e-6 * factor_returns["market"].to_numpy(), index=factor_returns.index
+    )
+    result = attribute_returns(target, factor_returns)
+    assert not np.isnan(result.r_squared)
+    assert result.r_squared > 0.99
+    assert result.loadings["market"] == pytest.approx(1e-6, rel=1e-6)
+
+
 def test_is_repackaged_beta_threshold_is_configurable():
     rng = np.random.default_rng(106)
     factor_returns = _synthetic_factor_returns(rng, 300, scales=[0.02, 0.01, 0.015, 0.005])

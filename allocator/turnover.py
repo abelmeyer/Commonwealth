@@ -84,7 +84,12 @@ def _require_cost_aggregate():
     the function that needs it so ``import allocator`` succeeds without it.
     """
     try:
-        from costs.aggregate import DEFAULT_ASSET_PARAMS, AssetCostParams, cost
+        from costs.aggregate import (
+            DEFAULT_ASSET_PARAMS,
+            AssetCostParams,
+            NegativeCostError,
+            cost,
+        )
     except ImportError as exc:  # pragma: no cover - exercised only without costs deps
         raise AllocatorError(
             "the turnover penalty is priced by the Arena cost model (costs.aggregate), "
@@ -92,7 +97,7 @@ def _require_cost_aggregate():
             "(pip install -r requirements-core.txt). There is deliberately no fallback: "
             "a turnover penalty not priced by the cost model is a made-up bps (SPEC §11)."
         ) from exc
-    return cost, AssetCostParams, DEFAULT_ASSET_PARAMS
+    return cost, AssetCostParams, DEFAULT_ASSET_PARAMS, NegativeCostError
 
 
 class TurnoverPenalty:
@@ -194,7 +199,7 @@ class TurnoverPenalty:
             raise PolicyError(f"trade_fraction must be a finite non-negative number, got {trade_fraction!r}")
         if x == 0.0:
             return 0.0
-        cost_fn, _, _ = _require_cost_aggregate()
+        cost_fn, _, _, _ = _require_cost_aggregate()
         estimate = cost_fn(asset, x * self.nav_usd, self.urgency, self.tod, params=self._params)
         return x * float(estimate.bps_expected) / 1e4
 
@@ -270,7 +275,9 @@ def turnover_penalty_from_cost_model(
         PolicyError: on invalid inputs, or if the sampled cost curve is not
             convex increasing (the penalty refuses to mis-state the model).
     """
-    cost_fn, asset_cost_params_type, default_params = _require_cost_aggregate()
+    cost_fn, asset_cost_params_type, default_params, negative_cost_error = (
+        _require_cost_aggregate()
+    )
     table = default_params if params is None else params
 
     names = tuple(assets)
@@ -314,7 +321,19 @@ def turnover_penalty_from_cost_model(
             )
         points = [(0.0, 0.0)]
         for x in grid:
-            estimate = cost_fn(asset, x * nav, urg, tod, params=table)
+            try:
+                estimate = cost_fn(asset, x * nav, urg, tod, params=table)
+            except negative_cost_error as exc:
+                # costs.aggregate enforces its own sign contract and refuses to
+                # RETURN a negative cost (a rebate-tier fee is the only way to
+                # reach it). Same refusal as the non-positive check below, one
+                # layer up; restated here so the penalty's own message is what
+                # the caller sees rather than a cost-model traceback.
+                raise PolicyError(
+                    f"the cost model refused to price {asset!r} at notional "
+                    f"{x * nav:,.0f}: {exc}. Refusing to build a penalty from a cost "
+                    "model that pays you to trade"
+                ) from exc
             bps = float(estimate.bps_expected)
             if not math.isfinite(bps) or bps <= 0.0:
                 raise PolicyError(

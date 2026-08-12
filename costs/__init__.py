@@ -31,7 +31,14 @@ Public surface::
 from __future__ import annotations
 
 from costs.adverse import ADVERSE_HORIZONS_S, Markout, markout_summary, post_fill_markout
-from costs.aggregate import DEFAULT_ASSET_PARAMS, AssetCostParams, CostEstimate, cost
+from costs.aggregate import (
+    DEFAULT_ASSET_PARAMS,
+    AssetCostParams,
+    CostEstimate,
+    ModelledRebateWarning,
+    NegativeCostError,
+    cost,
+)
 from costs.book import BookState, book_state, mid_asof
 from costs.calibrate import calibrate_asset_params
 from costs.fees import KRAKEN_SPOT_FEE_TIERS, kalshi_trade_fee_usd, kraken_spot_fee_bps
@@ -50,6 +57,8 @@ __all__ = [
     "KRAKEN_SPOT_FEE_TIERS",
     "MakerFill",
     "Markout",
+    "ModelledRebateWarning",
+    "NegativeCostError",
     "TakerFill",
     "Y_SQRT_IMPACT",
     "accrue_funding",
