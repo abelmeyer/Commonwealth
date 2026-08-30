@@ -112,16 +112,19 @@ def test_zone_order_follows_the_contracts_ring_order(populated_render):
 
 
 def test_a_zones_labels_do_not_sit_on_top_of_its_own_constellation(populated_render):
-    """Labels read inward, dots grow outward. If a label ever crossed its
-    anchor the map would be unreadable exactly where it is busiest."""
+    """Labels sit OUTSIDE the ring (the 2026-08-10 reference: serif caps at
+    the map's edge), dots grow outward from the anchor and stop short of the
+    label radius. If a label ever crossed its own tree the map would be
+    unreadable exactly where it is busiest. The invariant is the clearance,
+    whichever side of the ring the design puts the words on."""
     import math
     layout = populated_render["arena_layout"]
     for zone in layout["zones"]:
         label_r = math.hypot(zone["label_x"] - layout["cx"], zone["label_y"] - layout["cy"])
-        assert label_r < layout["ring"], zone["id"]
+        assert label_r > layout["ring"], zone["id"]
         for dot in zone["dots"]["drawn"]:
             dot_r = math.hypot(dot["x"] - layout["cx"], dot["y"] - layout["cy"])
-            assert dot_r > label_r, zone["id"]
+            assert dot_r < label_r - 24, zone["id"]
 
 
 def test_the_burst_is_capped_but_the_true_count_is_never_hidden(tmp_path):
@@ -211,7 +214,7 @@ def test_the_map_svg_is_well_formed_xml(populated_render, empty_render):
         svg = markup[start:end]
         root = ET.fromstring(svg)
         assert root.tag == "svg"
-        assert root.attrib["viewBox"] == "0 0 1000 1000"
+        assert root.attrib["viewBox"] == "0 0 1280 1080"
         # No fixed pixel width: the map scales to the phone (D-045).
         assert "width" not in root.attrib and "height" not in root.attrib
 

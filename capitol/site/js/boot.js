@@ -75,6 +75,11 @@
     parts.push(R.freshnessBanner(VM.freshness(files.meta, nowIso)));
 
     if (page === "index") {
+      // The map leads (operator, 2026-08-29): the universe first, the
+      // cockpit's vitals beneath it. Navigation IS the picture.
+      parts.push(guard("The Arena Map", function () {
+        return R.arenaSection(VM.arenaMap(files.arena_map, nowIso));
+      }));
       parts.push(guard("Cockpit", function () {
         return R.cockpitStrip(VM.cockpit({
           meta: files.meta,
@@ -82,9 +87,6 @@
           spend: files.spend,
           trials: files.trials
         }));
-      }));
-      parts.push(guard("The Arena Map", function () {
-        return R.arenaSection(VM.arenaMap(files.arena_map, nowIso));
       }));
     } else if (page === "tributes") {
       parts.push(guard("Tribute dossiers", function () {

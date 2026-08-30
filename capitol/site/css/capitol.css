@@ -329,28 +329,55 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--ink-dim); }
 .map-frame { margin: 6px 0 8px; }
 .arena-map { width: 100%; height: auto; display: block; max-height: 78vh; }
 
-.ring-guide { fill: none; stroke: #141b28; stroke-width: 1; }
-.spur { stroke: #1a2130; stroke-width: 1; }
-.anchor { fill: #0d111a; stroke: var(--gold); stroke-width: 1.4; }
+/* The reference (operator, 2026-08-10): a starfield ground, hairline
+   constellation edges, medallion anchors ringed in each zone's tone, and
+   serif caps tracked wide at the map's edge. Dot semantics are unchanged —
+   the picture got richer, the honesty rule did not move. */
+.star { fill: var(--ink-faint); }
+.spur { stroke: #232c3e; stroke-width: 1; stroke-dasharray: 1.5 6; }
+.edge { stroke: rgba(233, 237, 245, 0.20); stroke-width: 1; }
+
+.anchor-halo { fill: none; stroke: var(--tone-neutral); stroke-width: 0.6; opacity: 0.28; }
+.anchor { fill: #0b0f17; stroke: var(--tone-neutral); stroke-width: 1.3; }
+.anchor-glyph {
+  font-family: var(--serif);
+  font-size: 15px;
+  letter-spacing: 0;
+  fill: var(--ink-dim);
+}
 
 .zone-link { cursor: pointer; }
 .zone-link:focus { outline: 2px solid var(--gold); outline-offset: 3px; }
-.zone-link:hover .anchor { fill: var(--gold); }
+.zone-link:hover .anchor { stroke-width: 2.2; }
+.zone-link:hover .zone-label { fill: var(--gold); }
 .zone-link--dead { cursor: default; }
-.zone--empty .anchor { stroke: var(--tone-empty); stroke-dasharray: 3 3; }
-.zone--unavailable .anchor { stroke: var(--tone-unavailable); stroke-dasharray: 1 3; stroke-width: 2; }
 
-.dot--filled { fill: var(--tone-filled); }
+/* The medallion ring takes the zone's tone; a dark zone's dashed ring is the
+   reference's "unlit sector" — visibly a placeholder, never hidden. */
+.zone--live .anchor { stroke: var(--tone-live); }
+.zone--live .anchor-glyph { fill: var(--tone-live); }
+.zone--empty .anchor { stroke: var(--tone-empty); stroke-dasharray: 3 3; }
+.zone--empty .anchor-glyph { fill: var(--tone-empty); }
+.zone--unavailable .anchor { stroke: var(--tone-unavailable); stroke-dasharray: 1 3; stroke-width: 2; }
+.zone--unavailable .anchor-glyph { fill: var(--tone-unavailable); }
+
+.dot--filled { fill: #efe7d6; }
 .dot--hollow { fill: none; stroke: var(--tone-hollow); stroke-width: 1.2; }
 .dot--accent { fill: var(--tone-accent); }
 
 .zone-label {
   font-family: var(--serif);
-  font-size: 19px;
-  letter-spacing: 0.14em;
-  fill: var(--ink);
+  font-size: 21px;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  fill: #efe9db;
 }
-.zone-sub { font-family: var(--sans); font-size: 12px; fill: var(--ink-dim); }
+.zone-sub {
+  font-family: var(--sans);
+  font-size: 11.5px;
+  letter-spacing: 0.10em;
+  fill: var(--ink-faint);
+}
 .zone-state {
   font-family: var(--sans);
   font-size: 10px;
@@ -361,8 +388,10 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--ink-dim); }
 .zone--empty .zone-state { fill: var(--tone-empty); }
 .zone--unavailable .zone-state { fill: var(--tone-unavailable); }
 
-.burst-halo { fill: none; stroke: #16202f; stroke-width: 1; }
+.burst-ray { stroke: rgba(233, 237, 245, 0.10); stroke-width: 0.7; }
 .burst-void { fill: none; stroke: var(--tone-hollow); stroke-width: 1; stroke-dasharray: 2 6; }
+/* Mote fill is per-mote data (the confetti palette in arenamap.js); the rule
+   exists so a mote without one still shows rather than vanishing. */
 .mote { fill: var(--gold); }
 .center-label { font-family: var(--serif); font-size: 22px; letter-spacing: 0.1em; fill: var(--ink); }
 .center-sub { font-family: var(--sans); font-size: 12px; fill: var(--ink-dim); }

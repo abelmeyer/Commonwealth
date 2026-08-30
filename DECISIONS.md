@@ -2522,3 +2522,35 @@ methodology positions adopted, each argued in its module's docstring:
 Out-of-territory touch reviewed and accepted: `allocator/turnover.py` translates `NegativeCostError`
 into its existing `PolicyError` at the sampling site — the redteam-II contract preserved, not
 weakened. Worker full suite 8,526 passed / 15 skipped / 21 xfailed (pre-existing, count unchanged). FINAL.
+
+**D-124 · 2026-08-29 · The Arena Map rebuilt to the operator's visual reference; the map becomes the landing page's lead; a single-file Capitol bundle; a public-facing README.**
+
+Context: a 17-day operator absence ended with a state-verification session. The operator judged the
+shipped Arena Map "not what I imagined" against the visual reference supplied 2026-08-10
+(`Commonwealth System Map Template.png`, recorded in docs/visual-layer.md as operator idea #1):
+the renderer had kept the reference's *semantics* (filled/hollow/accent) but not its *picture* —
+straight unconnected dot-sprays instead of branching constellations, labels inside the ring,
+a monochrome centre, no starfield. The operator also asked for the repo to be presentable as a
+school research project, and for the platform to "feel like a universe" with the map as the
+navigation centrepiece.
+
+Choice, four parts. (1) `capitol/site/js/arenamap.js` rewritten to the reference: seeded starfield;
+multi-hued phyllotaxis burst with hairline rays (hues drawn from the site's existing tone tokens);
+medallion anchors (tone-ringed disc + serif initial); constellations as ARMS=6 hash-seeded
+random-walk chains joined by hairline edges, with step decay and a TREE_MAX radius fold so no
+chain can cross the label band; serif caps moved OUTSIDE the ring, wide-tracked, on a widened
+1280×1080 canvas. Determinism (FNV-1a seeds, no Math.random, no clock) and every honesty rule
+carried over unchanged; two layout tests updated to pin the same invariants in the new geometry
+(label clearance now asserted outside the ring; viewbox constant). Suite: 579 capitol tests green.
+(2) `boot.js`: on index the map now renders first, cockpit second — navigation is the picture.
+(3) `tools/bundle_capitol.py` (new): fuses site + snapshots into one self-contained offline HTML
+file (fetch answered from an embedded object — a strictly smaller network surface than the site's
+own); absent snapshots embed as null and render as could-not-read, per the CONTRACT.
+(4) `README.md` (new, root): the project pitched honestly for an academic audience —
+countermeasure table (Sacred N/DSR, PBO, two-timestamp, holdout crystallization,
+pre-registration), universe tour, mermaid architecture, honesty rules, repo map, status,
+reading list. No secrets, IPs, or credentials.
+
+Rejected: redesigning the site's design system (the dark-first token set stays authoritative);
+committing snapshot data (CONTRACT rule 1 — the hygiene test that caught a stray copy during the
+session stays untouched); any write path in the visual layer (D-030).
