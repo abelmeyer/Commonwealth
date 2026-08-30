@@ -187,6 +187,7 @@
     if (typeof href !== "string") { return null; }
     if (!new RegExp(RULES.href_pattern).test(href)) { return null; }
     var base = href.split("#")[0];
+    if (base === "") { return href; }  // same-page fragment: local by definition
     return RULES.pages.indexOf(base) === -1 ? null : href;
   }
 
@@ -567,6 +568,91 @@
     };
   }
 
+
+  // ------------------------------------------------------------- incidents
+
+  /**
+   * The health ledger: every outage or error the snapshots can PROVE, each
+   * with the concrete fix. Three checks, in severity order: the tape's QC
+   * verdict, sources the exporter could not read, and snapshot staleness.
+   * An `empty` source is NOT an incident — "truthfully nothing yet" is a
+   * healthy state. No row is ever invented: a clean board means these
+   * checks passed, not that nothing can be wrong.
+   */
+  function incidents(files, nowIso) {
+    var rows = [];
+
+    var qc = qcTile(files.cornucopia);
+    if (qc.headline === "FAIL") {
+      var gaps = MISSING;
+      var feeds = MISSING;
+      qc.lines.forEach(function (l) {
+        if (l.k === "gaps found") { gaps = l.v; }
+        if (l.k === "missing feeds") { feeds = l.v; }
+      });
+      rows.push({
+        id: "qc-fail",
+        severity: "bad",
+        title: "Nightly QC verdict: FAIL \u2014 " + gaps + " gaps in the tape",
+        detail: "The recorded tape has unexplained holes. Missing feeds: " + feeds
+          + ". Recording days only count toward acceptance when QC passes, so every "
+          + "day in this state is a day that does not count.",
+        fix: "On the primary recording node: systemctl status commonwealth-recorder "
+          + "(is it running? how many restarts?), then python run_qc.py --once and read "
+          + "the report tail. The runbook's QC block (docs/runbook.md) walks the full check."
+      });
+    } else if (qc.headline === MISSING) {
+      rows.push({
+        id: "qc-unknown",
+        severity: "warn",
+        title: "No QC verdict on the tape",
+        detail: "The recording has not been audited. Unknown is not the same as clean \u2014 "
+          + "the tape may be perfect or full of holes; nobody has looked.",
+        fix: "Run python run_qc.py --once on the node that holds the tape, then re-export."
+      });
+    }
+
+    var env = envelope(files.meta, "meta");
+    var list = Array.isArray(env.data.files) ? env.data.files : [];
+    list.forEach(function (f) {
+      if (isObject(f) && f.status === "unavailable") {
+        rows.push({
+          id: "unreadable-" + text(f.name),
+          severity: "warn",
+          title: "\u2018" + text(f.name) + "\u2019 could not be read",
+          detail: (typeof f.note === "string" && f.note.trim() !== "")
+            ? f.note
+            : "the exporter could not read this source and did not say why \u2014 "
+              + "which is itself a defect worth chasing.",
+          fix: "The note names the missing prerequisite \u2014 supply it, then re-run "
+            + "python -m capitol.export on the exporting node."
+        });
+      }
+    });
+
+    var fresh = freshness(files.meta, nowIso);
+    if (fresh.age_hours === null || fresh.tone !== "ok") {
+      rows.push({
+        id: "stale-snapshot",
+        severity: fresh.tone === "warn" ? "warn" : "bad",
+        title: fresh.age_hours === null
+          ? "Snapshot age cannot be determined"
+          : "Snapshots are stale \u2014 written " + fresh.age_text,
+        detail: "Every number on this site is only as current as the last exporter run. "
+          + fresh.detail,
+        fix: "On the serving node: python -m capitol.export (a scheduler should be doing "
+          + "this \u2014 if the age keeps climbing, the scheduler itself is the outage)."
+      });
+    }
+
+    var worst = "ok";
+    rows.forEach(function (r) {
+      if (r.severity === "bad") { worst = "bad"; }
+      else if (r.severity === "warn" && worst !== "bad") { worst = "warn"; }
+    });
+    return {rows: rows, worst: worst, count: rows.length, fresh: fresh};
+  }
+
   return {
     RULES: RULES,
     MISSING: MISSING,
@@ -584,6 +670,7 @@
     safeHref: safeHref,
     arenaMap: arenaMap,
     cockpit: cockpit,
+    incidents: incidents,
     qcTile: qcTile,
     clockTile: clockTile,
     spendTile: spendTile,

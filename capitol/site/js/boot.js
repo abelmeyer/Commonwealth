@@ -30,7 +30,8 @@
   ];
 
   var PAGE_NEEDS = {
-    index: ["meta", "arena_map", "cornucopia", "spend", "trials"],
+    index: ["meta", "arena_map", "cornucopia"],
+    cockpit: ["meta", "cornucopia", "spend", "trials"],
     tributes: ["meta", "tributes"],
     calibration: ["meta", "calibration"],
     fillsim: ["meta", "fillsim"],
@@ -72,14 +73,28 @@
 
   function pageMarkup(page, files, nowIso) {
     var parts = [];
-    parts.push(R.freshnessBanner(VM.freshness(files.meta, nowIso)));
+    // The index is the universe: the map IS the opening screen (operator,
+    // 2026-08-29), so its freshness banner moves below the fold with the
+    // health board. Every other page keeps the banner on top.
+    if (page !== "index") {
+      parts.push(R.freshnessBanner(VM.freshness(files.meta, nowIso)));
+    }
 
     if (page === "index") {
-      // The map leads (operator, 2026-08-29): the universe first, the
-      // cockpit's vitals beneath it. Navigation IS the picture.
       parts.push(guard("The Arena Map", function () {
-        return R.arenaSection(VM.arenaMap(files.arena_map, nowIso));
+        return R.arenaHero(
+          VM.arenaMap(files.arena_map, nowIso),
+          VM.incidents(files, nowIso)
+        );
       }));
+      parts.push(R.freshnessBanner(VM.freshness(files.meta, nowIso)));
+      parts.push(guard("Health", function () {
+        return R.incidentsSection(VM.incidents(files, nowIso));
+      }));
+      parts.push(guard("The map, in words", function () {
+        return R.arenaLegendSection(VM.arenaMap(files.arena_map, nowIso));
+      }));
+    } else if (page === "cockpit") {
       parts.push(guard("Cockpit", function () {
         return R.cockpitStrip(VM.cockpit({
           meta: files.meta,

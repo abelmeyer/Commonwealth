@@ -61,6 +61,7 @@ _SNAPSHOTS = (
 #: Nav order, and the page each entry drives. Mirrors the shells' <nav>.
 _PAGES = (
     ("index", "Arena Map"),
+    ("cockpit", "Cockpit"),
     ("tributes", "Tributes"),
     ("calibration", "Calibration trail"),
     ("fillsim", "Fill-sim honesty"),
@@ -153,7 +154,7 @@ def build(site: Path, snapshot_dir: Path) -> str:
     parts.append(
         """<div class="wrap">
 
-<header class="masthead">
+<header class="masthead masthead--bundle">
   <h1>The Capitol</h1>
   <p class="tagline">THE TRADING GAMES · read-only · every number carries its age</p>
   <nav aria-label="Capitol sections">

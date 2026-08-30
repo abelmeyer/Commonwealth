@@ -198,6 +198,8 @@ def safe_href(href):
     if not re.match(RULES["href_pattern"], href):
         return None
     base = href.split("#")[0]
+    if base == "":  # same-page fragment: local by definition
+        return href
     return href if base in RULES["pages"] else None
 
 

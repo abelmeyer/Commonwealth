@@ -2554,3 +2554,20 @@ reading list. No secrets, IPs, or credentials.
 Rejected: redesigning the site's design system (the dark-first token set stays authoritative);
 committing snapshot data (CONTRACT rule 1 — the hygiene test that caught a stray copy during the
 session stays untouched); any write path in the visual layer (D-030).
+
+**D-125 · 2026-08-29 · The index becomes the universe: map-only opening screen, a health board with per-incident fixes, a Cockpit page, and fragment hrefs admitted to the site's link rule.**
+
+Context: operator direction on seeing the rebuilt map — "the graph should be the only thing on the
+opening page", nodes as the navigation, a visible health bar plus a clickable outage/error table,
+and life (motion). Choice: (1) index renders the map full-viewport (floating brand + health chip
+over the starfield); the cockpit tiles move to a new `cockpit.html` (nav + bundle page added);
+the freshness banner moves below the fold on index only. (2) `VM.incidents()` — the health
+ledger: rows only for what snapshots can PROVE (QC verdict FAIL/unknown, sources with status
+`unavailable`, snapshot staleness); `empty` is explicitly not an incident; each row carries the
+concrete fix and renders as a keyboard-native details/summary expander; the hero chip states
+"NO OPEN INCIDENTS" only over the checks actually run. (3) Ambient motion behind
+`prefers-reduced-motion`: mote/star breathing, accent pulse, hover brightening — animation
+touches opacity/stroke only; layout stays deterministic. (4) `rules.js` href_pattern widened to
+admit same-page fragments (`#incidents`) — a pure-fragment link is local by definition; the
+pages list gains `cockpit.html`; `mirror.py` updated in lockstep. Tests: cockpit-tile assertions
+follow the tiles to their page; suite 583 green.
