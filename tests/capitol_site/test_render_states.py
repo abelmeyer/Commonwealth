@@ -82,8 +82,9 @@ def test_the_all_empty_world_is_a_complete_page_not_a_blank_one(empty_render):
     assert 'class="arena-map"' in markup
     assert markup.count('class="dot') == 0, "an empty world has no dots to draw"
     assert 'class="zone-label"' in markup
-    # Every cockpit tile is present and every one says something.
-    headlines = text_of_class(markup, "tile-headline")
+    # Every cockpit tile is present (on its own page since the map became the
+    # whole opening screen) and every one says something.
+    headlines = text_of_class(empty_render["pages"]["cockpit"], "tile-headline")
     assert len(headlines) == 4, headlines
     assert all(h.strip() for h in headlines), headlines
     # And the honest-empty language, not the could-not-read language.
@@ -144,8 +145,8 @@ def test_the_unavailable_page_uses_the_could_not_read_language_only(unavailable_
 
 
 def test_the_unavailable_page_says_in_words_that_it_is_not_an_all_clear(unavailable_render):
-    markup = unavailable_render["pages"]["index"]
-    plain = htmllib.unescape(markup)
+    plain = htmllib.unescape(unavailable_render["pages"]["index"]
+                              + unavailable_render["pages"]["cockpit"])
     assert "not an all-clear" in plain.lower() or "NOT an all-clear" in plain
     assert "nothing has happened yet" in plain
     # And every reason is carried through from the snapshot, not summarised away.
@@ -157,8 +158,7 @@ def test_the_unavailable_page_says_in_words_that_it_is_not_an_all_clear(unavaila
 def test_the_unavailable_world_fabricates_no_numbers(unavailable_render):
     """Could-not-read must never produce a figure. Every tile headline is an
     em dash — in particular the sacred N, which must not read as zero."""
-    markup = unavailable_render["pages"]["index"]
-    headlines = text_of_class(markup, "tile-headline")
+    headlines = text_of_class(unavailable_render["pages"]["cockpit"], "tile-headline")
     assert headlines == [MISSING] * 4, headlines
     assert unavailable_render["cockpit"][3]["headline"] == MISSING
 

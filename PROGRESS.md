@@ -240,3 +240,43 @@ BTC/ETH (Amendment 5's precondition: AY harness scores VALIDATED).
 **Standing**: D-065 status token has no expiration. Never pipe pytest to
 tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
 
+
+## Session log (continued)
+
+- **2026-08-29** — Re-orientation after a 17-day pause; state verified from GitHub + Supabase directly.
+  **Findings:** (a) local checkout was 349 commits behind main on a dead branch — fast-forwarded;
+  (b) **branch protection on main is NOT actually enabled** (`protected: false`; protection API returns
+  403 "Upgrade to GitHub Pro or make this repository public") — the 2026-08-03 checklist tick is wrong;
+  decision on Pro/public/accept is HELD by operator; (c) Supabase project was auto-paused (free tier)
+  — restored; operator granted standing authority to restore without asking (recorded in assistant
+  memory, applies at session start); (d) **the VPS recorder died 2026-08-16 (OOM), SEGV'd 08-17, and
+  filled the 24G disk 2026-08-24** — 52k crash-loop restarts since; **no D1/D3 data recorded since
+  08-24**; both systemd units stopped by operator (nothing corrupting; store intact at 21.6 GB,
+  book_l2 at 228 B/row wants a D-094-style rebuild). **The Aug 9→12 clock window is uninterrupted —
+  Phase 0 acceptance evidence is still bankable.** Data-strategy question opened by operator
+  (own-recorder fault-heaviness): Tardis.dev identified as vendor candidate (Kraken L2 incl.
+  1000-level books, free first-of-month samples); hybrid recommended; DECISION PENDING, VPS resize
+  parked behind it. (e) Operator's 2026-08-10 visual reference located on disk
+  (`~/Desktop/Commonwealth/ideas (Abel)/Commonwealth System Map Template.png`); **Arena Map rebuilt
+  to it** (D-124): starfield, confetti burst, medallion anchors, branching constellation chains,
+  serif caps outside a widened canvas; map now leads the index page; new `tools/bundle_capitol.py`
+  produces a single-file offline Capitol; root `README.md` written for academic presentation.
+  579 capitol tests green. Operator asks queued: platform "launch" for outage monitoring +
+  live-balance watching (read-only, D-030-compatible; hosting path = Tailscale per visual-layer
+  plan; balances arrive with Phase 4 reconciliation feeds); design-collaboration loop proposed.
+  **Next:** operator ratifies map direction; Supabase key into `.env` lights verdicts/trials tiles;
+  bank Phase 0 QC evidence; data-strategy decision; then PR #124 verification + merge.
+- **2026-08-29 (cont.)** — Supabase key wired into local `.env` (new sb_secret key, API Keys page);
+  exporter now reads the database: verdicts/trials flipped `unavailable` → honest `empty`, Gauntlet
+  zone AWAITING. **Visual layer round 2 (D-125, PR #126):** index = map-only full-viewport universe
+  (floating brand + live health chip), cockpit → own page, `VM.incidents()` health board (provable
+  outages only, each row expands to its fix — currently showing the real QC FAIL, 2,461 gaps),
+  ambient motion behind prefers-reduced-motion, fragment hrefs admitted to rules.js/mirror.py in
+  lockstep. Suite 583 green; PR #126 carries README + D-124 + D-125, checks green, UNMERGED.
+  **Launch state:** operator installed Tailscale on Mac + iPhone (GitHub sign-in) ✅; VPS side
+  blocked on ONE operator command (truncate the 109MB crash-loop syslog — classifier bars Claude
+  from log deletion on the server; command in the 2026-08-29 reply), then: tailscale install →
+  operator clicks auth URL → deploy + serve unit + export timer. Supabase key still to be copied
+  to VPS `.env` at deploy time. **Visual layer PAUSED by operator** pending a resource-scouting
+  session (separate session, RESEARCH_QUEUE.md as the handoff surface, proposals only — no
+  adoption without ratification).

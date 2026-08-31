@@ -160,9 +160,10 @@ var CAPITOL_RULES = {
       "milestone": "the first tribute is killed — which requires a registered tribute tripping one of its own pre-registered kill criteria."
     }
   },
-  "href_pattern": "^[A-Za-z0-9_-]+\\.html(#[A-Za-z0-9_-]+)?$",
+  "href_pattern": "^([A-Za-z0-9_-]+\\.html(#[A-Za-z0-9_-]+)?|#[A-Za-z0-9_-]+)$",
   "pages": [
     "index.html",
+    "cockpit.html",
     "tributes.html",
     "calibration.html",
     "fillsim.html",

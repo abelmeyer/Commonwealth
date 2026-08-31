@@ -1,7 +1,13 @@
 /* The Capitol — the Arena Map: deterministic radial layout + inline SVG.
  *
- * docs/visual-layer.md §"The Arena Map" is the binding spec. Two properties
- * matter more than the picture:
+ * docs/visual-layer.md §"The Arena Map" is the binding spec, and the
+ * operator's visual reference (2026-08-10, "Commonwealth System Map
+ * Template") is the picture it describes: a dark starfield; a colorful
+ * particle burst at the centre; ringed medallion anchors labelled in
+ * wide-tracked serif caps OUTSIDE the ring; and each anchor sprouting a
+ * branching constellation of dots joined by hairline edges — filled dots for
+ * records, hollow for slots that do not exist yet, tone-coloured for the
+ * last 24h. This file is that picture. Two properties matter more than it:
  *
  *   1. DETERMINISM. Layout is a pure function of arena_map.json. The same
  *      snapshot always draws the same constellation — positions come from an
@@ -25,21 +31,47 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function (VM) {
   "use strict";
 
-  var W = 1000;
-  var H = 1000;
-  var CX = 500;
-  var CY = 500;
-  var RING = 322;          // radius of the zone anchors
-  var BURST = 150;         // outer radius of the Cornucopia particle burst
+  var W = 1280;
+  var H = 1080;
+  var CX = 640;
+  var CY = 540;
+  var RING = 330;          // radius of the zone anchors
+  var BURST = 138;         // outer radius of the Cornucopia particle burst
+  var LABEL_R = 508;       // labels sit OUTSIDE the ring, beyond the trees
+  var TREE_MAX = RING + 98;  // no chain may reach the label band
   var MOTE_CAP = 420;      // drawn motes; the true count is always printed
-  var DOT_CAP = 48;        // drawn dots per zone; overflow is stated in words
+  var DOT_CAP = 36;        // drawn dots per zone; overflow is stated in words
+  var ARMS = 6;            // branches per constellation
+  var STARS = 110;         // background starfield points
   var GOLDEN = 2.399963229728653; // radians — the sunflower angle
 
+  //: The burst's confetti. Drawn from the site's own tone palette so every
+  //: hue on this page is one the design system already speaks; assignment is
+  //: hashed per mote, so a mote keeps its colour for life.
+  var MOTE_HUES = ["#e2635f", "#57c98a", "#d9b46a", "#a97ee0", "#e08a4c", "#6a9fd9"];
+
   function round(n) { return Math.round(n * 100) / 100; }
+  function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
+  /** The starfield: fixed faint points over the whole canvas, seeded. */
+  function starPositions() {
+    var out = [];
+    for (var i = 0; i < STARS; i++) {
+      out.push({
+        x: round(VM.unit("star-x:" + i) * W),
+        y: round(VM.unit("star-y:" + i) * H),
+        r: round(0.6 + VM.unit("star-r:" + i) * 1.0),
+        o: round(0.06 + VM.unit("star-o:" + i) * 0.22)
+      });
+    }
+    return out;
+  }
 
   /**
    * The Cornucopia burst: a phyllotaxis spiral, so N motes always land in the
-   * same places and adding one mote never reshuffles the others.
+   * same places and adding one mote never reshuffles the others. Each mote
+   * carries a hashed hue; roughly one in six also gets a hairline ray back to
+   * the core, which is what makes the centre read as a burst and not a blob.
    */
   function motePositions(n) {
     var drawn = Math.min(n, MOTE_CAP);
@@ -53,31 +85,62 @@
         x: round(CX + Math.cos(a) * r * jitter),
         y: round(CY + Math.sin(a) * r * jitter),
         r: round(1.1 + VM.unit("mote-size:" + i) * 1.7),
-        o: round(0.35 + VM.unit("mote-alpha:" + i) * 0.55)
+        o: round(0.35 + VM.unit("mote-alpha:" + i) * 0.55),
+        hue: MOTE_HUES[Math.floor(VM.unit("mote-hue:" + i) * MOTE_HUES.length) % MOTE_HUES.length],
+        ray: VM.unit("mote-ray:" + i) < 0.17
       });
     }
     return {drawn: out, overflow: Math.max(0, n - drawn)};
   }
 
   /**
-   * A zone's constellation: three arms sprouting outward from the anchor,
-   * filled in a fixed order so dot #7 is always in the same place for a given
-   * zone id.
+   * A zone's constellation: ARMS chains random-walking outward from the
+   * anchor, each step's drift hashed from the zone id + arm + step — so the
+   * tree is pure structure-from-seed, dot #7 is always in the same place for
+   * a given zone, and APPENDING a dot never moves the ones already drawn.
+   * Steps shorten as the chain grows, which keeps every tree inside the label
+   * radius; edges join each dot to its parent, which is what turns a scatter
+   * of dots into a constellation.
    */
-  var ARMS = 5;
-
   function dotPositions(zone, angle, ax, ay) {
     var drawn = zone.dots.slice(0, DOT_CAP);
+    // Per-arm walk cursors, all starting at the medallion's rim.
+    var arms = [];
+    for (var k = 0; k < ARMS; k++) {
+      var fan = (k - (ARMS - 1) / 2) * 0.115;
+      var a0 = angle + fan + (VM.unit("arm:" + zone.id + ":" + k) - 0.5) * 0.08;
+      arms.push({
+        x: ax + Math.cos(a0) * 24,
+        y: ay + Math.sin(a0) * 24,
+        a: a0
+      });
+    }
     var out = drawn.map(function (d, j) {
-      var arm = j % ARMS;
+      var arm = arms[j % ARMS];
       var step = Math.floor(j / ARMS);
-      var spread = (arm - (ARMS - 1) / 2) * 0.17;
-      var a = angle + spread + (VM.unit("a:" + d.seed) - 0.5) * 0.10;
-      var r = 20 + step * 11 + (VM.unit("r:" + d.seed) - 0.5) * 6;
+      // Drift: the chain wanders but is pulled back toward its own base
+      // bearing, so it meanders without invading the neighbouring sector.
+      var drift = (VM.unit("drift:" + zone.id + ":" + (j % ARMS) + ":" + step) - 0.5) * 0.62;
+      arm.a = arm.a * 0.82 + (angle + ((j % ARMS) - (ARMS - 1) / 2) * 0.115) * 0.18 + drift;
+      var len = Math.max(15, 30 - step * 2.5) * (0.85 + VM.unit("len:" + d.seed) * 0.3);
+      var px = arm.x;
+      var py = arm.y;
+      arm.x += Math.cos(arm.a) * len;
+      arm.y += Math.sin(arm.a) * len;
+      // The label band is protected ground: a chain that would cross it is
+      // folded back onto the rim, so long constellations curl sideways (as
+      // the reference's do) instead of running through their own name.
+      var rr = Math.hypot(arm.x - CX, arm.y - CY);
+      if (rr > TREE_MAX) {
+        arm.x = CX + (arm.x - CX) * TREE_MAX / rr;
+        arm.y = CY + (arm.y - CY) * TREE_MAX / rr;
+      }
       return {
-        x: round(ax + Math.cos(a) * r),
-        y: round(ay + Math.sin(a) * r),
-        r: d.kind === "accent" ? 4.2 : (d.kind === "filled" ? 3.6 : 3.2),
+        x: round(arm.x),
+        y: round(arm.y),
+        px: round(px),
+        py: round(py),
+        r: d.kind === "accent" ? 4.0 : (d.kind === "filled" ? 4.4 : 3.4),
         kind: d.kind,
         label: d.label,
         milestone: d.milestone,
@@ -100,20 +163,20 @@
       var angle = (-Math.PI / 2) + (n === 0 ? 0 : (i * 2 * Math.PI / n));
       var ax = CX + Math.cos(angle) * RING;
       var ay = CY + Math.sin(angle) * RING;
-      var cosA = Math.cos(angle);
-      // Labels sit INSIDE the ring and read toward the centre, so a zone's
-      // own constellation — which grows outward from the anchor — never
-      // overprints its own name.
-      var anchorSide = cosA > 0.2 ? "end" : (cosA < -0.2 ? "start" : "middle");
-      var labelR = RING - 40;
+      // Labels sit OUTSIDE the ring (the reference's serif caps at the map's
+      // edge), beyond the constellation, clamped so long names never leave
+      // the canvas. Centred text with a clamp keeps every sector's label
+      // horizontal and clear of its own tree.
+      var lx = clamp(CX + Math.cos(angle) * LABEL_R, 150, W - 150);
+      var ly = clamp(CY + Math.sin(angle) * LABEL_R, 64, H - 46);
       return {
         id: z.id,
         angle: round(angle),
         ax: round(ax),
         ay: round(ay),
-        label_x: round(CX + Math.cos(angle) * labelR),
-        label_y: round(CY + Math.sin(angle) * labelR),
-        text_anchor: anchorSide,
+        label_x: round(lx),
+        label_y: round(ly),
+        text_anchor: "middle",
         dots: dotPositions(z, angle, ax, ay),
         zone: z
       };
@@ -125,6 +188,8 @@
       cy: CY,
       ring: RING,
       burst: BURST,
+      label_radius: LABEL_R,
+      stars: starPositions(),
       motes: motePositions(mapVM.center.motes === null ? 0 : mapVM.center.motes),
       zones: placed
     };
@@ -146,24 +211,34 @@
     var z = p.zone;
     var parts = [];
     parts.push('<g class="zone zone--' + esc(z.tone) + '" data-zone="' + esc(z.id) + '">');
-    // The spur from the centre outward: the constellation is attached to the
-    // Cornucopia, because every record here descends from the recorded tape.
-    parts.push('<line class="spur" x1="' + round(CX + Math.cos(p.angle) * (BURST + 18))
-      + '" y1="' + round(CY + Math.sin(p.angle) * (BURST + 18))
-      + '" x2="' + p.ax + '" y2="' + p.ay + '"/>');
-    parts.push('<circle class="anchor" cx="' + p.ax + '" cy="' + p.ay + '" r="7"/>');
+    // The spur from the centre outward: dotted, faint — the constellation is
+    // attached to the Cornucopia, because every record here descends from the
+    // recorded tape.
+    parts.push('<line class="spur" x1="' + round(CX + Math.cos(p.angle) * (BURST + 16))
+      + '" y1="' + round(CY + Math.sin(p.angle) * (BURST + 16))
+      + '" x2="' + round(CX + Math.cos(p.angle) * (RING - 26))
+      + '" y2="' + round(CY + Math.sin(p.angle) * (RING - 26)) + '"/>');
+    // Edges under dots: each dot back to its parent; the first step of every
+    // arm leaves from the medallion's rim.
+    p.dots.drawn.forEach(function (d) {
+      parts.push('<line class="edge" x1="' + d.px + '" y1="' + d.py
+        + '" x2="' + d.x + '" y2="' + d.y + '"/>');
+    });
+    // The anchor as a medallion: a faint outer halo, a ringed disc in the
+    // zone's tone, and the zone's serif initial as its glyph.
+    parts.push('<circle class="anchor-halo" cx="' + p.ax + '" cy="' + p.ay + '" r="24"/>');
+    parts.push('<circle class="anchor" cx="' + p.ax + '" cy="' + p.ay + '" r="18"/>');
+    parts.push('<text class="anchor-glyph" x="' + p.ax + '" y="' + round(p.ay + 5.5)
+      + '" text-anchor="middle">' + esc((z.label || "?").charAt(0)) + "</text>");
     p.dots.drawn.forEach(function (d) {
       parts.push('<circle class="dot dot--' + esc(d.kind) + '" cx="' + d.x + '" cy="' + d.y
         + '" r="' + d.r + '"><title>' + esc(dotTitle(d)) + '</title></circle>');
     });
-    // A zone at the top or the bottom of the ring has its anchor directly
-    // above or below its label; nudge the text block clear of it.
-    var dy = p.text_anchor === "middle" ? (p.label_y < CY ? 12 : -34) : 0;
-    parts.push('<text class="zone-label" x="' + p.label_x + '" y="' + round(p.label_y + dy)
+    parts.push('<text class="zone-label" x="' + p.label_x + '" y="' + p.label_y
       + '" text-anchor="' + esc(p.text_anchor) + '">' + esc(z.label) + '</text>');
-    parts.push('<text class="zone-sub" x="' + p.label_x + '" y="' + round(p.label_y + dy + 17)
+    parts.push('<text class="zone-sub" x="' + p.label_x + '" y="' + round(p.label_y + 20)
       + '" text-anchor="' + esc(p.text_anchor) + '">' + esc(z.sublabel) + '</text>');
-    parts.push('<text class="zone-state" x="' + p.label_x + '" y="' + round(p.label_y + dy + 33)
+    parts.push('<text class="zone-state" x="' + p.label_x + '" y="' + round(p.label_y + 37)
       + '" text-anchor="' + esc(p.text_anchor) + '">' + esc(z.state_label) + '</text>');
     parts.push("</g>");
     var inner = parts.join("");
@@ -182,10 +257,16 @@
     var c = mapVM.center;
     var parts = [];
     parts.push('<g class="cornucopia" data-state="' + esc(c.state) + '">');
-    parts.push('<circle class="burst-halo" cx="' + CX + '" cy="' + CY + '" r="' + (BURST + 8) + '"/>');
+    // Rays first, so every mote draws over its own hairline.
+    lay.motes.drawn.forEach(function (m) {
+      if (m.ray) {
+        parts.push('<line class="burst-ray" x1="' + CX + '" y1="' + CY
+          + '" x2="' + m.x + '" y2="' + m.y + '"/>');
+      }
+    });
     lay.motes.drawn.forEach(function (m) {
       parts.push('<circle class="mote" cx="' + m.x + '" cy="' + m.y + '" r="' + m.r
-        + '" opacity="' + m.o + '"/>');
+        + '" fill="' + esc(m.hue) + '" opacity="' + m.o + '"/>');
     });
     if (lay.motes.drawn.length === 0) {
       parts.push('<circle class="burst-void" cx="' + CX + '" cy="' + CY + '" r="46"/>');
@@ -211,10 +292,13 @@
         + 'the recorded tape; each constellation in the ring is one organ of the platform. Filled '
         + 'dots are real records, hollow dots are record slots that do not exist yet, accent dots '
         + 'were touched in the last 24 hours. The same list below is a plain, keyboard-navigable '
-        + 'copy of this picture.</desc>',
-      '<circle class="ring-guide" cx="' + CX + '" cy="' + CY + '" r="' + RING + '"/>',
-      centerMarkup(mapVM, lay)
+        + 'copy of this picture.</desc>'
     ];
+    lay.stars.forEach(function (s) {
+      body.push('<circle class="star" cx="' + s.x + '" cy="' + s.y + '" r="' + s.r
+        + '" opacity="' + s.o + '"/>');
+    });
+    body.push(centerMarkup(mapVM, lay));
     lay.zones.forEach(function (p) { body.push(zoneMarkup(p)); });
     body.push("</svg>");
     return body.join("");
@@ -252,7 +336,7 @@
 
   return {
     W: W, H: H, CX: CX, CY: CY, RING: RING, BURST: BURST,
-    MOTE_CAP: MOTE_CAP, DOT_CAP: DOT_CAP,
+    LABEL_R: LABEL_R, MOTE_CAP: MOTE_CAP, DOT_CAP: DOT_CAP,
     layout: layout,
     svg: svg,
     legendHtml: legendHtml

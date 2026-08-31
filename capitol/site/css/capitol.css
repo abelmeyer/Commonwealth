@@ -329,28 +329,55 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--ink-dim); }
 .map-frame { margin: 6px 0 8px; }
 .arena-map { width: 100%; height: auto; display: block; max-height: 78vh; }
 
-.ring-guide { fill: none; stroke: #141b28; stroke-width: 1; }
-.spur { stroke: #1a2130; stroke-width: 1; }
-.anchor { fill: #0d111a; stroke: var(--gold); stroke-width: 1.4; }
+/* The reference (operator, 2026-08-10): a starfield ground, hairline
+   constellation edges, medallion anchors ringed in each zone's tone, and
+   serif caps tracked wide at the map's edge. Dot semantics are unchanged —
+   the picture got richer, the honesty rule did not move. */
+.star { fill: var(--ink-faint); }
+.spur { stroke: #232c3e; stroke-width: 1; stroke-dasharray: 1.5 6; }
+.edge { stroke: rgba(233, 237, 245, 0.20); stroke-width: 1; }
+
+.anchor-halo { fill: none; stroke: var(--tone-neutral); stroke-width: 0.6; opacity: 0.28; }
+.anchor { fill: #0b0f17; stroke: var(--tone-neutral); stroke-width: 1.3; }
+.anchor-glyph {
+  font-family: var(--serif);
+  font-size: 15px;
+  letter-spacing: 0;
+  fill: var(--ink-dim);
+}
 
 .zone-link { cursor: pointer; }
 .zone-link:focus { outline: 2px solid var(--gold); outline-offset: 3px; }
-.zone-link:hover .anchor { fill: var(--gold); }
+.zone-link:hover .anchor { stroke-width: 2.2; }
+.zone-link:hover .zone-label { fill: var(--gold); }
 .zone-link--dead { cursor: default; }
-.zone--empty .anchor { stroke: var(--tone-empty); stroke-dasharray: 3 3; }
-.zone--unavailable .anchor { stroke: var(--tone-unavailable); stroke-dasharray: 1 3; stroke-width: 2; }
 
-.dot--filled { fill: var(--tone-filled); }
+/* The medallion ring takes the zone's tone; a dark zone's dashed ring is the
+   reference's "unlit sector" — visibly a placeholder, never hidden. */
+.zone--live .anchor { stroke: var(--tone-live); }
+.zone--live .anchor-glyph { fill: var(--tone-live); }
+.zone--empty .anchor { stroke: var(--tone-empty); stroke-dasharray: 3 3; }
+.zone--empty .anchor-glyph { fill: var(--tone-empty); }
+.zone--unavailable .anchor { stroke: var(--tone-unavailable); stroke-dasharray: 1 3; stroke-width: 2; }
+.zone--unavailable .anchor-glyph { fill: var(--tone-unavailable); }
+
+.dot--filled { fill: #efe7d6; }
 .dot--hollow { fill: none; stroke: var(--tone-hollow); stroke-width: 1.2; }
 .dot--accent { fill: var(--tone-accent); }
 
 .zone-label {
   font-family: var(--serif);
-  font-size: 19px;
-  letter-spacing: 0.14em;
-  fill: var(--ink);
+  font-size: 21px;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  fill: #efe9db;
 }
-.zone-sub { font-family: var(--sans); font-size: 12px; fill: var(--ink-dim); }
+.zone-sub {
+  font-family: var(--sans);
+  font-size: 11.5px;
+  letter-spacing: 0.10em;
+  fill: var(--ink-faint);
+}
 .zone-state {
   font-family: var(--sans);
   font-size: 10px;
@@ -361,8 +388,10 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--ink-dim); }
 .zone--empty .zone-state { fill: var(--tone-empty); }
 .zone--unavailable .zone-state { fill: var(--tone-unavailable); }
 
-.burst-halo { fill: none; stroke: #16202f; stroke-width: 1; }
+.burst-ray { stroke: rgba(233, 237, 245, 0.10); stroke-width: 0.7; }
 .burst-void { fill: none; stroke: var(--tone-hollow); stroke-width: 1; stroke-dasharray: 2 6; }
+/* Mote fill is per-mote data (the confetti palette in arenamap.js); the rule
+   exists so a mote without one still shows rather than vanishing. */
 .mote { fill: var(--gold); }
 .center-label { font-family: var(--serif); font-size: 22px; letter-spacing: 0.1em; fill: var(--ink); }
 .center-sub { font-family: var(--sans); font-size: 12px; fill: var(--ink-dim); }
@@ -569,4 +598,156 @@ td.reason { max-width: 46ch; }
 
 @media (prefers-reduced-motion: no-preference) {
   .zone-link .anchor { transition: fill 140ms ease-in-out; }
+}
+
+/* ------------------------------------------------------------- the hero */
+/* The opening screen is the universe (operator, 2026-08-29): the map alone,
+   full-viewport, brand and health floating over the starfield. The shell's
+   masthead is hidden on the index — the constellation IS the navigation —
+   except in the single-file bundle, whose masthead is its only chrome. */
+
+body[data-page="index"] .masthead:not(.masthead--bundle) { display: none; }
+body[data-page="index"] .page-sub { display: none; }
+
+.hero {
+  position: relative;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  height: 100svh;
+  min-height: 540px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.hero .arena-map {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+
+.hero-brand {
+  position: absolute;
+  top: 20px;
+  left: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+}
+.hero-title { font-family: var(--serif); font-size: 21px; color: var(--ink); }
+.hero-tag {
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: var(--ink-faint);
+}
+
+.hero-health {
+  position: absolute;
+  top: 24px;
+  right: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(13, 17, 26, 0.72);
+}
+.hero-health-dot { width: 7px; height: 7px; border-radius: 50%; }
+.hero-health--ok   { color: var(--tone-ok); }
+.hero-health--ok   .hero-health-dot { background: var(--tone-ok); }
+.hero-health--warn { color: var(--tone-warn); border-color: var(--tone-warn); }
+.hero-health--warn .hero-health-dot { background: var(--tone-warn); }
+.hero-health--bad  { color: var(--tone-bad); border-color: var(--tone-bad); }
+.hero-health--bad  .hero-health-dot { background: var(--tone-bad); }
+
+.hero-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--ink-faint);
+  font-size: 18px;
+  text-decoration: none;
+}
+
+/* --------------------------------------------------------- health board */
+
+.incident-list { display: flex; flex-direction: column; gap: 10px; }
+.incident {
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: 8px;
+  background: var(--bg-raise);
+}
+.incident--bad  { border-left-color: var(--tone-bad); }
+.incident--warn { border-left-color: var(--tone-warn); }
+.incident > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.incident > summary::-webkit-details-marker { display: none; }
+.incident > summary::after {
+  content: "\25be";
+  margin-left: auto;
+  color: var(--ink-faint);
+  transition: transform 160ms ease;
+}
+.incident[open] > summary::after { transform: rotate(180deg); }
+.incident-title { font-family: var(--sans); font-size: 14px; color: var(--ink); }
+.incident-body { padding: 0 14px 14px; color: var(--ink-dim); font-size: 13.5px; }
+.incident-body p { margin: 0 0 8px; }
+.incident-fix { color: var(--ink); }
+.incident-fix strong { color: var(--tone-ok); font-weight: 600; }
+
+.allclear {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  color: var(--ink-dim);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* ------------------------------------------------------------------ life */
+/* Ambient motion, all of it optional: the map breathes, it never performs.
+   Layout stays deterministic — animation touches opacity and stroke only. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero .arena-map { animation: hero-arrive 1100ms ease-out both; }
+  @keyframes hero-arrive { from { opacity: 0; } }
+
+  .mote { animation: mote-breathe 7s ease-in-out infinite; }
+  .mote:nth-of-type(2n)  { animation-delay: -2.4s; }
+  .mote:nth-of-type(3n)  { animation-delay: -4.1s; animation-duration: 8.5s; }
+  .mote:nth-of-type(5n)  { animation-delay: -1.2s; animation-duration: 6.2s; }
+  @keyframes mote-breathe { 50% { opacity: 0.12; } }
+
+  .star { animation: star-twinkle 11s ease-in-out infinite; }
+  .star:nth-of-type(2n) { animation-delay: -3.7s; }
+  .star:nth-of-type(3n) { animation-delay: -7.3s; animation-duration: 13s; }
+  @keyframes star-twinkle { 50% { opacity: 0.02; } }
+
+  .dot--accent { animation: accent-pulse 2.6s ease-in-out infinite; }
+  @keyframes accent-pulse { 50% { opacity: 0.35; } }
+
+  .zone-link .edge, .zone-link .dot, .zone-link .anchor, .zone-link .anchor-halo {
+    transition: opacity 220ms ease, stroke 220ms ease, stroke-width 220ms ease;
+  }
+  .zone-link:hover .edge { stroke: rgba(233, 237, 245, 0.45); }
+  .zone-link:hover .dot--hollow { stroke: var(--ink-dim); }
+  .zone-link:hover .anchor-halo { opacity: 0.7; }
+
+  .hero-hint { animation: hint-bob 2.4s ease-in-out infinite; }
+  @keyframes hint-bob { 50% { transform: translateX(-50%) translateY(4px); } }
 }
