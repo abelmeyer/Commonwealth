@@ -280,3 +280,20 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   to VPS `.env` at deploy time. **Visual layer PAUSED by operator** pending a resource-scouting
   session (separate session, RESEARCH_QUEUE.md as the handoff surface, proposals only — no
   adoption without ratification).
+- **2026-08-31 (resource-scouting session, branch `claude/commonwealth-resource-scout-rqg03g`)** —
+  The chartered scouting session ran: no code, no SPEC/RULES edits, proposals only.
+  Idea-integrity check first (D-001..D-125 + `docs/external-libraries.md` + this queue): rejected
+  families left alone; 13 genuinely-new candidates triaged into a **PROPOSED 2026-08-30 block in
+  RESEARCH_QUEUE.md** with license/cost/leakage-risk diligence per entry. Headlines: **Tardis.dev
+  diligence advanced but the exact quote is widget-only** (Kraken spot since 2019-03-30, 1000-level
+  books since 2026-07-10, min order $300, third-party cites Pro ~$599/mo — operator pulls the real
+  number in ~2 min); **CryptoHFTData found — currently-free Kraken L2 UPDATE history** (launched
+  2025-07), proposed as a $0 trial to diff against our own tape and to feed the data-strategy
+  decision; **Kraken's own free full-history trade/OHLCVT CSVs** proposed for Phase 7 regime
+  backfill; **healthchecks.io dead-man's-switch** proposed as the fix for the silent 13-day
+  recorder death; **LiteLLM** proposed as Track BD's live cheap-tier client seam with Ledger spend
+  telemetry; **`arch` SPA/MCS** proposed as a report-only second multiplicity correction beside
+  DSR/PBO; jump-model regime tooling referenced for Phase 7 **with a walk-forward-labels leakage
+  constraint recorded now**; RD-Agent rejected (industrialized grammar-mining). Ranked shortlist
+  in the queue block. **Nothing is adopted — every verdict awaits operator ratification**, and
+  ratified adoptions get DECISIONS entries then. Suite untouched (no code changed).
