@@ -266,3 +266,17 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   plan; balances arrive with Phase 4 reconciliation feeds); design-collaboration loop proposed.
   **Next:** operator ratifies map direction; Supabase key into `.env` lights verdicts/trials tiles;
   bank Phase 0 QC evidence; data-strategy decision; then PR #124 verification + merge.
+- **2026-08-29 (cont.)** — Supabase key wired into local `.env` (new sb_secret key, API Keys page);
+  exporter now reads the database: verdicts/trials flipped `unavailable` → honest `empty`, Gauntlet
+  zone AWAITING. **Visual layer round 2 (D-125, PR #126):** index = map-only full-viewport universe
+  (floating brand + live health chip), cockpit → own page, `VM.incidents()` health board (provable
+  outages only, each row expands to its fix — currently showing the real QC FAIL, 2,461 gaps),
+  ambient motion behind prefers-reduced-motion, fragment hrefs admitted to rules.js/mirror.py in
+  lockstep. Suite 583 green; PR #126 carries README + D-124 + D-125, checks green, UNMERGED.
+  **Launch state:** operator installed Tailscale on Mac + iPhone (GitHub sign-in) ✅; VPS side
+  blocked on ONE operator command (truncate the 109MB crash-loop syslog — classifier bars Claude
+  from log deletion on the server; command in the 2026-08-29 reply), then: tailscale install →
+  operator clicks auth URL → deploy + serve unit + export timer. Supabase key still to be copied
+  to VPS `.env` at deploy time. **Visual layer PAUSED by operator** pending a resource-scouting
+  session (separate session, RESEARCH_QUEUE.md as the handoff surface, proposals only — no
+  adoption without ratification).
