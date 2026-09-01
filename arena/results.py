@@ -1,11 +1,14 @@
 """Per-run Arena outputs (SPEC §6): equity curve, per-trade log, turnover."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Optional
 
 import pandas as pd
 
-from arena.orders import Fill
+from arena.gaps import GapReport
+from arena.orders import ORIGIN_STRATEGY, Fill
+from arena.taker import BookWalkReport
 
 _TRADE_LOG_COLUMNS = [
     "known_ts",
@@ -28,6 +31,21 @@ _TRADE_LOG_COLUMNS = [
     "arrival_ts",
     "queue_ahead_at_entry",
     "remaining_after",
+    # Who asked for the trade (D-122 defect 1). ``strategy`` for everything
+    # the strategy submitted; ``gap_flatten``/``gap_reenter`` for the two
+    # forced crossings the Engine makes around a recorder blackout. They are
+    # in the log because they are real trades that cost real money — but
+    # they are labelled because attributing them to the strategy would be a
+    # different kind of lie from hiding them.
+    "origin",
+    # What the recorded L2 book said about this taker fill (D-122 defect 2).
+    # ``walk_status`` is present on every market fill once a taker model is
+    # attached, INCLUDING the ones that could not be walked, so "this fill
+    # was priced off a flat spread constant" is a fact in the log.
+    "walk_status",
+    "walk_slippage_bps",
+    "walk_levels",
+    "walk_excess_bps",
 ]
 
 
@@ -55,6 +73,22 @@ class RunResult:
     unfilled_orders: int = 0
     unfilled_size: float = 0.0
 
+    #: Recorder blackouts in this run and what the gap policy did about them
+    #: (D-122 defect 1). Always present — "no gaps" is an assertion, not an
+    #: absence — so a consumer never has to guess whether the run was checked.
+    gap_report: GapReport = field(default_factory=GapReport)
+
+    #: How much of this run's taker slippage came from walking the recorded
+    #: L2 book rather than from the flat spread constant RULES §3 D1 forbids
+    #: (D-122 defect 2). ``None`` when no taker model was attached, which is
+    #: itself the honest answer: nothing was walked and nothing is claimed.
+    book_walk: Optional[BookWalkReport] = None
+
+    @property
+    def gap_pnl_excluded_usd(self) -> float:
+        """Blackout mark-to-market this run refused to credit. Convenience."""
+        return self.gap_report.blind_pnl_excluded_usd
+
     @property
     def fill_rate(self) -> float:
         """Share of submitted orders that got any fill; 1.0 if none submitted."""
@@ -73,6 +107,8 @@ class RunResult:
         submitted_orders: int = 0,
         unfilled_orders: int = 0,
         unfilled_size: float = 0.0,
+        gap_report: Optional[GapReport] = None,
+        book_walk: Optional[BookWalkReport] = None,
     ) -> "RunResult":
         eq_df = pd.DataFrame(equity_curve, columns=["known_ts", "equity"])
 
@@ -95,6 +131,11 @@ class RunResult:
                 "arrival_ts": f.arrival_ts,
                 "queue_ahead_at_entry": f.queue_ahead_at_entry,
                 "remaining_after": f.remaining_after,
+                "origin": f.origin,
+                "walk_status": f.walk_status,
+                "walk_slippage_bps": f.walk_slippage_bps,
+                "walk_levels": f.walk_levels,
+                "walk_excess_bps": f.walk_excess_bps,
             }
             for f in fills
         ]
@@ -114,7 +155,15 @@ class RunResult:
             ending_equity=ending_equity,
             fill_model=fill_model,
             submitted_orders=submitted_orders,
-            filled_orders=len({f.order_id for f in fills}),
+            # Only the strategy's own orders count towards its fill rate. The
+            # Engine's forced gap crossings always "fill", and letting them
+            # into this ratio would push it above 1.0 and quietly flatter the
+            # very metric that exists to stop assuming fills.
+            filled_orders=len(
+                {f.order_id for f in fills if f.origin == ORIGIN_STRATEGY}
+            ),
             unfilled_orders=unfilled_orders,
             unfilled_size=float(unfilled_size),
+            gap_report=gap_report if gap_report is not None else GapReport(),
+            book_walk=book_walk,
         )
