@@ -2588,3 +2588,32 @@ recorder-fix era, recorded here so they are chased, not rediscovered. (4) `Sweep
 optimistic immediate fill model as its default — flipping it is a pre-registration decision and is
 NOT taken here. The worker's noted temptations (SOL sign flip; the 38×-cheaper corrupt walk) were
 declined in code and are preserved in the PR body.
+
+**D-127 · 2026-09-01 · PHASE 0 ACCEPTANCE: the 72h zero-gap criterion is MET on the primary node. Evidence banked; the D3 poller's interior gaps recorded as a separate open finding.**
+
+Evidence: `run_once(QCConfig(window_hours=72), now=2026-08-12T04:54:47Z)` on the VPS against the
+intact store — the audit anchored to the D-101 clock window exactly (2026-08-09 04:54:47 →
+2026-08-12 04:54:47 UTC). Report: `data/qc/2026-08-12.{md,json}` on the VPS (637KB JSON; local
+copy analysed). 642 feeds audited, 0 missing.
+
+**The six D1 feeds — the acceptance criterion (D-053, SPEC v1.5) — are perfect:**
+kraken book_l2 BTC-USD 7,162,647 rows · ETH-USD 14,311,869 · SOL-USD 4,778,548; kraken trades
+BTC-USD 111,073 · ETH-USD 47,065 · SOL-USD 40,694. **Zero gaps of ANY kind (not merely zero
+interior), schema valid on all six.** Judgment: acceptance criterion met; the Phase 0 box is
+ticked. The operator may overturn; the evidence stands either way.
+
+**Stated rather than waved away:** the report's own overall verdict is FAIL — 317 findings, all
+of them kalshi (D3) observed-only feeds (`expected=false`) with interior polling holes of
+~14–26 minutes on individual markets. This does not touch the D1 acceptance (the criterion names
+the primary recording node; the D3 archive is a Phase 1 deliverable), but it is a real defect in
+the poller's tape and is now an OPEN finding for Phase 1: characterize whether the holes are
+poll-cycle failures, API pauses, or market suspensions (D-066's dropped_unparseable diagnostic is
+the likely lead). Post-08-12 the tape degrades for known reasons (OOM 08-16, SEGV 08-17,
+disk-full 08-24 — D-125-era session log); none of it is inside the accepted window.
+
+Operational notes from the evidence run, so they are chased and not re-suffered: the audit died
+three ways before it ran (SSH-drop killing a foreground run; a heredoc-fed `nohup python -`
+executing nothing after session close; `sys.path` missing the repo root when run by file path) —
+`tools/qc_clock_audit.py` is now committed as the repeatable instrument. unattended-upgrades
+refilled the full disk with 283MB of apt caches mid-run; both apt timers are DISABLED on the VPS
+until the resize (re-enable: `systemctl enable --now apt-daily.timer apt-daily-upgrade.timer`).

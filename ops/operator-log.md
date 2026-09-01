@@ -103,3 +103,11 @@ happen, as far as every other session and every future session is concerned.
   window (2026-08-09 04:54:47 → 08-12 04:54:47 UTC) launched on the VPS via
   `run_once(QCConfig(window_hours=72), now=<clock end>)` — Phase 0 acceptance evidence. Result
   pending (backgrounded).
+- 2026-09-01 — INTEGRATOR (ssh): 72h acceptance audit finally ran to completion on the VPS after
+  three instrument failures (SSH-drop, heredoc-EOF, sys.path) and a second disk-full
+  (unattended-upgrades re-downloaded 283MB of apt caches — both apt timers now DISABLED until the
+  resize). Result: **D1 PERFECT — six kraken feeds, zero gaps of any kind, schema-valid** over
+  2026-08-09 04:54:47 → 08-12 04:54:47 UTC; report `data/qc/2026-08-12.{md,json}` (VPS).
+  Overall report verdict FAIL = 317 kalshi D3 observed-only feeds with 14–26min interior polling
+  holes → open Phase 1 finding. **Phase 0 acceptance recorded (D-127); PROGRESS box ticked.**
+  Also this stretch: PR #124 verified + merged (D-126); rsyslog spin (19 CPU-h) killed by restart.
