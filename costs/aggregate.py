@@ -14,6 +14,15 @@ Impact appears in both legs deliberately: the square-root law prices the
 parent order's footprint, which does not disappear by resting passively —
 what changes passively is the spread term and the adverse-selection term.
 
+The sign contract (2026-08-12)
+------------------------------
+``bps_expected`` is a **cost**: it is never negative, and the maker leg's
+earned half-spread is netted against adverse selection only down to zero,
+never past it. :func:`cost` warns (:class:`ModelledRebateWarning`) at the
+point where that floor binds and raises (:class:`NegativeCostError`) if a
+negative number ever survives to the return statement. See :func:`cost`'s
+"Why not simply let the number go negative" for the argument.
+
 Parameter provenance — the honest part
 --------------------------------------
 The default parameter table below is a set of **labelled guesses and
@@ -38,6 +47,7 @@ gate that produced these values.
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass
 from typing import Mapping, NamedTuple, Optional
 
@@ -45,6 +55,40 @@ from costs.fees import MAKER, TAKER, kraken_spot_fee_bps
 from costs.impact import impact_bps
 
 KRAKEN = "kraken"
+
+
+class ModelledRebateWarning(RuntimeWarning):
+    """The maker leg would have priced BELOW its own fee, and was floored.
+
+    Raised as a warning, not an exception, because the parameterisation that
+    produces it is legitimate: a measured ``maker_adverse_bps`` genuinely
+    below the earned half-spread is what a well-behaved passive book *should*
+    measure, and ``costs.adverse`` is expected to report exactly that at short
+    horizons. What is not legitimate is letting the aggregate turn that
+    measurement into a negative execution cost (see :func:`cost`), so the
+    floor binds and says so rather than binding silently.
+
+    Hearing this warning means the model is now quietly assuming your passive
+    fills break even instead of earning — i.e. the maker leg is no longer a
+    function of the measured markout in that regime. That is the conservative
+    direction (RULES §3), but it is an assumption, and an assumption that
+    binds without announcing itself is the failure mode this whole module's
+    provenance discipline exists to prevent.
+    """
+
+
+class NegativeCostError(ValueError):
+    """:func:`cost` computed a negative (or non-finite) modelled cost.
+
+    The last line of defence on the sign contract, not the normal path: the
+    spread-credit floor already keeps every non-negative parameterisation
+    non-negative. Reaching this means a parameter was itself signed — an
+    explicit ``maker_fee_bps``/``taker_fee_bps`` rebate, say — or non-finite,
+    and the aggregate refuses to hand such a number to
+    ``arena.fills.build_market_fill``, which would read it as a price
+    improvement while the same fill's ``cost_usd`` reported ``abs()`` of it.
+    """
+
 
 #: GUESS — relative 1-σ uncertainty on the impact term, standing in for the
 #: spread of Y estimates across the literature (~0.4–1.0 around our 1.0, i.e.
@@ -98,6 +142,9 @@ class AssetCostParams:
     #: explicitly out of RULES Amendment 4's scope too — the amendment
     #: replaces only the spread/σ fields it names, and stays a deliberately
     #: pessimistic guess per RULES §3 until measured from our own live fills.
+    #: When a measured value lands BELOW the half-spread, the maker leg is
+    #: floored at ``maker_fee + impact`` and :func:`cost` warns — the model
+    #: does not credit net spread capture as revenue (2026-08-12; see :func:`cost`).
     maker_adverse_bps: Optional[float] = None
     #: Hour-of-day (UTC) multipliers on the spread terms, index 0–23. GUESS:
     #: flat 1.0. Track V found this NOT ESTIMABLE from ``fixtures/real/`` — a
@@ -259,6 +306,67 @@ def cost(
 
     Returns:
         :class:`CostEstimate` — a ``(bps_expected, bps_std)`` named 2-tuple.
+        ``bps_expected`` is a cost and is never negative.
+
+    Raises:
+        NegativeCostError: if a negative or non-finite ``bps_expected``
+            survives the spread-credit floor (only reachable from signed or
+            non-finite parameters — see the class docstring).
+
+    Warns:
+        ModelledRebateWarning: where the spread-credit floor binds, i.e.
+            wherever ``maker_adverse_bps`` sits below the earned half-spread.
+
+    Why not simply let the number go negative (2026-08-12)
+    ------------------------------------------------------
+    The maker leg is ``maker_fee − half_spread + adverse + impact``. With a
+    *measured* ``maker_adverse_bps`` below the half-spread and a small maker
+    fee (Kraken spot charges 0.0 bps maker at its top tier, which
+    ``costs.fees.kraken_spot_fee_bps`` returns), that leg goes below zero and
+    any urgency near 0 carries it into the blend. Shipping ``None`` for
+    ``maker_adverse_bps`` hides this only by accident: ``None`` *defines*
+    adverse as exactly the half-spread, so the two terms cancel. Populating
+    the field from measured markouts is the documented plan (SPEC §12), and
+    it removes the accident.
+
+    A negative modelled cost is not nonsense in general — a rebate-tier
+    liquidity provider really is paid to trade. It is nonsense **here**, for
+    two independent reasons, and the fix addresses both:
+
+    1. *What this function models.* This is the one-way execution cost of an
+       alpha-driven parent order, and it prices the passive leg with no
+       fill-probability and no queue term. A resting order that is not filled
+       does not execute at all (the alpha is foregone) or is crossed later
+       (repriced as a taker); neither cost appears anywhere in the leg. So
+       the earned half-spread is credited **unconditionally** while the only
+       thing that pays for it — the selection risk of the fills you do get —
+       enters through a single measured markout horizon. Netting those two to
+       a positive credit asserts a market-making P&L this model has not
+       measured and cannot support. Netting them to zero says the weaker,
+       defensible thing: passive execution can be *free*, never *paid*. Under
+       RULES §3 raising a modelled cost needs no amendment; lowering one
+       does, and an unconditional spread credit is the largest cost reduction
+       available anywhere in the model.
+    2. *What the return value is used as.* ``bps_expected`` is a single
+       scalar consumed by ``arena.fills.build_market_fill`` as a signed price
+       adjustment on a **taking** fill (``ref_price * (1 + side.sign *
+       bps/1e4)``) and, in the same object, by ``cost_usd`` as ``abs(bps)``.
+       So even a genuine maker rebate cannot be expressed through this
+       return: blended into one number it prices a *crossing* fill below
+       reference while the cost report shows a positive cost, and nothing
+       downstream reconciles the two. A signed cost would need a per-leg
+       return type and a signed contract end to end — a different function,
+       for a liquidity-provision program that would have to be registered as
+       a strategy in its own right, not a silent property of the cost table.
+
+    The floor is therefore a statement of this model's domain, not a patch
+    over an inconvenient number — which is why it is warned about
+    (:class:`ModelledRebateWarning`) at exactly the parameterisations where
+    it binds rather than applied silently. The rejected alternative was
+    ``max(expected, 0.0)`` on the blended result: that clamps a taker-heavy
+    blend whose maker leg is fine, is invisible in the returned value, and
+    would leave a rebate-tier table looking merely "cheap" instead of
+    flagged.
     """
     if asset not in params:
         raise KeyError(f"unknown asset {asset!r}; have {sorted(params)}")
@@ -276,9 +384,46 @@ def cost(
     maker_fee, taker_fee = p.fees()
     imp = impact_bps(sigma_daily=p.sigma_daily, order_notional=size, adv_notional=p.adv_usd)
 
+    # The passive leg earns `half_spread` and gives `adverse` of it back. Only
+    # the NET of the two is modelled, and only in the giveback direction: a
+    # negative net is a modelled market-making profit this aggregate does not
+    # claim (see the docstring). Written as `adverse - half_spread` rather than
+    # as a max() over the assembled leg so that the shipped `adverse is None`
+    # case — where `adverse` IS `half_spread`, the same float — nets to exactly
+    # 0.0 and neither warns nor shifts the leg by an ulp.
+    spread_giveback = adverse - half_spread
+    if spread_giveback < 0.0:
+        warnings.warn(
+            f"maker leg for {asset!r} priced {-spread_giveback:.6g} bps below its own "
+            f"maker fee (adverse={adverse:.6g} bps < half-spread={half_spread:.6g} bps "
+            f"at tod={tod}): the earned spread is floored at the giveback, so the "
+            f"modelled passive cost is {maker_fee:.6g} bps fee + impact, NOT a rebate. "
+            f"A cost model that pays you to trade is the one input that rescues any "
+            f"strategy (RULES §3); a genuine liquidity-provision program needs a signed, "
+            f"per-leg model, not a negative aggregate.",
+            ModelledRebateWarning,
+            stacklevel=2,
+        )
+        spread_giveback = 0.0
+
     taker_leg = taker_fee + half_spread + imp
-    maker_leg = maker_fee - half_spread + adverse + imp
+    maker_leg = maker_fee + spread_giveback + imp
     expected = urgency * taker_leg + (1.0 - urgency) * maker_leg
+
+    # Belt and braces on the sign contract. Unreachable from non-negative
+    # parameters (both legs are then sums of non-negative terms), so this fires
+    # only on a signed fee override or a non-finite parameter — the two ways a
+    # caller can still hand `arena.fills.build_market_fill` a price improvement
+    # dressed as a cost. `not >= 0.0` rather than `< 0.0` so NaN raises too.
+    if not expected >= 0.0:
+        raise NegativeCostError(
+            f"modelled cost for {asset!r} is {expected!r} bps at urgency={urgency}, "
+            f"size={size}, tod={tod}: bps_expected is a cost and is never negative "
+            f"(maker_fee={maker_fee}, taker_fee={taker_fee}, half_spread={half_spread}, "
+            f"adverse={adverse}, impact={imp}). A rebate tier or any other signed "
+            f"parameter needs a signed, per-leg cost model — this aggregate's single "
+            f"blended scalar prices a TAKING fill and reports abs() of itself as cost."
+        )
 
     spread_term = p.spread_bps_std * tod_mult / 2.0
     std = math.sqrt(spread_term**2 + (IMPACT_REL_UNCERTAINTY * imp) ** 2)

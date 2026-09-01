@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import warnings
 
 import pytest
 
@@ -11,6 +12,8 @@ from costs.aggregate import (
     IMPACT_REL_UNCERTAINTY,
     AssetCostParams,
     CostEstimate,
+    ModelledRebateWarning,
+    NegativeCostError,
     cost,
 )
 from costs.impact import impact_bps
@@ -54,6 +57,50 @@ class TestComposition:
         p = dataclasses.replace(P, maker_adverse_bps=7.0)
         est = cost("TEST-USD", 10_000.0, 0.0, 12, params={"TEST-USD": p})
         assert est.bps_expected == pytest.approx(25.0 - 2.0 + 7.0 + 20.0)
+
+    def test_a_measured_adverse_below_the_half_spread_is_floored_not_credited(self):
+        """The spread credit nets to zero, never past it.
+
+        Adverse of 0.5 bps against a 2.0 bps half-spread would price the maker
+        leg at ``25 − 2 + 0.5 + 20`` = 43.5 bps — 1.5 bps of modelled
+        market-making profit netted against the fee. The floor prices it at
+        ``25 + 20``: passive execution can be free, never paid.
+        """
+        p = dataclasses.replace(P, maker_adverse_bps=0.5)
+        with pytest.warns(ModelledRebateWarning, match="below its own maker fee"):
+            est = cost("TEST-USD", 10_000.0, 0.0, 12, params={"TEST-USD": p})
+        assert est.bps_expected == pytest.approx(25.0 + 20.0)
+
+    def test_the_floor_binds_only_below_the_half_spread(self):
+        """Adverse at exactly the half-spread is the boundary: no floor, no warning."""
+        p = dataclasses.replace(P, maker_adverse_bps=2.0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", ModelledRebateWarning)
+            est = cost("TEST-USD", 10_000.0, 0.0, 12, params={"TEST-USD": p})
+        assert est.bps_expected == pytest.approx(25.0 + 20.0)
+
+    def test_the_zero_bps_maker_tier_is_the_case_that_went_negative(self):
+        """The reported defect, end to end: 0.0 bps maker fee + measured adverse.
+
+        Kraken spot charges 0.0 bps maker at the ≥$10M/30d tier, which removes
+        the only strictly-positive term the maker leg was guaranteed. Before
+        this fix it returned −1.5 bps at zero urgency, which
+        ``arena.fills.build_market_fill`` would have priced as a buy BELOW
+        reference.
+        """
+        p = dataclasses.replace(P, maker_adverse_bps=0.5, fee_volume_30d_usd=1e10)
+        with pytest.warns(ModelledRebateWarning):
+            est = cost("TEST-USD", 1.0, 0.0, 12, params={"TEST-USD": p})
+        assert est.bps_expected >= 0.0
+
+    def test_the_shipped_default_adverse_never_warns(self):
+        """``maker_adverse_bps=None`` nets to exactly 0.0 — same float, no ulp drift."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", ModelledRebateWarning)
+            for asset in DEFAULT_ASSET_PARAMS:
+                est = cost(asset, 25_000.0, 0.0, 3)
+            est = cost("TEST-USD", 10_000.0, 0.0, 12, params=PARAMS)
+        assert est.bps_expected == 25.0 + expected_impact(10_000.0)
 
     def test_std_composition(self):
         size = 10_000.0
@@ -105,6 +152,28 @@ class TestGuards:
     def test_params_need_24_tod_entries(self):
         with pytest.raises(ValueError, match="24"):
             dataclasses.replace(P, tod_spread_mult=(1.0,) * 23)
+
+    def test_a_rebate_fee_tier_is_refused_rather_than_returned(self):
+        """A signed fee is the one way past the spread-credit floor.
+
+        A venue that pays makers is a real thing; it is not a thing this
+        aggregate can express, because its single blended scalar prices a
+        TAKING fill in ``arena.fills.build_market_fill`` and reports
+        ``abs()`` of itself as ``cost_usd``. Refusing is the only answer that
+        does not hand a price improvement downstream labelled as a cost.
+        """
+        p = dataclasses.replace(
+            P, venue="synth", maker_fee_bps=-1.0, taker_fee_bps=5.0,
+            spread_bps_median=0.0, sigma_daily=0.0,
+        )
+        with pytest.raises(NegativeCostError, match="never negative"):
+            cost("TEST-USD", 10_000.0, 0.0, 12, params={"TEST-USD": p})
+
+    def test_a_non_finite_parameter_raises_rather_than_returning_nan(self):
+        """NaN in, exception out: a NaN cost answers False to every comparison."""
+        p = dataclasses.replace(P, spread_bps_median=float("nan"))
+        with pytest.raises(NegativeCostError):
+            cost("TEST-USD", 10_000.0, 1.0, 12, params={"TEST-USD": p})
 
     def test_unknown_venue_needs_explicit_fees(self):
         p = dataclasses.replace(P, venue="synth")

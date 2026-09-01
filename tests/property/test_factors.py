@@ -314,28 +314,6 @@ def test_the_attribution_identity_accounts_for_every_unit_of_return(inputs):
     assert result.n_periods == len(series)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "DEFECT (reported, not fixed by this track): a return series that NEVER MOVED is "
-        "reported as repackaged beta, with an R-squared computed entirely from floating-"
-        "point dust. attribute_returns guards the degenerate case with `ss_tot == 0.0` — "
-        "an EXACT float test — but for a constant series whose mean does not round-trip "
-        "exactly (most constants do not), `sum((y - y.mean())**2)` is ~1e-30 rather than "
-        "0.0, so the guard misses and r_squared becomes the ratio of two noise terms. "
-        "Minimal case: 7 periods, one factor equal to [0.00, 0.01, ..., 0.06], target a "
-        "flat 1.1 -> r_squared = 1.0 EXACTLY and is_repackaged_beta = True, with a fitted "
-        "loading of 1.2e-15. A random search over flat targets flags roughly a third of "
-        "them, R-squared as high as 0.92 on pure dust. This matters because "
-        "is_repackaged_beta is a SPEC §11 verdict input ('alpha that is repackaged beta "
-        "is reported as such'): a tribute that was flat over the attribution window — "
-        "fully hedged, benched, or simply not filled — is convicted of disguised beta on "
-        "no evidence at all, and the reported R-squared of 1.00 makes the conviction look "
-        "unanswerable. Fix is a design call for the owner of factors/ (compare ss_tot "
-        "against a scale-relative floor, or refuse a target with no variance outright); "
-        "this track owns tests/property/ only."
-    ),
-)
 @given(factors=factor_panels(), constant=st.floats(min_value=-10.0, max_value=10.0, **finite))
 @example(
     factors=pd.DataFrame({"f0": np.arange(7, dtype=float) / 100.0}),
@@ -357,6 +335,15 @@ def test_a_flat_return_is_never_reported_as_repackaged_beta(factors, constant):
     variance cannot load on anything no matter how the ratio comes out — and
     they are correctly ~1e-15 here, which is what makes the R² of 1.0 so
     obviously an artefact rather than a fit.
+
+    Was a strict xfail; the defect it reported is fixed (2026-08-12, this
+    branch). ``attribute_returns`` now tests degeneracy against a floor derived
+    from the target's own scale (``n³·ε²·max|y|²``, the most squared deviation
+    a constant series can accumulate through the rounding of its own mean)
+    rather than against an exact ``ss_tot == 0.0``. Kept as regression armour:
+    the exact test looked correct and passed every example-based test in
+    ``tests/factors/`` — only a quantified search over constants shows that it
+    almost never fires.
     """
     target = pd.Series(np.full(len(factors), constant), index=factors.index)
     result = attribute_returns(target, factors)

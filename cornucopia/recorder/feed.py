@@ -16,11 +16,12 @@ import asyncio
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Optional
 
 from . import normalize as N
 from . import schemas as S
 from .alerts import SlackAlerter
+from .bookdiff import BookDiffer
 from .buffer import ChannelBuffer
 from .config import RecorderConfig
 from .gap import GapDetector
@@ -42,9 +43,13 @@ def _log_write_result(future) -> None:
     if exc is not None:
         log.error("Arctic write FAILED — batch dropped: %s", exc)
 
-# cryptofeed channel define -> (our channel constant, normalizer)
+# cryptofeed channel define -> (our channel constant, stateless normalizer).
+# l2_book's normalizer is None on purpose: the book cannot be normalized one
+# message at a time (D-114), so the engine supplies its own stateful
+# BookDiffer.normalize. Consumers that only need the channel names (e.g.
+# cornucopia.qc.report) read element [0] and are unaffected.
 _CHANNEL_MAP = {
-    "l2_book": (S.CHANNEL_BOOK, N.normalize_book),
+    "l2_book": (S.CHANNEL_BOOK, None),
     "trades": (S.CHANNEL_TRADES, N.normalize_trade),
     "funding": (S.CHANNEL_FUNDING, N.normalize_funding),
     "open_interest": (S.CHANNEL_OPEN_INTEREST, N.normalize_open_interest),
@@ -79,6 +84,35 @@ def venue_failure_hint(exc: Exception) -> str:
             "venues. Drop the unsupported channel for this venue in config/d1_universe.yaml."
         )
     return "venue setup failed; see the traceback above."
+
+
+def check_book_depth_supported(venue: str, exchange_cls: Any, max_depth: Optional[int]) -> None:
+    """Refuse a ``book_max_depth`` the venue does not actually offer (D-114).
+
+    cryptofeed does not reject a depth a venue cannot serve — it rounds the
+    *subscription* up to the nearest supported value and then truncates its own
+    book down to the number you asked for, silently deleting the levels in
+    between. That gap is exactly how the shipped recorder ended up holding a
+    top-3 model of a top-10 stream and losing every removal for the ranks it had
+    already thrown away. A depth outside ``valid_depths`` is therefore a config
+    mistake with data-corrupting consequences, and it is surfaced immediately —
+    the same treatment an unsupported venue name gets — rather than degraded
+    past. Venues (and test doubles) that publish no ``valid_depths`` are not
+    checked; there is nothing to check against.
+    """
+    if max_depth is None:
+        return
+    valid = getattr(exchange_cls, "valid_depths", None)
+    if not valid or max_depth in valid:
+        return
+    raise ValueError(
+        f"book_max_depth={max_depth} is not one of {venue}'s supported book depths "
+        f"{sorted(valid)}. cryptofeed would subscribe at the next supported depth and "
+        f"truncate its own book to {max_depth}, dropping levels the venue still "
+        "considers live with no removal event — the D-114 defect. Unset "
+        "RECORDER_BOOK_MAX_DEPTH (full depth, recommended) and use "
+        "RECORDER_BOOK_RECORD_DEPTH to bound storage instead."
+    )
 
 
 def ensure_event_loop() -> "asyncio.AbstractEventLoop":
@@ -142,6 +176,12 @@ class RecorderEngine:
             slow_tolerance=config.gap_slow_seconds,
         )
         self.alerter = SlackAlerter(config.slack_webhook_url)
+        # ONE differ for the whole process; it keys its state by (venue, symbol).
+        # This is what makes the recorded book stream reconstructable (D-114).
+        self.book_differ = BookDiffer(
+            record_depth=config.book_record_depth,
+            snapshot_seconds=config.book_snapshot_seconds,
+        )
         self._buffers: dict[tuple[str, str], ChannelBuffer] = {}
         self._writer: Any = None  # set in run(); ArcticWriter
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -192,6 +232,8 @@ class RecorderEngine:
 
     def _make_callback(self, channel_key: str):
         our_channel, normalizer = _CHANNEL_MAP[channel_key]
+        if normalizer is None:  # l2_book: stateful, see BookDiffer
+            normalizer = self.book_differ.normalize
 
         async def _cb(obj, receipt_timestamp):
             try:
@@ -243,6 +285,9 @@ class RecorderEngine:
         for venue_name, venue_cfg in self.universe["venues"].items():
             if venue_name not in exchange_classes:
                 raise ValueError(f"unsupported venue {venue_name!r} in universe file")
+            check_book_depth_supported(
+                venue_name, exchange_classes[venue_name], self.config.book_max_depth
+            )
             try:
                 channel_keys = venue_cfg.get("channels", list(_CHANNEL_MAP))
                 channels = [define_by_key[k] for k in channel_keys]
@@ -258,9 +303,21 @@ class RecorderEngine:
                     kwargs["max_depth"] = self.config.book_max_depth
                 feeds.append((venue_name, exchange_classes[venue_name](**kwargs)))
                 log.info(
-                    "added %s: %s symbols, channels=%s, max_depth=%s",
-                    venue_name, len(venue_cfg["symbols"]), channel_keys, self.config.book_max_depth,
+                    "added %s: %s symbols, channels=%s, feed max_depth=%s, "
+                    "recording depth=%s, snapshot cadence=%ss",
+                    venue_name, len(venue_cfg["symbols"]), channel_keys,
+                    self.config.book_max_depth, self.config.book_record_depth,
+                    self.config.book_snapshot_seconds,
                 )
+                if self.config.book_max_depth is not None:
+                    log.warning(
+                        "%s: book_max_depth=%s caps the book cryptofeed itself keeps. It is "
+                        "not the storage dial (that is book_record_depth) and it costs "
+                        "fidelity that no reader can recover — a level evicted by "
+                        "cryptofeed's truncation is gone until the venue happens to update "
+                        "it again. Unset it unless bandwidth forces the cap (D-114).",
+                        venue_name, self.config.book_max_depth,
+                    )
             except Exception as exc:  # noqa: BLE001 - deliberate: isolate venues
                 failures.append((venue_name, exc))
                 log.error("venue %s unavailable: %s — %s", venue_name, exc, venue_failure_hint(exc))

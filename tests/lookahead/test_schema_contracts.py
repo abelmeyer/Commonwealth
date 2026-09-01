@@ -15,6 +15,7 @@ import pytest
 from cornucopia.kalshi import normalize as KN
 from cornucopia.recorder import normalize as N
 from cornucopia.recorder import schemas as S
+from cornucopia.recorder.bookdiff import BookDiffer
 from tests.fakes import (
     RECEIPT_EPOCH,
     make_book,
@@ -23,9 +24,11 @@ from tests.fakes import (
     make_trade,
 )
 
-# one representative normalized batch per channel
+# one representative normalized batch per channel. The book's producer is
+# stateful (D-114) and is exercised on the path that actually runs: a fresh
+# BookDiffer's first callback is the snapshot batch.
 _SAMPLES = {
-    S.CHANNEL_BOOK: lambda: N.normalize_book(
+    S.CHANNEL_BOOK: lambda: BookDiffer(record_depth=None, snapshot_seconds=None).normalize(
         make_book(bids={100.0: 2.0}, asks={100.5: 1.0}), RECEIPT_EPOCH
     ),
     S.CHANNEL_TRADES: lambda: N.normalize_trade(make_trade(), RECEIPT_EPOCH),

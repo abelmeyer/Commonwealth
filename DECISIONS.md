@@ -2490,3 +2490,84 @@ Chartered as a plumbing rehearsal — drive the real T-0002 strategy through the
 **Also recorded, not fixed**: even perfect foresight loses money net under the committed cost model (the 40 bps entry-tier taker fee dominates at this frequency), so T-0002's economics at `fixed_units_draft_v1` sizing are questionable independent of signal quality — but nothing about that may be used to argue for changing costs (RULES §3), and the worker explicitly did not. `sigma_daily` looks inflated 2.4–5.4× by bid-ask bounce (errs conservative, RULES §3-safe, flagged anyway). T-0002 can only ever hold one signed exposure, so a hypothesis registered as two-sided is being evaluated one-sided. `tests/tributes/test_no_contamination.py` scans `tributes/` only, so a real-data evaluation from any other directory passes it — as this one did.
 
 **The methodological hazard, recorded because it happened**: this rehearsal produced an H2 P&L on data that will be in-sample at registration. It was explicitly chartered and the look is real; it belongs in the record before T-0002 registers, and the operator should decide whether it changes anything about how trial #1 is reported. The worker also reports noticing the pull to widen its test window when a lookahead check failed at n=58, refusing, and recording the failing subsample number instead — which is the pre-registration discipline working on a worker with no stake in the outcome. FINAL.
+
+**D-123 · 2026-08-11 · Three property-suite defects closed (PR #123): the cost model's sign contract, the attribution degeneracy floor, and the unmeasurable-reading refusal.**
+The three strict xfails from the property suite (D-113-era PR #110) are closed and converted to live
+regression tests; integrator re-ran the hypothesis-gated suite by hand per D-088 (137 passed, zero
+xfails) and verified the shipped `DEFAULT_ASSET_PARAMS` are bit-for-bit unchanged. The three
+methodology positions adopted, each argued in its module's docstring:
+
+1. **Costs: passive execution can be free, never paid.** The maker leg nets its earned half-spread
+   against adverse selection down to zero and no further — the model has no fill-probability term,
+   so crediting a net rebate would assert a market-making P&L it has not measured, and its scalar
+   return is consumed as a signed price adjustment on a TAKING fill, through which a genuine rebate
+   cannot be expressed at all. A binding floor emits `ModelledRebateWarning`; a negative value
+   surviving to the return raises `NegativeCostError`. A result-level clamp was rejected because it
+   hides the condition. Direction: modelled cost strictly UP — RULES §3 permits freely. Standing
+   note: once a measured `maker_adverse_bps` lands, the warning will fire on essentially every
+   backtest; whether it should instead hard-refuse at table-build time is an open question for the
+   recalibration that follows the recorder fix (B4).
+2. **Attribution: R² is undefined on a variance-free series, so the answer is NaN, not a verdict.**
+   Degeneracy floor `n³·ε²·max|y|²` derived from worst-case summation error at the series' own
+   level; deliberately loose because generosity only ever refuses to compute, never invents. This
+   direction (fewer repackaged-beta convictions) favours tributes and is adopted on the mathematical
+   ground alone; redteam-II's F3 (the flag should be *unknown* on NaN rather than False) remains
+   open and flagged in the docstring.
+3. **Lifecycle: an unmeasurable reading is refused exactly like a missing one.** NaN/±inf/None/str/
+   bool raise `UnmeasurableReadingError` (shared `UnusableReadingError` base preserves existing
+   handler contracts), closing the path where an all-`!=` cryo record auto-tripped on missing data
+   and spent an irreversible trial. The one render-not-raise caller (`observatory.memo_records`)
+   widened to the same measurability test so a memo still renders "no data".
+
+Out-of-territory touch reviewed and accepted: `allocator/turnover.py` translates `NegativeCostError`
+into its existing `PolicyError` at the sampling site — the redteam-II contract preserved, not
+weakened. Worker full suite 8,526 passed / 15 skipped / 21 xfailed (pre-existing, count unchanged). FINAL.
+
+**D-124 · 2026-08-29 · The Arena Map rebuilt to the operator's visual reference; the map becomes the landing page's lead; a single-file Capitol bundle; a public-facing README.**
+
+Context: a 17-day operator absence ended with a state-verification session. The operator judged the
+shipped Arena Map "not what I imagined" against the visual reference supplied 2026-08-10
+(`Commonwealth System Map Template.png`, recorded in docs/visual-layer.md as operator idea #1):
+the renderer had kept the reference's *semantics* (filled/hollow/accent) but not its *picture* —
+straight unconnected dot-sprays instead of branching constellations, labels inside the ring,
+a monochrome centre, no starfield. The operator also asked for the repo to be presentable as a
+school research project, and for the platform to "feel like a universe" with the map as the
+navigation centrepiece.
+
+Choice, four parts. (1) `capitol/site/js/arenamap.js` rewritten to the reference: seeded starfield;
+multi-hued phyllotaxis burst with hairline rays (hues drawn from the site's existing tone tokens);
+medallion anchors (tone-ringed disc + serif initial); constellations as ARMS=6 hash-seeded
+random-walk chains joined by hairline edges, with step decay and a TREE_MAX radius fold so no
+chain can cross the label band; serif caps moved OUTSIDE the ring, wide-tracked, on a widened
+1280×1080 canvas. Determinism (FNV-1a seeds, no Math.random, no clock) and every honesty rule
+carried over unchanged; two layout tests updated to pin the same invariants in the new geometry
+(label clearance now asserted outside the ring; viewbox constant). Suite: 579 capitol tests green.
+(2) `boot.js`: on index the map now renders first, cockpit second — navigation is the picture.
+(3) `tools/bundle_capitol.py` (new): fuses site + snapshots into one self-contained offline HTML
+file (fetch answered from an embedded object — a strictly smaller network surface than the site's
+own); absent snapshots embed as null and render as could-not-read, per the CONTRACT.
+(4) `README.md` (new, root): the project pitched honestly for an academic audience —
+countermeasure table (Sacred N/DSR, PBO, two-timestamp, holdout crystallization,
+pre-registration), universe tour, mermaid architecture, honesty rules, repo map, status,
+reading list. No secrets, IPs, or credentials.
+
+Rejected: redesigning the site's design system (the dark-first token set stays authoritative);
+committing snapshot data (CONTRACT rule 1 — the hygiene test that caught a stray copy during the
+session stays untouched); any write path in the visual layer (D-030).
+
+**D-125 · 2026-08-29 · The index becomes the universe: map-only opening screen, a health board with per-incident fixes, a Cockpit page, and fragment hrefs admitted to the site's link rule.**
+
+Context: operator direction on seeing the rebuilt map — "the graph should be the only thing on the
+opening page", nodes as the navigation, a visible health bar plus a clickable outage/error table,
+and life (motion). Choice: (1) index renders the map full-viewport (floating brand + health chip
+over the starfield); the cockpit tiles move to a new `cockpit.html` (nav + bundle page added);
+the freshness banner moves below the fold on index only. (2) `VM.incidents()` — the health
+ledger: rows only for what snapshots can PROVE (QC verdict FAIL/unknown, sources with status
+`unavailable`, snapshot staleness); `empty` is explicitly not an incident; each row carries the
+concrete fix and renders as a keyboard-native details/summary expander; the hero chip states
+"NO OPEN INCIDENTS" only over the checks actually run. (3) Ambient motion behind
+`prefers-reduced-motion`: mote/star breathing, accent pulse, hover brightening — animation
+touches opacity/stroke only; layout stays deterministic. (4) `rules.js` href_pattern widened to
+admit same-page fragments (`#incidents`) — a pure-fragment link is local by definition; the
+pages list gains `cockpit.html`; `mirror.py` updated in lockstep. Tests: cockpit-tile assertions
+follow the tiles to their page; suite 583 green.

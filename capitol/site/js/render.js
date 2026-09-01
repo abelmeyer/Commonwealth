@@ -394,6 +394,79 @@
       + "</footer>";
   }
 
+
+  // ------------------------------------------------- the hero + the health
+
+  /**
+   * The landing view: the Arena Map as the whole opening screen. The brand
+   * and the health chip float over the starfield; everything else lives
+   * below the fold. The chip is a link into the incidents board, and its
+   * label claims only what was checked.
+   */
+  function arenaHero(mapVM, inc) {
+    var parts = [];
+    parts.push('<div class="hero">');
+    if (mapVM.readable) {
+      parts.push(MAP.svg(mapVM));
+    } else {
+      parts.push(stateBlock(mapVM.state, mapVM.note, ""));
+    }
+    parts.push('<div class="hero-brand"><span class="hero-title">The Capitol</span>'
+      + '<span class="hero-tag">THE TRADING GAMES \u00b7 read-only</span></div>');
+    var label = inc.worst === "ok"
+      ? "NO OPEN INCIDENTS"
+      : (inc.count + (inc.count === 1 ? " OPEN INCIDENT" : " OPEN INCIDENTS"));
+    parts.push('<a class="hero-health hero-health--' + esc(inc.worst) + '" href="#incidents" '
+      + 'title="Checks: QC verdict on the tape, source readability, snapshot age. '
+      + 'Snapshot ' + esc(inc.fresh.age_text) + '.">'
+      + '<span class="hero-health-dot"></span>' + esc(label) + "</a>");
+    parts.push('<a class="hero-hint" href="#incidents" aria-label="Scroll to the health board">'
+      + "\u25be</a>");
+    parts.push("</div>");
+    return parts.join("");
+  }
+
+  /** The map's text twin, below the fold — same facts, keyboard-navigable. */
+  function arenaLegendSection(mapVM) {
+    var inner = [];
+    inner.push(stateBlock(mapVM.state, mapVM.note, ""));
+    inner.push('<p class="footnote">The burst at the centre is the recorded tape \u2014 one mote '
+      + "per clean recording day-feed. The ring is the platform's organs; each is a door. "
+      + "A mostly hollow map is a season about to start, not a broken page.</p>");
+    inner.push(MAP.legendHtml(mapVM));
+    return section("arena-legend", "The map, in words",
+      "Every constellation's facts, readable without the picture.", inner.join(""));
+  }
+
+  /**
+   * The health board: one row per proven incident, expandable to the fix.
+   * details/summary keeps it dependency-free and keyboard-native.
+   */
+  function incidentRow(r) {
+    return '<details class="incident incident--' + esc(r.severity) + '">'
+      + '<summary><span class="chip chip--' + esc(r.severity === "bad" ? "bad" : "warn") + '">'
+      + esc(r.severity === "bad" ? "OUTAGE" : "WARNING") + "</span>"
+      + '<span class="incident-title">' + esc(r.title) + "</span></summary>"
+      + '<div class="incident-body"><p>' + esc(r.detail) + "</p>"
+      + '<p class="incident-fix"><strong>How to fix:</strong> ' + esc(r.fix) + "</p></div>"
+      + "</details>";
+  }
+
+  function incidentsSection(inc) {
+    var inner = [];
+    if (inc.rows.length === 0) {
+      inner.push('<div class="allclear"><span class="chip chip--ok">CLEAR</span> '
+        + "No open incidents. Checks run: QC verdict on the tape, source readability, "
+        + "snapshot age (currently " + esc(inc.fresh.age_text) + "). "
+        + "A clear board means these checks passed \u2014 not that nothing can be wrong.</div>");
+    } else {
+      inner.push('<div class="incident-list">' + inc.rows.map(incidentRow).join("") + "</div>");
+    }
+    return section("incidents", "Health",
+      "Outages and errors the snapshots can prove \u2014 open a row for the fix.",
+      inner.join(""));
+  }
+
   return {
     chip: chip,
     term: term,
@@ -407,6 +480,9 @@
     tileHtml: tileHtml,
     cockpitStrip: cockpitStrip,
     arenaSection: arenaSection,
+    arenaHero: arenaHero,
+    arenaLegendSection: arenaLegendSection,
+    incidentsSection: incidentsSection,
     tributeCard: tributeCard,
     tributesSection: tributesSection,
     calibrationSection: calibrationSection,

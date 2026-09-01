@@ -143,30 +143,6 @@ def test_a_missing_reading_always_raises_rather_than_answering(predicate, readin
         evaluate_predicate(predicate, readings)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "DEFECT (reported, not fixed by this track): a NaN reading is answered silently "
-        "instead of raising, and for the `!=` operator it answers TRUE. "
-        "lifecycle.predicates guards a MISSING key (MissingReadingError) on the stated "
-        "ground that an incomplete snapshot must never look like a genuinely-untripped "
-        "predicate — but NaN is how this repo's own analytics spell 'cannot be computed' "
-        "(factors.exposures returns NaN for insufficient history by documented design, "
-        "factors.covariance.idiosyncratic_variance returns NaN for an under-observed "
-        "asset, costs.adverse.markout_summary returns NaN for a fill it cannot price). "
-        "Feed one of those into readings and every comparison is False except `!=`, "
-        "which is True: a predicate written `funding_rate != 0` on a metric that failed "
-        "to compute reads as SATISFIED. Since evaluate_cryo_record trips on "
-        "`not unsatisfied`, a record whose predicates are all `!=` auto-trips on missing "
-        "data, and SPEC §9's trip path is automatic re-entry to the Arena — which "
-        "increments the RULES §7 trial counter irreversibly. The other five operators "
-        "fail the opposite way: they answer False, which is exactly the silent 'stalling "
-        "a revival that should have happened' the MissingReadingError docstring says "
-        "this module refuses to do. Fix is a design call for the owner of lifecycle/ "
-        "(reject non-finite readings, or a NaN-specific error); this track owns "
-        "tests/property/ only."
-    ),
-)
 @given(predicate=predicates(), junk=st.sampled_from([float("nan")]))
 @example(
     predicate=RevivalPredicate(metric="funding_rate", op="!=", value=0.0),
@@ -178,6 +154,14 @@ def test_an_unmeasurable_reading_is_never_silently_answered(predicate, junk):
     Every comparison against NaN is False except ``!=``, which is True. So a NaN
     does not merely degrade the answer — it picks one, and which one it picks
     depends on an operator the tribute's author chose for unrelated reasons.
+
+    Was a strict xfail; the defect it reported is fixed (2026-08-12, this
+    branch). ``lifecycle.predicates`` now raises ``UnmeasurableReadingError``
+    for any reading that is not a finite number, alongside the
+    ``MissingReadingError`` it already raised for an absent one; both derive
+    from ``UnusableReadingError``. Kept as regression armour because the
+    failure it covers is invisible in the module's own answer — the ``!=``
+    case returned a perfectly ordinary ``True``.
     """
     with pytest.raises((MissingReadingError, ValueError)):
         evaluate_predicate(predicate, {predicate.metric: junk})
