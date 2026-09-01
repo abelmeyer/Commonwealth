@@ -85,3 +85,21 @@ happen, as far as every other session and every future session is concerned.
 - 2026-08-09 ~09:15 UTC — OPERATOR DECISION: first real trial (T-0002, H2 order-flow imbalance)
   WAITS for the 72h clock to complete ~08-12 04:55 UTC. Recorded D-111. Rounds 11+12 launched
   (AW/AX/AY/AZ/BA/BB/BC/BD). Reconcile side/symbol bug fixed (#90, D-110).
+- 2026-08-29 ~23:55 UTC — OPERATOR: stopped `commonwealth-recorder` + `commonwealth-kalshi` on the
+  VPS (crash-looping since 08-24 disk-full; 52k restarts). `failed` / `inactive` confirmed.
+- 2026-08-30 — OPERATOR: appended SUPABASE_URL + SUPABASE_SERVICE_KEY (new sb_secret key) to home
+  `.env`; first syslog-truncate block FAILED (`gzip: No space left on device` — the && chain never
+  reached truncate).
+- 2026-08-31 ~03:33 UTC — OPERATOR: plain truncate of /var/log/syslog OK → 108M free (tail saved
+  to home `data/syslog-crashloop-tail-20260830.log` beforehand by integrator).
+- 2026-08-31 ~03:53 UTC — INTEGRATOR (ssh): rsyslog was dumping a ~50k "message lost" backlog into
+  the fresh syslog (27MB in 20min) — restarted rsyslog, spam stopped. Purged pip cache (127M) +
+  /var/lib/apt/lists (193M) → 427M free. Installed tailscale 1.102.3 (re-cleared lists after) →
+  ~354M free. Deployed main @ e7487ab to /opt/commonwealth; `pip install supabase` (2.31.0) into
+  VPS venv; SUPABASE_* copied into VPS .env. Units created + enabled: `commonwealth-capitol`
+  (http.server, 127.0.0.1:8765 only) + `commonwealth-capitol-export.timer` (10min); first export
+  10/10 snapshots. `tailscale up` issued — auth URL awaiting operator click; serve config follows.
+- 2026-08-31 ~04:10 UTC — INTEGRATOR (ssh, read-only): 72h QC audit over the completed clock
+  window (2026-08-09 04:54:47 → 08-12 04:54:47 UTC) launched on the VPS via
+  `run_once(QCConfig(window_hours=72), now=<clock end>)` — Phase 0 acceptance evidence. Result
+  pending (backgrounded).
