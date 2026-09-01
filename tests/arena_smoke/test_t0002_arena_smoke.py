@@ -268,6 +268,14 @@ def test_perfect_foresight_hits_the_theoretical_maximum(stream, live):
     assert anti.ending_equity - anti.starting_cash == pytest.approx(-bound, rel=1e-9)
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="PR #124 disposition 1: the full fixture is gap-contaminated — a 10s "
+    "shift moves which side is held across a 50h blackout, so the lookahead "
+    "ladder is not monotone on it. The gap-free-segment variant above carries "
+    "the invariant. Re-scope to a gap-free window when the post-recorder-fix "
+    "tape has one long enough; strict so the fixture healing flips this loudly.",
+)
 def test_lookahead_improves_the_gross_result_on_the_full_fixture():
     """Let the signal cheat and the P&L must get better. (~40s: full fixture.)
 
