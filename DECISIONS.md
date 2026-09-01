@@ -2571,3 +2571,20 @@ touches opacity/stroke only; layout stays deterministic. (4) `rules.js` href_pat
 admit same-page fragments (`#incidents`) — a pure-fragment link is local by definition; the
 pages list gains `cockpit.html`; `mirror.py` updated in lockstep. Tests: cockpit-tile assertions
 follow the tiles to their page; suite 583 green.
+
+**D-126 · 2026-08-31 · PR #124 (arena honesty: gap-flatten P&L + the L2-walk ratchet) independently verified and MERGED; its four dispositions adjudicated.**
+
+Verification per the 2026-08-12 handoff and D-105/D-088: integrator hand-ran the dependency-gated
+suites on the branch merged with current main — `tests/arena` + `tests/lookahead` 208 passed,
+`tests/sweep` 56 passed, `tests/arena_smoke` 16 passed + exactly the one failure the worker
+disclosed. CI (lookahead, py3.9, py3.11) green on the final head.
+
+Dispositions: (1) the gap-contaminated full-fixture lookahead-ladder test is now a **strict
+xfail** whose reason names the re-scope condition (a long-enough gap-free window on the
+post-recorder-fix tape) — strict, so a healed fixture flips it loudly rather than rotting as a
+silent pass. (2) the stale-technicality grep test and (3) the pinned BookTracker
+whole-book-replacement defect (130/90,249 BTC events leave a two-sided book) both stay with the
+recorder-fix era, recorded here so they are chased, not rediscovered. (4) `SweepHarness` keeps the
+optimistic immediate fill model as its default — flipping it is a pre-registration decision and is
+NOT taken here. The worker's noted temptations (SOL sign flip; the 38×-cheaper corrupt walk) were
+declined in code and are preserved in the PR body.
