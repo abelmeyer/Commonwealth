@@ -13,12 +13,13 @@ being no order path within a hundred miles of this package.
 
 **A write this module cannot honestly perform is reported, never skipped
 silently.** :class:`StoreReceipt` lists what was written *and* what was not,
-with the reason — see :data:`VERDICT_OUTCOMES` for the one live example: the
-``public.verdicts`` table constrains ``outcome`` to
-``victor|bench|cryo|graveyard``, so a **judged** tribute has no row it can
-legally occupy there. That is a real gap between the funnel's outcome set and
-the v1 schema, and the honest response is to surface it on every affected
-run rather than to coerce the outcome into a status the tribute does not hold.
+with the reason. The one live example was ``judged``: the v1 schema constrained
+``public.verdicts.outcome`` to ``victor|bench|cryo|graveyard``, so the verdict
+of every tribute that PASSED the gauntlet had no row it could legally occupy —
+the successful runs were the ones missing from the system of record, inverting
+RULES §7. The ``verdict_evidence`` migration closed the schema half on
+2026-09-06 and :data:`VERDICT_OUTCOMES` closes this half; both sides must list
+the same set or the refusal simply moves from the database to Python.
 """
 from __future__ import annotations
 
@@ -31,8 +32,10 @@ from intake.registrar import TributeRegistrar
 from funnel.record import TributeRecord
 
 #: The outcomes ``public.verdicts.outcome`` admits
-#: (``20260803120000_system_of_record_v1.sql``). ``judged`` is not among them.
-VERDICT_OUTCOMES = frozenset({"victor", "bench", "cryo", "graveyard"})
+#: (``20260811120000_verdict_evidence.sql``, applied 2026-09-06). ``judged`` is
+#: the destination a CLEAN gauntlet run produces; ``blocked`` stays out because
+#: no transition is applied for it, so there is no verdict to file.
+VERDICT_OUTCOMES = frozenset({"judged", "victor", "bench", "cryo", "graveyard"})
 
 #: Who the lifecycle_events rows are attributed to. SPEC §16's column allows
 #: human | gamemaker | warden | allocator; the funnel runs the Gamemaker
