@@ -44,6 +44,14 @@ the operator's platform choice confirms it:
    client cannot write, which is a strictly stronger posture than D-030's
    source-scan guard (which the exporter still gets, cloned from
    `tests/mission_control/test_readonly_guard.py`).
+   *Dated exception, 2026-09-06 (D-130):* the **Quantbot** is the visual
+   layer's one server-side component — the static site is served behind a
+   same-host reverse proxy that forwards exactly one same-origin path
+   (`/quantbot/`) to the Hermes API server and injects the key itself. The
+   browser still holds no credential and still fetches only its own origin;
+   the backend is read-only by mandate (`docs/steward-mandate.md`), Tailnet-
+   only, and its absence renders as an honest "unavailable" state. Nothing
+   else in this rule changes.
 3. **Serving**: `python -m http.server` on the Mac now → Tailscale serve +
    PWA manifest for the phone (the real D-045 Tier B) → GitHub Pages at
    write-up when the repo goes public. Zero infra cost at every stage

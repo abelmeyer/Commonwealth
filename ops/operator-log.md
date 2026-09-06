@@ -111,3 +111,5 @@ happen, as far as every other session and every future session is concerned.
   Overall report verdict FAIL = 317 kalshi D3 observed-only feeds with 14–26min interior polling
   holes → open Phase 1 finding. **Phase 0 acceptance recorded (D-127); PROGRESS box ticked.**
   Also this stretch: PR #124 verified + merged (D-126); rsyslog spin (19 CPU-h) killed by restart.
+- 2026-09-06 — OPERATOR: London Strategic Edge free API key added to the home-node `.env` ("LSE key in"). ✅ No probe run yet — `tools/lse_probe.py` lands with PR #128; block in the 2026-09-06 reply.
+- 2026-09-06 — INTEGRATOR (scout session): PR #128 opened (D-128..D-131, SPEC v1.6, RULES Amendment 6, Round 14 CB charter). Nothing run on the VPS.

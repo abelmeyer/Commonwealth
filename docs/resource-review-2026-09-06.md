@@ -256,3 +256,27 @@ surface. Idea only; nothing chartered.
   [Alpaca crypto states](https://alpaca.markets/support/what-cryptocurrencies-does-alpaca-currently-support) ·
   [Databento US equities](https://databento.com/equities) ·
   [MT5 brokers for US traders](https://www.forexbrokers.com/guides/metatrader-5-brokers)
+
+## Addendum (same day) — second pass from primary texts, OpenBB, the broker-MCP image
+
+The operator asked whether the first pass went deep enough. Three resources had been reached
+only through search snippets or model summaries, so the READMEs and Hermes docs were pulled
+verbatim (`raw.githubusercontent.com` is reachable through the proxy; the vendors' own sites are
+not). Recorded in D-131; the changes:
+
+- **London Strategic Edge**: the tick schema is `symbol, price, bid, ask, volume, timestamp,
+  name, replay` — no venue, no depth — confirmed from the README. `economic_calendar()` exists
+  (H12 blackout candidate). `catalog()` reports tick count and history span per symbol.
+  `history()` export jobs sit under an hourly budget. Greeks are the vendor's; recompute with
+  ours. `tools/lse_probe.py` (C11) checks all six open questions and prints a paste-back summary.
+- **Hermes**: API server, toolsets, context files, cron, container isolation — the facts the
+  Quantbot design (D-130, `docs/steward-mandate.md`) rests on. Skill self-creation and memory
+  exist; both are off in the Quantbot profile.
+- **KalshiMarketMaker**: Avellaneda–Stoikov parameter vocabulary and the deselect-cleanup
+  invariant go into the H12 manifest draft (C15).
+- **gs-quant**: offline `timeseries` module → dev-oracle candidate (verdict upgraded).
+- **OpenBB** (AGPL-3.0): reference — release calendar #2, optional read-only Quantbot MCP tool,
+  D2 fallback #4; hosted Workspace rejected as a visual layer.
+- **Broker MCP image** (Kite, Groww, Hyperliquid, Alpaca, MT5): verdicts stand; the pattern they
+  share — an account-scoped, read-mostly agent surface — is exactly what the Quantbot is.
+- **QuantFrame "Five Repos, One Engine"**: still unread (blocked); not guessed.

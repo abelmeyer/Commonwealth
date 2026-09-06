@@ -2690,3 +2690,76 @@ strictly conservative cost change, permitted at any time), parameters pre-commit
 manifests and varied only through the registered sweep harness, and no exemption from the §1
 forward holdout. Code consequence queued, not made here: `costs.fees.kalshi_fee` currently
 documents maker fees as zero on general markets (Lane C12). The slate is now twelve. FINAL.
+
+**D-130 · 2026-09-06 · The Quantbot: Hermes becomes a queryable, citing, read-only chat over the whole project inside the Capitol; the Steward mandate is written; Round 14 Track CB is chartered.**
+Operator direction, in-session: "use Hermes as a queryable agent for the project — on the visual
+layer I want a quantbot LLM backed by Hermes (so it has context of the whole project) that can
+answer questions about the project and what is happening at that point in time." This overrides
+D-128's "after trial #1" sequencing for the *Quantbot page*; the Steward digest still ships
+first and the Mentor host still waits for Phase 6 (SPEC §10).
+
+Options: (a) chat in Slack only (zero new web surface; phone-native) — kept as the fallback,
+rejected as the answer because the operator asked for the visual layer; (b) the Capitol page
+calls the Hermes API server directly from the browser — rejected: the browser would hold the
+`API_SERVER_KEY`, violating D-118's no-credentials-in-the-browser rule; (c) **chosen**: the
+static site is served behind a tiny same-host reverse proxy that forwards exactly one
+same-origin path (`/quantbot/`) to Hermes' OpenAI-compatible API server (`127.0.0.1:8642`,
+stateless `/v1/chat/completions`) and injects the key itself; the page still fetches only its
+own origin, the browser holds nothing, reachability is Tailnet-only (D-045 Tier B). This is a
+narrow, stated exception to D-118's zero-backend rule — the visual layer's one server-side
+component — and it is read-only by construction, not by promise: `docs/steward-mandate.md` (a
+D-030-style mandate) forbids write tools, exchange/Supabase-write/VPS credentials, running on
+the recording node, skill self-creation in the Quantbot profile (untrusted chat input must not
+persist instructions), and any "optimizing" of gated things (D-095's adaptive-search trap with an
+LLM steering it). Chat input is data, never instruction (D-019). "Whole-project context" =
+Hermes Context Files over a read-only clone (CLAUDE/PROGRESS/DECISIONS/RULES/reading-this-repo)
+plus an exporter-written `quantbot_context.md` with a source file and as-of time on every line —
+so every answer can cite, and an uncited state claim is a defect exactly as an unsourced Capitol
+number is. Acceptance for the first deployment is the mandate's four items (planted-instruction
+refusal with zero side effects; citations on every state answer; killing Hermes changes nothing
+about recording/QC/trading and renders an honest "unavailable"; first-month token spend in the
+Ledger). Chartered as Round 14 Track CB in `docs/parallel-tracks.md`. FINAL.
+
+**D-131 · 2026-09-06 · Second-pass diligence from primary texts (the operator asked whether the review went deep enough): five facts that change or sharpen verdicts, and the OpenBB / broker-MCP addendum.**
+The first pass reached three resources only through search snippets or model summaries; the
+READMEs and the Hermes docs were then pulled verbatim through the proxy. What changed:
+1. **London Strategic Edge — confirmed from its README, not inferred**: a tick carries `symbol,
+   price, bid, ask, volume, timestamp, name, replay` — **no venue field and no depth**; crypto
+   is venue-unattributed (D1 use = regime backfill at most; Kraken's own CSVs dominate).
+   Candles reach 1s/5s resolution; `history()` is an export job under an hourly export budget;
+   `catalog()` reports tick count + history span per symbol (which is how the C11 probe can
+   measure delisted spans); `economic_calendar(region, start)` exists → an **H12 blackout-window
+   candidate**; options IV/greeks are the vendor's own models → use prints/prices, recompute
+   greeks with our QuantLib-validated pricers (D-054). `tools/lse_probe.py` now checks delisted
+   coverage, venue, calendar fields, filing-date keyability of `financial_reports`, macro release
+   dates, and allowance. Licence text recorded verbatim in the probe's docstring.
+2. **Hermes — the deployment facts D-130 rests on**: OpenAI-compatible API server behind
+   `hermes gateway` (`API_SERVER_ENABLED`, `API_SERVER_KEY`, CORS only "if a browser must call
+   Hermes directly" — which our proxy design avoids); toolsets configurable (`hermes tools`);
+   Context Files; MCP client support; cron with platform delivery; security = command approval,
+   DM pairing, container isolation; Nous Portal optional (we bring our own cheap-tier key);
+   memory + autonomous skill creation exist and are OFF in the Quantbot profile.
+3. **KalshiMarketMaker — the H12 parameter vocabulary**: Avellaneda–Stoikov `gamma, k, sigma, T,
+   min_spread`, per-market/global contract caps, selector `min_volume_24h`/`min_spread_cents`,
+   5-second loop, and a deselect-cleanup invariant (stop worker → cancel resting orders → verify)
+   plus `cancel-all`/`liquidate-all` tooling — the manifest (C15) borrows the vocabulary and the
+   Village's D3 flatten control mirrors the cleanup invariant. Still no backtest, no fee model.
+4. **gs-quant — verdict sharpened**: the README confirms all APIs need institutional
+   credentials; the offline `gs_quant.timeseries` module (returns, volatility, beta,
+   correlation, technicals) is a **dev-oracle candidate** for our feature/statistics code in the
+   empyrical pattern (D-095) — never a runtime import. Reference, upgraded.
+5. **QuantFrame's "Five Repos, One Engine" (2026-08-30)** stays unread (domain blocked); the
+   five are not identified here rather than guessed.
+
+**Addendum verdicts (operator's broker-MCP image + OpenBB).** **OpenBB** — Open Data Platform
+(AGPL-3.0; `pip install openbb`; `openbb-api` FastAPI on 127.0.0.1:6900; MCP server for agents;
+Workspace is a hosted SaaS frontend at pro.openbb.co): **reference** — (a) `obb.economy.calendar`
+as a second source for H12 blackout windows beside official BLS/FOMC/BEA schedules; (b) the
+OpenBB MCP as an optional read-only market-context tool for the Quantbot (untrusted data, D-022);
+(c) its official-provider routes as D2 fallback #4 behind LSE/EODHD/Databento; **Workspace
+rejected** as a visual layer (D-118 is decided, and a hosted frontend would see our data).
+**Kite / Groww** (hosted, no-API-key OAuth; account-scoped portfolio Q&A) — stand, reject; the
+pattern IS the Quantbot. **Hyperliquid community MCP** (positions/funding/liquidation distance)
+— stands; a US person has no positions there; funding as an H4 tap only. **Alpaca** — stands;
+its official MCP server is a later read-only Quantbot tool for D2 paper positions.
+**MetaTrader 5** — stands, reject. FINAL.

@@ -141,7 +141,9 @@
 | ~~D-006 / D-035 venue decision~~ | ✅ RESOLVED 2026-08-03 — **Kraken ratified (D-036)**; universe flipped to Kraken spot; SPEC v1.4. Old `docs/D-006-venue-analysis.md` superseded by D-034/D-035/D-036 | — |
 | **Restart the 72h recording run** | Nothing blocks it — venue decided, code ready, zero credentials. First run died on lid-close; the clock restarts from relaunch | **User** → on the home node: `git checkout main && git pull && python run_recorder.py` (keep the lid open / `caffeinate -is`) |
 | D-007 equity data source | Analysis DONE (EODHD ~$22/mo, docs/D-007-equity-data-analysis.md). **DEFERRED by the operator 2026-08-05 (D-063)** — off the active queue; D2 is not being built | **Nobody, for now.** Re-raise on the first D2/equities task (a D2 loader track, `config/d2_universe.yaml`, or any `district: D2` tribute); free-trial delisted-ticker check runs before any spend |
-| **London Strategic Edge free API key** (D-128) | D2 at $0 hinges on LSE's delisted-ticker coverage; the site is proxy-blocked from build sessions, so the probe (turning-point C11) cannot run without a key | **User** → sign up at londonstrategicedge.com/data, add `LSE_API_KEY=<key>` to `.env` on the home node (never paste the key in chat); reply "LSE key in" |
+| ~~London Strategic Edge free API key~~ | ✅ RESOLVED 2026-09-06 — key in the home-node `.env` (operator: "LSE key in") | — |
+| **Run the LSE probe** (turning-point C11, D-131) | The delisted-ticker answer decides whether D2 opens at $0; the probe is read-only and stores nothing; needs the home node (site proxy-blocked here) | **User** → after PR #128 merges: the C11 block in the 2026-09-06 reply (`git pull`, `pip install lse-data`, `python tools/lse_probe.py`); paste the `C11 SUMMARY` block |
+| **Quantbot — Round 14 Track CB** (D-130) | Build work: exporter snapshot + Capitol page + proxy + Hermes profile + red-team test; mandate written (`docs/steward-mandate.md`) | **User** → launch a worker session from the Round 14 charter in `docs/parallel-tracks.md`, or tell the integrator to build it in-line |
 | VPS provider + region | DEFERRED under the D-046 budget doctrine (free-tier-first; only near-term paid item) until the home-node pipeline is stable | User, later — home-node uptime is the interim mitigation |
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
 | ~~Supabase project + schema~~ | ✅ RESOLVED 2026-08-04 — user re-scoped the connector to lucien org; `commonwealth` created + migration v1 applied + verified (D-044) | — |
@@ -312,3 +314,13 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   TradingView-MCP sweeps, Freqtrade, AutoHedge (re-checked), Marquee tools, Kite/Groww,
   Hyperliquid-as-venue, MT5. SPEC v1.6; turning-point C11–C15 queued; full doc
   `docs/resource-review-2026-09-06.md`. No code changed; suite untouched.
+- **2026-09-06 (cont.)** — Operator answers actioned: Amendment 6 **kept**; **merge** requested →
+  PR #128 opened (docs-only + `tools/lse_probe.py`); "LSE key in" logged. Operator direction:
+  **Hermes as a queryable Quantbot in the Capitol** → D-130 (same-origin proxy path, browser holds
+  no secret, read-only by mandate), `docs/steward-mandate.md` written (binding), SPEC §10/§15
+  amended, **Round 14 Track CB chartered**. Second pass from primary texts on the operator's
+  depth challenge → D-131 (LSE tick schema has no venue/depth — confirmed; `economic_calendar`
+  for H12; KMM parameter vocabulary; gs-quant offline module as dev-oracle; OpenBB referenced,
+  Workspace rejected; broker-MCP image verdicts stand). `docs/obsidian.md` + `journal/` scaffold
+  (BRIEFING §D decision journal) added; `.obsidian/` gitignored. Doc-reading tests re-run before
+  merge (counts in the PR).
