@@ -2618,7 +2618,7 @@ executing nothing after session close; `sys.path` missing the repo root when run
 refilled the full disk with 283MB of apt caches mid-run; both apt timers are DISABLED on the VPS
 until the resize (re-enable: `systemctl enable --now apt-daily.timer apt-daily-upgrade.timer`).
 
-**D-128 · 2026-09-06 · Operator-supplied resource review: nineteen resources triaged with ratified verdicts, SPEC v1.6, and the "will this make money?" question answered honestly.**
+**D-129 · 2026-09-06 · Operator-supplied resource review: nineteen resources triaged with ratified verdicts, SPEC v1.6, and the "will this make money?" question answered honestly.**
 Context: the operator supplied two Google Docs, one article, five screenshots and eleven links
 with the instruction to evaluate each for jobs, profitability and experience, and with explicit
 in-session permission to rewrite any conditions, rules, guidelines or plans where the project is
@@ -2642,7 +2642,7 @@ allocations or risk is the D-030 invariant); deployed off the recording node, af
 with its token cost visible to the Ledger. (3) **skfolio** as the Phase 7 allocator/risk toolkit,
 replacing the D-095 riskfolio-lib flag; the cvxpy pod optimizer keeps our √-impact turnover
 penalty, which skfolio's linear cost term cannot express; D-010 untouched. (4) **H11 and H12**
-added to the slate — RULES Amendment 6, recorded separately as D-129.
+added to the slate — RULES Amendment 6, recorded separately as D-130.
 
 **Stands, with new facts recorded.** NautilusTrader (D-005): Kraken Spot and Futures adapters
 are now stable, with Tardis/Coinbase/Deribit/Hyperliquid/Polymarket/Databento/IBKR alongside —
@@ -2668,7 +2668,7 @@ The largest simplification with money impact remains running trial #1. Kraken's 
 cross-platform tiers (0.20/0.35 at $10k 30-day volume or assets-on-platform) are a live-fill
 recalibration fact for a future dated amendment, never a backtest assumption. FINAL.
 
-**D-129 · 2026-09-06 · RULES Amendment 6: H11 (Kraken passive liquidity provision) and H12 (Kalshi binary-market making) join the slate before any related analysis; the market-making software that inspired them is rejected, the hypotheses are kept.**
+**D-130 · 2026-09-06 · RULES Amendment 6: H11 (Kraken passive liquidity provision) and H12 (Kalshi binary-market making) join the slate before any related analysis; the market-making software that inspired them is rejected, the hypotheses are kept.**
 Options considered: (a) adopt hummingbot / KalshiMarketMaker as execution components — rejected,
 SPEC §12 permits one execution path and neither carries a validation layer; (b) ignore
 market-making entirely — rejected, because passive liquidity provision is the one family that
@@ -2691,11 +2691,11 @@ manifests and varied only through the registered sweep harness, and no exemption
 forward holdout. Code consequence queued, not made here: `costs.fees.kalshi_fee` currently
 documents maker fees as zero on general markets (Lane C12). The slate is now twelve. FINAL.
 
-**D-130 · 2026-09-06 · The Quantbot: Hermes becomes a queryable, citing, read-only chat over the whole project inside the Capitol; the Steward mandate is written; Round 14 Track CB is chartered.**
+**D-131 · 2026-09-06 · The Quantbot: Hermes becomes a queryable, citing, read-only chat over the whole project inside the Capitol; the Steward mandate is written; Round 14 Track CB is chartered.**
 Operator direction, in-session: "use Hermes as a queryable agent for the project — on the visual
 layer I want a quantbot LLM backed by Hermes (so it has context of the whole project) that can
 answer questions about the project and what is happening at that point in time." This overrides
-D-128's "after trial #1" sequencing for the *Quantbot page*; the Steward digest still ships
+D-129's "after trial #1" sequencing for the *Quantbot page*; the Steward digest still ships
 first and the Mentor host still waits for Phase 6 (SPEC §10).
 
 Options: (a) chat in Slack only (zero new web surface; phone-native) — kept as the fallback,
@@ -2720,7 +2720,7 @@ refusal with zero side effects; citations on every state answer; killing Hermes 
 about recording/QC/trading and renders an honest "unavailable"; first-month token spend in the
 Ledger). Chartered as Round 14 Track CB in `docs/parallel-tracks.md`. FINAL.
 
-**D-131 · 2026-09-06 · Second-pass diligence from primary texts (the operator asked whether the review went deep enough): five facts that change or sharpen verdicts, and the OpenBB / broker-MCP addendum.**
+**D-132 · 2026-09-06 · Second-pass diligence from primary texts (the operator asked whether the review went deep enough): five facts that change or sharpen verdicts, and the OpenBB / broker-MCP addendum.**
 The first pass reached three resources only through search snippets or model summaries; the
 READMEs and the Hermes docs were then pulled verbatim through the proxy. What changed:
 1. **London Strategic Edge — confirmed from its README, not inferred**: a tick carries `symbol,
@@ -2733,7 +2733,7 @@ READMEs and the Hermes docs were then pulled verbatim through the proxy. What ch
    greeks with our QuantLib-validated pricers (D-054). `tools/lse_probe.py` now checks delisted
    coverage, venue, calendar fields, filing-date keyability of `financial_reports`, macro release
    dates, and allowance. Licence text recorded verbatim in the probe's docstring.
-2. **Hermes — the deployment facts D-130 rests on**: OpenAI-compatible API server behind
+2. **Hermes — the deployment facts D-131 rests on**: OpenAI-compatible API server behind
    `hermes gateway` (`API_SERVER_ENABLED`, `API_SERVER_KEY`, CORS only "if a browser must call
    Hermes directly" — which our proxy design avoids); toolsets configurable (`hermes tools`);
    Context Files; MCP client support; cron with platform delivery; security = command approval,

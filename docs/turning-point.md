@@ -9,7 +9,7 @@ decisions: [D-113, D-114, D-115, D-116]
 
 # The Turning Point
 
-*Written 2026-08-09, the day the build-out rounds closed. Dated edit 2026-09-06 (D-128): Lane B6 rewritten, C11–C15 added; Phase 0 acceptance MET 2026-09-01 (D-127). This is the standing
+*Written 2026-08-09, the day the build-out rounds closed. Dated edit 2026-09-06 (D-129): Lane B6 rewritten, C11–C15 added; Phase 0 acceptance MET 2026-09-01 (D-127). This is the standing
 answer to "where are we and what happens next." PROGRESS.md tracks the live
 state; this document explains the arc. When they disagree, PROGRESS.md is
 current and this file needs a dated edit.*
@@ -160,7 +160,7 @@ below the lanes is the order that matters.
 | B3 | **Amendment 4 partial revert** | **DONE 2026-08-09** — operator approved; Amendment 5 in RULES.md, applied and pinned (D-117) |
 | B4 | **Recorder book-depth fix**: subscribe deeper Kraken book and/or record level-removal events, then recalibrate and re-run the AY harness until BTC/ETH read VALIDATED | operator approves the recorder change window (touches the data clock; do it right after a QC-green day, never mid-clock) |
 | B5 | T-0002 registration + first gauntlet run | A1 done AND C2 (holdout guard) merged AND operator says go |
-| B6 | D-007 second-source data purchase | **Rewritten 2026-09-06 (D-128):** London Strategic Edge is a $0 candidate, so the gate is no longer the Ledger — it is the delisted-ticker check (C11). Operator supplies the free API key (PROGRESS blocked table); EODHD/Databento remain paid fallbacks |
+| B6 | D-007 second-source data purchase | **Rewritten 2026-09-06 (D-129):** London Strategic Edge is a $0 candidate, so the gate is no longer the Ledger — it is the delisted-ticker check (C11). Operator supplies the free API key (PROGRESS blocked table); EODHD/Databento remain paid fallbacks |
 
 ### Lane C — integrator/worker buildable now (no operator dependency)
 | # | Item | Status |
@@ -175,11 +175,11 @@ below the lanes is the order that matters.
 | C8 | SPEC §10 grammar sampler + tribute-id minting + Observatory→RULES §5 label mapping (needs a small pre-registration entry) + Mission Control bench page + bench flow wiring | chartered as future worker rounds once the first verdict exists |
 | C10 | **Visual layer — DECIDED 2026-08-10 (D-118)**: one web app ("the Capitol"), snapshot-exporter + zero-build static site; plan of record `docs/visual-layer.md`; Round 13 Track CA chartered and LIVE | operator launches the CA worker session |
 | C9 | MiroFish real forecast wiring; Kronos | deferred, unchanged |
-| C11 | **LSE probe** (dated edit 2026-09-06, D-128): `tools/lse_probe.py` against the free key — delisted tickers (LEH, WCOM, ENRNQ, GMGMQ, a 2023 SPAC) with full history; crypto tick venue field; `/vault/usage` allowance; macro release timestamps. PASS → D2 loader track (prices/corporate actions only; EDGAR keeps fundamentals; writes through the store so the holdout guard applies). FAIL → D-007 EODHD path stands | queued; operator key first |
-| C12 | **Kalshi maker fee in the cost model** (D-129): `costs.fees` charges makers ~25% of the taker formula on every market until per-market data says otherwise — strictly more conservative (RULES §3 permits) | queued; small, reviewed PR |
-| C13 | **skfolio** enters `requirements-allocator.txt` for Phase 7 estimators/variants + the MV-vs-CVaR counterfactual; pod optimizer untouched (D-128) | queued for Phase 7 open |
-| C14 | **Steward mandate** — `docs/steward-mandate.md` WRITTEN 2026-09-06 (D-128/D-130), binding on any Hermes deployment; Slack digest first, then the **Quantbot** chat page in the Capitol (operator direction; Round 14 Track CB in `docs/parallel-tracks.md`), Mentor host at Phase 6 | mandate done; CB chartered — operator launches the worker or the integrator builds it |
-| C15 | **H11 / H12 manifests** drafted per RULES Amendment 6 (blackout widths, quote parameters, cryo predicates pre-committed), linted, registered only when their Station 2 slot arrives (D-129) | queued; after T-0002's verdict |
+| C11 | **LSE probe** (dated edit 2026-09-06, D-129): `tools/lse_probe.py` against the free key — delisted tickers (LEH, WCOM, ENRNQ, GMGMQ, a 2023 SPAC) with full history; crypto tick venue field; `/vault/usage` allowance; macro release timestamps. PASS → D2 loader track (prices/corporate actions only; EDGAR keeps fundamentals; writes through the store so the holdout guard applies). FAIL → D-007 EODHD path stands | queued; operator key first |
+| C12 | **Kalshi maker fee in the cost model** (D-130): `costs.fees` charges makers ~25% of the taker formula on every market until per-market data says otherwise — strictly more conservative (RULES §3 permits) | queued; small, reviewed PR |
+| C13 | **skfolio** enters `requirements-allocator.txt` for Phase 7 estimators/variants + the MV-vs-CVaR counterfactual; pod optimizer untouched (D-129) | queued for Phase 7 open |
+| C14 | **Steward mandate** — `docs/steward-mandate.md` WRITTEN 2026-09-06 (D-129/D-131), binding on any Hermes deployment; Slack digest first, then the **Quantbot** chat page in the Capitol (operator direction; Round 14 Track CB in `docs/parallel-tracks.md`), Mentor host at Phase 6 | mandate done; CB chartered — operator launches the worker or the integrator builds it |
+| C15 | **H11 / H12 manifests** drafted per RULES Amendment 6 (blackout widths, quote parameters, cryo predicates pre-committed), linted, registered only when their Station 2 slot arrives (D-130) | queued; after T-0002's verdict |
 
 ### The spine (strict order of the next two weeks)
 

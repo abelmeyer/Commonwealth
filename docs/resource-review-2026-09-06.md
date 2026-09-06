@@ -3,7 +3,7 @@ title: "Operator-supplied resource review — 2026-09-06"
 date: 2026-09-06
 type: review
 status: adopted (operator authorization in-session, 2026-09-06)
-decisions: [D-128, D-129]
+decisions: [D-129, D-130]
 related: [RESEARCH_QUEUE.md, docs/external-libraries.md, D-005, D-009, D-021, D-028, D-029, D-030, D-095, D-116]
 ---
 
@@ -214,10 +214,10 @@ MCP as the phone interface** — a future "Commonwealth MCP" over Capitol snapsh
 surface. Idea only; nothing chartered.
 
 ## Consequences applied in this review
-- **RULES Amendment 6** (H11, H12) — D-129.
+- **RULES Amendment 6** (H11, H12) — D-130.
 - **SPEC v1.6**: §6 vectorbt → `sweep/`; §4/§5 LSE as conditional D2 price source; §10 Hermes
   Steward scope; §11 skfolio; §12 Nautilus adapter facts; §13 LSE macro; §14 US options prints
-  + structuring-lite page; §16 table rows; §20 changelog — D-128.
+  + structuring-lite page; §16 table rows; §20 changelog — D-129.
 - **RESEARCH_QUEUE.md**: a ratified 2026-09-06 table (distinct from the still-PROPOSED
   2026-08-30 block).
 - **docs/turning-point.md**: dated Lane B/C additions (C11 LSE probe, C12 Kalshi maker fee,
@@ -262,7 +262,7 @@ surface. Idea only; nothing chartered.
 The operator asked whether the first pass went deep enough. Three resources had been reached
 only through search snippets or model summaries, so the READMEs and Hermes docs were pulled
 verbatim (`raw.githubusercontent.com` is reachable through the proxy; the vendors' own sites are
-not). Recorded in D-131; the changes:
+not). Recorded in D-132; the changes:
 
 - **London Strategic Edge**: the tick schema is `symbol, price, bid, ask, volume, timestamp,
   name, replay` — no venue, no depth — confirmed from the README. `economic_calendar()` exists
@@ -270,7 +270,7 @@ not). Recorded in D-131; the changes:
   `history()` export jobs sit under an hourly budget. Greeks are the vendor's; recompute with
   ours. `tools/lse_probe.py` (C11) checks all six open questions and prints a paste-back summary.
 - **Hermes**: API server, toolsets, context files, cron, container isolation — the facts the
-  Quantbot design (D-130, `docs/steward-mandate.md`) rests on. Skill self-creation and memory
+  Quantbot design (D-131, `docs/steward-mandate.md`) rests on. Skill self-creation and memory
   exist; both are off in the Quantbot profile.
 - **KalshiMarketMaker**: Avellaneda–Stoikov parameter vocabulary and the deselect-cleanup
   invariant go into the H12 manifest draft (C15).

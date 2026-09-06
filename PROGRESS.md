@@ -4,7 +4,7 @@
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
 **Last updated:** 2026-08-11, post-fleet (**PRs #1–#118; the gauntlet has RUN end to end on real data**; four operator decisions block trial #1 — see the handoff) — **SESSION HANDOFF at the end of this file, read it first**
-**Current phase:** **Phase 0 ACCEPTED 2026-09-01 (D-127)** → Station 1 of `docs/turning-point.md`: T-0002 registration + the first gauntlet run (operator-gated, Lane B5); slate now twelve hypotheses (RULES Amendment 6, D-129)
+**Current phase:** **Phase 0 ACCEPTED 2026-09-01 (D-127)** → Station 1 of `docs/turning-point.md`: T-0002 registration + the first gauntlet run (operator-gated, Lane B5); slate now twelve hypotheses (RULES Amendment 6, D-130)
 **Overall status:** 🟢 Recorder running; clock from 2026-08-09 04:54:47 UTC. Red-team H1 and H2 both CLOSED (D-115/D-120); the holdout is now crystallized at registration and enforced at the read. `python -m intake.register` and `python -m funnel.run` exist and work; a full gauntlet walked eight stages on the real fixture without touching the holdout. The Capitol (visual layer) has both halves — exporter and site — with seven of ten snapshots already carrying real content. Adversarial work this session (red-team pass II, a 73-property suite, a schema audit that ran intake instead of reading it) found **two blockers that would have failed T-0002's registration outright** (both fixed, D-121) and a ranked defect queue in the handoff.
 **Test suite:** grown by ~1,900 tests this session (holdout, redteam_ii, property II, capitol export + site, reconcile, observatory, flows, funnel, preflight). CI sees all but the dependency-gated suites (D-088); those are hand-run at review.
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
@@ -142,8 +142,8 @@
 | **Restart the 72h recording run** | Nothing blocks it — venue decided, code ready, zero credentials. First run died on lid-close; the clock restarts from relaunch | **User** → on the home node: `git checkout main && git pull && python run_recorder.py` (keep the lid open / `caffeinate -is`) |
 | D-007 equity data source | Analysis DONE (EODHD ~$22/mo, docs/D-007-equity-data-analysis.md). **DEFERRED by the operator 2026-08-05 (D-063)** — off the active queue; D2 is not being built | **Nobody, for now.** Re-raise on the first D2/equities task (a D2 loader track, `config/d2_universe.yaml`, or any `district: D2` tribute); free-trial delisted-ticker check runs before any spend |
 | ~~London Strategic Edge free API key~~ | ✅ RESOLVED 2026-09-06 — key in the home-node `.env` (operator: "LSE key in") | — |
-| **Run the LSE probe** (turning-point C11, D-131) | The delisted-ticker answer decides whether D2 opens at $0; the probe is read-only and stores nothing; needs the home node (site proxy-blocked here) | **User** → after PR #128 merges: the C11 block in the 2026-09-06 reply (`git pull`, `pip install lse-data`, `python tools/lse_probe.py`); paste the `C11 SUMMARY` block |
-| **Quantbot — Round 14 Track CB** (D-130) | Build work: exporter snapshot + Capitol page + proxy + Hermes profile + red-team test; mandate written (`docs/steward-mandate.md`) | **User** → launch a worker session from the Round 14 charter in `docs/parallel-tracks.md`, or tell the integrator to build it in-line |
+| **Run the LSE probe** (turning-point C11, D-132) | The delisted-ticker answer decides whether D2 opens at $0; the probe is read-only and stores nothing; needs the home node (site proxy-blocked here) | **User** → after PR #128 merges: the C11 block in the 2026-09-06 reply (`git pull`, `pip install lse-data`, `python tools/lse_probe.py`); paste the `C11 SUMMARY` block |
+| **Quantbot — Round 14 Track CB** (D-131) | Build work: exporter snapshot + Capitol page + proxy + Hermes profile + red-team test; mandate written (`docs/steward-mandate.md`) | **User** → launch a worker session from the Round 14 charter in `docs/parallel-tracks.md`, or tell the integrator to build it in-line |
 | VPS provider + region | DEFERRED under the D-046 budget doctrine (free-tier-first; only near-term paid item) until the home-node pipeline is stable | User, later — home-node uptime is the interim mitigation |
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
 | ~~Supabase project + schema~~ | ✅ RESOLVED 2026-08-04 — user re-scoped the connector to lucien org; `commonwealth` created + migration v1 applied + verified (D-044) | — |
@@ -304,11 +304,11 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   Merged main (D-126/D-127) into the branch first. The operator supplied nineteen resources with
   explicit permission to adopt whatever makes the project better for jobs/profitability/experience;
   each was read from primary sources (GitHub/PyPI/Drive) or search where the proxy blocked the site.
-  **Ratified (D-128):** London Strategic Edge adopted *scoped* — a free 133B-tick archive with **no
+  **Ratified (D-129):** London Strategic Edge adopted *scoped* — a free 133B-tick archive with **no
   L2 depth**, so NOT the D1 recording fix, but a $0 D2 price source pending its delisted check
   (re-opens D-007/D-063 conditionally); Hermes Agent adopted as a read-only **Steward** (watching
   yes, optimizing no; after trial #1; off the tape box); skfolio adopted for Phase 7; Nautilus
-  Kraken Spot/Futures adapters recorded stable (Phase 5 de-risked). **RULES Amendment 6 (D-129):**
+  Kraken Spot/Futures adapters recorded stable (Phase 5 de-risked). **RULES Amendment 6 (D-130):**
   H11 Kraken passive quoting (pre-registered as the Cryochamber's fee-tier occupant) and H12 Kalshi
   binary market-making (the one plausible money-maker at our capital) — slate now twelve. Rejected:
   TradingView-MCP sweeps, Freqtrade, AutoHedge (re-checked), Marquee tools, Kite/Groww,
@@ -316,10 +316,10 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   `docs/resource-review-2026-09-06.md`. No code changed; suite untouched.
 - **2026-09-06 (cont.)** — Operator answers actioned: Amendment 6 **kept**; **merge** requested →
   PR #128 opened (docs-only + `tools/lse_probe.py`); "LSE key in" logged. Operator direction:
-  **Hermes as a queryable Quantbot in the Capitol** → D-130 (same-origin proxy path, browser holds
+  **Hermes as a queryable Quantbot in the Capitol** → D-131 (same-origin proxy path, browser holds
   no secret, read-only by mandate), `docs/steward-mandate.md` written (binding), SPEC §10/§15
   amended, **Round 14 Track CB chartered**. Second pass from primary texts on the operator's
-  depth challenge → D-131 (LSE tick schema has no venue/depth — confirmed; `economic_calendar`
+  depth challenge → D-132 (LSE tick schema has no venue/depth — confirmed; `economic_calendar`
   for H12; KMM parameter vocabulary; gs-quant offline module as dev-oracle; OpenBB referenced,
   Workspace rejected; broker-MCP image verdicts stand). `docs/obsidian.md` + `journal/` scaffold
   (BRIEFING §D decision journal) added; `.obsidian/` gitignored. Doc-reading tests re-run before

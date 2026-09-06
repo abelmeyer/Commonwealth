@@ -3,7 +3,7 @@ title: "Obsidian over the repo — what it buys, how to open it, the queries"
 date: 2026-09-06
 type: guide
 status: living
-related: [D-015, SPEC-16, BRIEFING-D, D-128]
+related: [D-015, SPEC-16, BRIEFING-D, D-129]
 ---
 
 # Obsidian over the repo

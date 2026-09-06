@@ -2,8 +2,8 @@
 title: "The Steward mandate — Hermes Agent as watcher, Quantbot, and Mentor host"
 date: 2026-09-06
 type: mandate
-status: adopted (D-128, D-130); binding on any Hermes deployment
-related: [D-021, D-030, D-045, D-118, D-128, D-130, SPEC-10, SPEC-15, SPEC-17]
+status: adopted (D-129, D-131); binding on any Hermes deployment
+related: [D-021, D-030, D-045, D-118, D-129, D-131, SPEC-10, SPEC-15, SPEC-17]
 ---
 
 # The Steward mandate

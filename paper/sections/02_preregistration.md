@@ -147,7 +147,7 @@ down in advance — the first tribute whose death would measure the venue rather
 H12 carries a pre-registered blackout window around scheduled releases and the literal §3 D3
 fill rule (a resting order is filled only when recorded trades between polls exceed the queue
 ahead of it). The amendment also makes the Kalshi maker fee chargeable on every market, a
-strictly more conservative cost change (RULES Amendment 6; D-128, D-129).
+strictly more conservative cost change (RULES Amendment 6; D-129, D-130).
 
 ## 2.4 Worked example: the ratchet under pressure (Amendment 4 → Amendment 5)
 

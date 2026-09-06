@@ -260,7 +260,7 @@ backtest, sweep, or exploratory read has been run on any district as of this com
 unedited; Amendment 1 extended the slate to ten; this amendment extends it to twelve.
 **Authorization:** operator, in-session 2026-09-06 ("explicit permission to rewrite any
 conditions, rules, guidelines, plans … if it is better, add it"); recorded at DECISIONS
-D-128/D-129. **Provenance of the ideas:** hummingbot (Apache-2.0; pure / Avellaneda–Stoikov
+D-129/D-130. **Provenance of the ideas:** hummingbot (Apache-2.0; pure / Avellaneda–Stoikov
 market-making controllers) and rodlaf/kalshimarketmaker (MIT; Avellaneda–Stoikov quoting on
 Kalshi binaries) — both reviewed in `docs/resource-review-2026-09-06.md`, both **rejected as
 software** (second execution paths, no validation layer) and **adopted as hypotheses**.

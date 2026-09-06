@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""London Strategic Edge diligence probe — turning-point C11 (D-128).
+"""London Strategic Edge diligence probe — turning-point C11 (D-129).
 
 Runs on the HOME NODE (londonstrategicedge.com is proxy-blocked from build
 sessions). Read-only: it prints a report and stores NOTHING — the LSE data

@@ -18,7 +18,7 @@ related: [D-048, D-050, D-037, D-046, D-113, D-116]
 > **Exception, 2026-08-10: Round 13 below is LIVE** — the operator surfaced
 > the need (visual layer, D-118) and chose the path.
 
-## Round 14 — the Quantbot (LIVE, chartered 2026-09-06, D-130)
+## Round 14 — the Quantbot (LIVE, chartered 2026-09-06, D-131)
 
 **Track CB — the Quantbot: Hermes as a read-only, citing chat over project state, inside the Capitol.**
 Branch `claude/track-quantbot`. Directories: `capitol/site/` (ONE new page `quantbot.html` +
@@ -26,7 +26,7 @@ nav entry, admitted to `rules.js`/`mirror.py` in lockstep), `capitol/export/` (n
 `quantbot_context.md` + JSON snapshot with schema), `ops/quantbot/` (Hermes profile: config,
 context files, toolset allowlist, Docker backend, cron; reverse-proxy config; launchd/systemd
 unit), `tests/capitol/`, `tests/quantbot/`. Nothing else. Read FIRST and treat as binding:
-`docs/steward-mandate.md`, `docs/visual-layer.md`, DECISIONS D-118/D-125/D-130, and the Hermes
+`docs/steward-mandate.md`, `docs/visual-layer.md`, DECISIONS D-118/D-125/D-131, and the Hermes
 primary docs (api-server, security, tools, context-files, cron). Frontier for the mandate
 enforcement + red-team test; Sonnet for the page and exporter.
 
