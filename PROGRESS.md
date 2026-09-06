@@ -142,7 +142,7 @@
 | **Restart the 72h recording run** | Nothing blocks it — venue decided, code ready, zero credentials. First run died on lid-close; the clock restarts from relaunch | **User** → on the home node: `git checkout main && git pull && python run_recorder.py` (keep the lid open / `caffeinate -is`) |
 | D-007 equity data source | Analysis DONE (EODHD ~$22/mo, docs/D-007-equity-data-analysis.md). **DEFERRED by the operator 2026-08-05 (D-063)** — off the active queue; D2 is not being built | **Nobody, for now.** Re-raise on the first D2/equities task (a D2 loader track, `config/d2_universe.yaml`, or any `district: D2` tribute); free-trial delisted-ticker check runs before any spend |
 | ~~London Strategic Edge free API key~~ | ✅ RESOLVED 2026-09-06 — key in the home-node `.env` (operator: "LSE key in") | — |
-| **Run the LSE probe** (turning-point C11, D-132) | The delisted-ticker answer decides whether D2 opens at $0; the probe is read-only and stores nothing; needs the home node (site proxy-blocked here) | **User** → after PR #128 merges: the C11 block in the 2026-09-06 reply (`git pull`, `pip install lse-data`, `python tools/lse_probe.py`); paste the `C11 SUMMARY` block |
+| ~~Run the LSE probe~~ | ✅ DONE 2026-09-06 (D-134): DELISTED FAIL — D2 stays on D-007; LSE kept for the release calendar (C21) + fundamentals cross-check | — |
 | **Quantbot — Round 14 Track CB** (D-131) | Build work: exporter snapshot + Capitol page + proxy + Hermes profile + red-team test; mandate written (`docs/steward-mandate.md`) | **User** → launch a worker session from the Round 14 charter in `docs/parallel-tracks.md`, or tell the integrator to build it in-line |
 | VPS provider + region | DEFERRED under the D-046 budget doctrine (free-tier-first; only near-term paid item) until the home-node pipeline is stable | User, later — home-node uptime is the interim mitigation |
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
@@ -357,3 +357,11 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   **Disk/data-source decision deliberately PARKED by the operator** pending a data resource they
   are evaluating — the recorder stays stopped, and no trustworthy BTC/ETH book accrues until it is
   taken (D-128). Everything trades-only is unblocked and runnable today.
+- **2026-09-06 (cont. 2)** — Operator ratified the 2026-08-30 block (D-133; C16–C20). **LSE probe ran on the
+  home node (D-134): DELISTED FAIL → D2 stays deferred on the D-007 path; VENUE FAIL confirmed; CALENDAR PASS
+  (UTC release datetimes → H12 blackouts, C21); PIT PASS (filing/accepted dates → EDGAR cross-check); MACRO
+  FAIL.** Obsidian-as-visual-layer question answered NO / Obsidian-style graph YES (`docs/atlas.md`, idea #3);
+  Atlas v1 prototype (191-node record graph) published and judged "right direction" with big changes → v2
+  prototype: destination nodes only, scoreboard, central dial with cursor-following needle (red idle / purple
+  miss / blue hit), phone-first (`docs/prototypes/`). Quantbot build (Track CB) starts next in this session,
+  backend first (exporter snapshot, Hermes profile, proxy), page after the landing redesign settles.

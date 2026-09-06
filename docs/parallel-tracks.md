@@ -21,8 +21,8 @@ related: [D-048, D-050, D-037, D-046, D-113, D-116]
 ## Round 14 — the Quantbot (LIVE, chartered 2026-09-06, D-131)
 
 **Track CB — the Quantbot: Hermes as a read-only, citing chat over project state, inside the Capitol.**
-Branch `claude/track-quantbot`. Directories: `capitol/site/` (ONE new page `quantbot.html` +
-nav entry, admitted to `rules.js`/`mirror.py` in lockstep), `capitol/export/` (new
+Branch `claude/track-quantbot`. Directories: `capitol/site/` (the bottom-right chat widget
+included on every page — no new page; `rules.js`/`mirror.py` admit the one proxied path), `capitol/export/` (new
 `quantbot_context.md` + JSON snapshot with schema), `ops/quantbot/` (Hermes profile: config,
 context files, toolset allowlist, Docker backend, cron; reverse-proxy config; launchd/systemd
 unit), `tests/capitol/`, `tests/quantbot/`. Nothing else. Read FIRST and treat as binding:
@@ -35,10 +35,13 @@ Deliverables:
    last five decisions, open incidents, trial count, tribute roster, QC verdict — every line
    stamped `source=<file> as_of=<UTC>`; jsonschema in `capitol/export/schemas/`; runs with no
    credentials (Supabase-fed lines skip with a marker, per CA's contract).
-2. **Page**: `quantbot.html` — a chat box that fetches ONLY the same-origin path `/quantbot/`
-   (never a foreign host; `rules.js` gains exactly that one path). Renders the answer, its
-   citations as links into the Capitol, and the honest state "Quantbot unavailable — <reason>"
-   when the proxy answers anything but 200. No credentials, no CDN, no framework.
+2. **Widget, not a page** (operator, 2026-09-06): `js/quantbot.js` + styles — a small chat box
+   pinned bottom-right on EVERY page (collapsed to a pill button; a bottom sheet on phones) that
+   fetches ONLY the same-origin path `/quantbot/` (never a foreign host; `rules.js` gains exactly
+   that one path). Renders the answer, its citations as links into the Capitol, and the honest
+   state "Quantbot not connected — <reason>" when the proxy answers anything but 200. No
+   credentials, no CDN, no framework. Directory note: the widget file is the one addition to
+   `capitol/site/js/` besides the page includes.
 3. **Proxy + profile** (`ops/quantbot/`): a same-host reverse proxy (Caddy or nginx; one file)
    that serves `capitol/site/` and forwards `/quantbot/*` to `127.0.0.1:8642/v1/*` adding the
    `Authorization: Bearer $API_SERVER_KEY` header from the host's env — the key never reaches a

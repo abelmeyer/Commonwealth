@@ -1,0 +1,198 @@
+<title>Commonwealth Atlas</title>
+<style>
+:root{--bg:#07090e;--bg-panel:#0d111a;--bg-raise:#121826;--line:#1e2532;--line-soft:#161c28;--ink:#e9edf5;--ink-dim:#98a3b9;--ink-faint:#616d85;--gold:#d9b46a;--ok:#57c98a;--bad:#e2635f;--hollow:#55617a;
+--needle-idle:#ff5a5a;--needle-miss:#a97ee0;--needle-hit:#5aa9ff;
+--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);overflow:hidden}
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+.stage{display:flex;flex-direction:column}
+.stage svg{flex:1;min-height:0}
+header{display:flex;align-items:baseline;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg-panel)}
+header .brand{font:600 13px/1 var(--serif);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+header .proto{font-size:12px;color:var(--ink-dim)}header .proto b{color:#e08a4c;font-weight:500}
+header .asof{margin-left:auto;font:11px var(--mono);color:var(--ink-faint)}
+.stage{position:relative;min-height:0}
+svg{width:100%;height:100%;display:block;touch-action:manipulation}
+.score{position:absolute;left:14px;top:14px;width:min(320px,calc(100vw - 28px));background:rgba(13,17,26,.92);border:1px solid var(--line);border-radius:10px;padding:12px 14px;backdrop-filter:blur(4px)}
+.score h2{margin:0 0 8px;font:600 11px/1 var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint);display:flex;justify-content:space-between}
+.score h2 span{font:11px var(--mono);letter-spacing:0;text-transform:none}
+.sb-toggle{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+.sb-toggle::before{content:"▾ ";color:var(--ink-faint)}
+.score.collapsed .sb-toggle::before{content:"▸ "}
+.score.collapsed .sb-body{display:none}
+.sb-toggle:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.score .row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:6px 0;border-top:1px solid var(--line-soft);align-items:baseline}
+.score .row:first-of-type{border-top:0}
+.score .name{font-size:13px;color:var(--ink)}
+.score .desc{font-size:11.5px;color:var(--ink-dim);display:block}
+.score .pnl{font:13px var(--mono);color:var(--ink-faint);text-align:right;font-variant-numeric:tabular-nums}
+.score .pnl small{display:block;font:10px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
+.score .foot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-dim);line-height:1.45}
+.score .foot b{color:var(--ink);font-weight:500}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--bg-raise);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-size:13px;color:var(--ink);opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.toast.on{opacity:1}
+.toast.miss{border-color:var(--needle-miss)}.toast.hit{border-color:var(--needle-hit)}
+/* svg parts */
+.spoke{stroke:rgba(152,163,185,.14);stroke-width:1}
+.node{cursor:pointer}
+.node .disc{fill:#121826;stroke:var(--gold);stroke-width:2}
+.node.hollow .disc{stroke:var(--hollow);stroke-dasharray:3 3}
+.node .core{fill:var(--gold)}
+.node.hollow .core{fill:none;stroke:var(--hollow);stroke-width:1.5}
+.node .lab{font:600 12px var(--serif);letter-spacing:.14em;text-transform:uppercase;fill:var(--ink)}
+.node .sub{font:11px var(--sans);fill:var(--ink-dim)}
+.node .glow{fill:var(--gold);opacity:0}
+.node.live .glow{opacity:.18;animation:breathe 4.5s ease-in-out infinite}
+.node:hover .disc,.node:focus-visible .disc{stroke:var(--ink)}
+.node:focus{outline:none}
+.node:focus-visible .lab{fill:var(--gold)}
+@keyframes breathe{0%,100%{opacity:.10}50%{opacity:.30}}
+.dial .ring{fill:#0d111a;stroke:var(--line);stroke-width:1.5}
+.dial .tick{stroke:var(--ink-faint);stroke-width:1}
+.dial .tick.major{stroke:var(--ink-dim);stroke-width:1.5}
+.dial .title{font:600 13px var(--serif);letter-spacing:.32em;fill:var(--gold)}
+.dial .reading{font:600 30px var(--serif);fill:var(--ink);font-variant-numeric:tabular-nums}
+.dial .readlab{font:10px var(--sans);letter-spacing:.2em;text-transform:uppercase;fill:var(--ink-faint)}
+.needle{transition:transform .14s ease-out}
+.needle path{fill:var(--needle-idle);filter:url(#glow)}
+.needle.miss path{fill:var(--needle-miss)}
+.needle.hit path{fill:var(--needle-hit)}
+.needle.miss,.needle.hit{transition:transform .14s ease-out}
+.hub{fill:#07090e;stroke:var(--ink-dim);stroke-width:1.5}
+@media (prefers-reduced-motion:reduce){.needle{transition:none}.node.live .glow{animation:none;opacity:.18}.toast{transition:none}}
+/* the Quantbot: a small chat box, bottom-right, on every page */
+.qb{position:absolute;right:14px;bottom:14px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.qb-btn{display:flex;align-items:center;gap:8px;background:var(--bg-raise);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:8px 14px 8px 10px;font:13px var(--sans);cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.qb-btn:hover{border-color:var(--ink-faint)}.qb-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.qb-btn i{width:9px;height:9px;border-radius:50%;background:var(--hollow);display:inline-block}
+.qb-btn.connected i{background:var(--ok)}
+.qb-box{width:min(340px,calc(100vw - 28px));height:min(400px,60vh);background:rgba(13,17,26,.96);border:1px solid var(--line);border-radius:12px;display:none;flex-direction:column;overflow:hidden;box-shadow:0 12px 36px rgba(0,0,0,.5)}
+.qb.open .qb-box{display:flex}
+.qb-head{display:flex;align-items:baseline;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.qb-head b{font:600 11px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.qb-head span{font:11px var(--mono);color:var(--ink-faint);margin-left:auto}
+.qb-log{flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:92%;padding:8px 10px;border-radius:10px;font-size:13px;line-height:1.45}
+.msg.you{align-self:flex-end;background:var(--bg-raise);color:var(--ink)}
+.msg.bot{align-self:flex-start;background:#0b0f18;border:1px solid var(--line-soft);color:var(--ink-dim)}
+.msg.bot cite{display:block;margin-top:6px;font:10.5px var(--mono);color:var(--ink-faint);font-style:normal}
+.msg.bot .ex{display:inline-block;font:10px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#e08a4c;margin-bottom:4px}
+.qb-in{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}
+.qb-in input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);font:13px var(--sans)}
+.qb-in button{background:var(--bg-raise);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 12px;font:13px var(--sans);cursor:pointer}
+.qb-in input:focus-visible,.qb-in button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+@media (max-width:640px){.qb{right:8px;bottom:8px}.qb-box{width:calc(100vw - 16px);height:min(420px,70vh)}.score{position:static;width:auto;margin:10px 12px 0;border-radius:8px}header .proto{display:none}}
+</style>
+<div class="app">
+  <header><span class="brand">Commonwealth</span><span class="proto"><b>Prototype v2</b> — the landing page as a dial and destinations; nothing here is live data yet except the roster.</span><span class="asof">as of 2026-09-06 · git fa4288e</span></header>
+  <main class="stage" id="stage">
+  <section class="score" id="score" aria-label="Scoreboard">
+    <h2><button type="button" class="sb-toggle" id="sbToggle" aria-expanded="true">Scoreboard</button><span>active: 0</span></h2>
+    <div class="sb-body">
+    <div id="rows"></div>
+    <div class="foot"><b>No strategy is trading or shadow-trading yet.</b> The five registered tributes are drafts; PnL appears here the day the first one reaches the Bench (paper) or the Village (live), and each figure will say which it is — backtest numbers never appear on this board.</div>
+    </div>
+  </section>
+    <svg id="svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" role="img" aria-label="The Commonwealth Atlas: a dial at the centre and the destinations around it">
+      <defs>
+        <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <path id="arcTop" d="M 500,350 m -108,0 a 108,108 0 0 1 216,0"/>
+        <path id="arcBot" d="M 500,350 m 108,0 a 108,108 0 0 1 -216,0"/>
+      </defs>
+      <g id="spokes"></g>
+      <g id="nodes"></g>
+      <g class="dial" id="dial">
+        <circle class="ring" cx="500" cy="350" r="128"/>
+        <g id="ticks"></g>
+        <text class="title"><textPath href="#arcTop" startOffset="50%" text-anchor="middle">COMMONWEALTH</textPath></text>
+        <text class="title"><textPath href="#arcBot" startOffset="50%" text-anchor="middle">ATLAS</textPath></text>
+        <text class="reading" x="500" y="356" text-anchor="middle">0</text>
+        <text class="readlab" x="500" y="378" text-anchor="middle">trials · sacred N</text>
+        <g class="needle" id="needle" transform="rotate(0 500 350)"><path d="M 500,350 m 0,-58 l 7,-14 l -7,-40 l -7,40 z"/></g>
+        <circle class="hub" cx="500" cy="350" r="5"/>
+      </g>
+    </svg>
+    <div class="toast" id="toast"></div>
+    <div class="qb" id="qb">
+      <div class="qb-box" role="dialog" aria-label="Quantbot">
+        <div class="qb-head"><b>Quantbot</b><span>not connected · Track CB</span></div>
+        <div class="qb-log" id="qblog">
+          <div class="msg bot">I'm the Steward's chat window. When Track CB ships I answer questions about the Commonwealth — what is running, what died and why, what the trial count is — and every factual answer cites its file and as-of time. I never place orders or change anything.</div>
+          <div class="msg bot"><span class="ex">example of the answer format</span>The recorder's last accepted 72-hour window is 2026-08-09 04:54 → 2026-08-12 04:54 UTC; all six D1 feeds were gap-free.<cite>source: DECISIONS.md D-127 · as of 2026-09-01</cite></div>
+        </div>
+        <form class="qb-in" id="qbform"><input id="qbq" placeholder="Ask about the project…" aria-label="Ask the Quantbot" autocomplete="off"><button type="submit">Ask</button></form>
+      </div>
+      <button class="qb-btn" id="qbbtn" type="button" aria-expanded="false" aria-controls="qb"><i></i>Quantbot</button>
+    </div>
+  </main>
+</div>
+<script>
+(function(){
+"use strict";
+/* Destinations — the proposal to edit together. state: live = a real record exists today; hollow = awaits its milestone */
+var DEST=[
+ {id:"trading",  lab:"Trading",     sub:"Village & Bench · positions, attribution", state:"hollow", await:"first pod on the Bench (Phase 5/6)"},
+ {id:"testing",  lab:"Testing",     sub:"Arena & Gauntlet · eight gates, verdicts",  state:"hollow", await:"trial #1 (T-0002) runs"},
+ {id:"research", lab:"Research",    sub:"Tributes & hypotheses · the slate of twelve", state:"live"},
+ {id:"graveyard",lab:"Graveyard",   sub:"the kill wall · causes of death",            state:"hollow", await:"the first death"},
+ {id:"cryo",     lab:"Cryochamber", sub:"frozen, with revival predicates",            state:"hollow", await:"the first conditional death"},
+ {id:"data",     lab:"Data",        sub:"Cornucopia · recorder, QC, coverage",         state:"live"},
+ {id:"costs",    lab:"Costs",       sub:"calibration trail, fill-sim honesty",         state:"live"},
+ {id:"ledger",   lab:"Ledger",      sub:"spend & the hardware gate",                   state:"live"},
+ {id:"quantbot", lab:"Quantbot",    sub:"ask the Steward",                             state:"hollow", await:"Track CB ships"},
+ {id:"rules",    lab:"Rules",       sub:"pre-registration & safeguards",               state:"live"}
+];
+var ROSTER=[
+ {n:"T-0001 funding carry xs", d:"carry · D1 · draft — waits on the derivatives connector"},
+ {n:"T-0002 order-flow imbalance", d:"microstructure · D1 · draft — first in line"},
+ {n:"T-0003 residual momentum", d:"momentum · D2 · draft — D2 deferred"},
+ {n:"T-0004 liquidation-cascade reversal", d:"reversal · D1 · draft"},
+ {n:"T-0005 cross-venue lead-lag", d:"momentum · D1 · draft — needs a second venue"}
+];
+var CX=500,CY=350,R=250;
+function fit(){var narrow=matchMedia("(max-width:640px)").matches;document.getElementById("svg").setAttribute("viewBox",narrow?"0 0 1000 700":"-300 0 1300 700");}
+fit();window.addEventListener("resize",fit);
+var sc=document.getElementById("score"),sbT=document.getElementById("sbToggle");function sbSet(open){sc.classList.toggle("collapsed",!open);sbT.setAttribute("aria-expanded",open);}sbSet(!matchMedia("(max-width:640px)").matches);sbT.addEventListener("click",function(){sbSet(sc.classList.contains("collapsed"));});
+var svg=document.getElementById("svg"),spokes=document.getElementById("spokes"),nodesG=document.getElementById("nodes"),needle=document.getElementById("needle"),toast=document.getElementById("toast"),stage=document.getElementById("stage");
+function el(n,a){var e=document.createElementNS("http://www.w3.org/2000/svg",n);for(var k in a)e.setAttribute(k,a[k]);return e;}
+/* ticks */
+var ticks=document.getElementById("ticks");
+for(var i=0;i<72;i++){var a=i*5*Math.PI/180,major=i%6===0,r1=128,r0=major?116:121;var t=el("line",{x1:CX+Math.cos(a)*r0,y1:CY+Math.sin(a)*r0,x2:CX+Math.cos(a)*r1,y2:CY+Math.sin(a)*r1,"class":"tick"+(major?" major":"")});ticks.appendChild(t);}
+/* destinations on a ring, deterministic */
+var placed=[];
+DEST.forEach(function(d,i){var a=-Math.PI/2+i*(2*Math.PI/DEST.length);var x=CX+Math.cos(a)*R,y=CY+Math.sin(a)*R;d.x=x;d.y=y;d.a=a;
+  spokes.appendChild(el("line",{x1:CX+Math.cos(a)*134,y1:CY+Math.sin(a)*134,x2:x,y2:y,"class":"spoke"}));
+  var g=el("g",{"class":"node "+d.state,tabindex:"0",role:"link","aria-label":d.lab+" — "+d.sub+(d.await?" (awaits "+d.await+")":"")});
+  g.appendChild(el("circle",{cx:x,cy:y,r:26,"class":"glow"}));
+  g.appendChild(el("circle",{cx:x,cy:y,r:16,"class":"disc"}));
+  g.appendChild(el("circle",{cx:x,cy:y,r:5.5,"class":"core"}));
+  var side=Math.cos(a)>0.2?1:(Math.cos(a)<-0.2?-1:0);var tx=x+side*24,anchor=side>0?"start":(side<0?"end":"middle");var ty=side===0?(Math.sin(a)<0?y-26:y+38):y-2;
+  var lab=el("text",{x:tx,y:ty,"text-anchor":anchor,"class":"lab"});lab.textContent=d.lab.toUpperCase();g.appendChild(lab);
+  var sub=el("text",{x:tx,y:ty+15,"text-anchor":anchor,"class":"sub"});sub.textContent=d.sub;g.appendChild(sub);
+  g.addEventListener("click",function(ev){ev.stopPropagation();hit(d);});
+  g.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();hit(d);}});
+  g.addEventListener("focus",function(){aim(d.x,d.y);});
+  g.addEventListener("pointerenter",function(){aim(d.x,d.y);});
+  nodesG.appendChild(g);placed.push(d);});
+/* scoreboard */
+var rows=document.getElementById("rows");ROSTER.forEach(function(r){var div=document.createElement("div");div.className="row";div.innerHTML='<div><span class="name">'+r.n+'</span><span class="desc">'+r.d+'</span></div><div class="pnl">—<small>no record</small></div>';rows.appendChild(div);});
+/* the needle: follows the pointer; red at rest, purple on a miss, blue on a hit */
+var state="idle",tmr=null;
+function svgPoint(ev){var pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;var m=svg.getScreenCTM();return m?pt.matrixTransform(m.inverse()):pt;}
+function aim(x,y){var deg=Math.atan2(y-CY,x-CX)*180/Math.PI+90;needle.setAttribute("transform","rotate("+deg.toFixed(1)+" "+CX+" "+CY+")");}
+function setState(s,ms){clearTimeout(tmr);state=s;needle.setAttribute("class","needle"+(s==="idle"?"":" "+s));if(ms)tmr=setTimeout(function(){setState("idle");},ms);}
+function say(msg,cls){toast.textContent=msg;toast.className="toast on"+(cls?" "+cls:"");clearTimeout(toast._t);toast._t=setTimeout(function(){toast.className="toast";},1800);}
+stage.addEventListener("pointermove",function(ev){if(ev.pointerType==="touch")return;var p=svgPoint(ev);aim(p.x,p.y);});
+stage.addEventListener("pointerdown",function(ev){var p=svgPoint(ev);aim(p.x,p.y);});
+stage.addEventListener("click",function(ev){ if(ev.target.closest(".qb,.score,.toast"))return; /* only empty space is a miss */
+  setState("miss",650);say("Nothing there — the arrow points at the places you can open.","miss");});
+function hit(d){aim(d.x,d.y);setState("hit",900);say((d.state==="live"?"Opening ":"Not yet — ")+d.lab+(d.state==="live"?" · "+d.sub:" awaits "+d.await),"hit");}
+/* Quantbot box: prototype — no backend; honest state */
+var qb=document.getElementById("qb"),qbbtn=document.getElementById("qbbtn"),qblog=document.getElementById("qblog");
+qbbtn.addEventListener("click",function(){var open=!qb.classList.contains("open");qb.classList.toggle("open",open);qbbtn.setAttribute("aria-expanded",open);if(open)document.getElementById("qbq").focus();});
+document.getElementById("qbform").addEventListener("submit",function(ev){ev.preventDefault();var q=document.getElementById("qbq");if(!q.value.trim())return;var m=document.createElement("div");m.className="msg you";m.textContent=q.value;qblog.appendChild(m);var r=document.createElement("div");r.className="msg bot";r.textContent="Not connected yet — this box reaches the Steward once Track CB ships. Nothing was sent anywhere.";qblog.appendChild(r);q.value="";qblog.scrollTop=qblog.scrollHeight;});
+/* idle sweep on touch devices, where there is no cursor to follow */
+if(matchMedia("(pointer:coarse)").matches&&!matchMedia("(prefers-reduced-motion:reduce)").matches){var k=0;setInterval(function(){if(state!=="idle")return;k=(k+1)%placed.length;var d=placed[k];aim(d.x,d.y);},2600);}
+})();
+</script>
