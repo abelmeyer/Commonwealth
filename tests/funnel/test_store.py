@@ -87,16 +87,25 @@ def test_a_death_writes_a_verdict_row_with_its_trial_count(tmp_path, sweep, outc
 # --- and what does not --------------------------------------------------------
 
 
-def test_a_judged_tribute_has_no_verdicts_row_and_the_run_says_why(tmp_path):
+def test_a_judged_tribute_now_gets_its_verdict_row(tmp_path):
+    """The clean run is the one that used to go unrecorded.
+
+    v1's CHECK admitted only victor|bench|cryo|graveyard, so every tribute that
+    PASSED the gauntlet had its verdict refused — the successful runs were the
+    ones missing from the system of record, which inverts RULES §7. The
+    ``verdict_evidence`` migration (applied 2026-09-06) admits ``judged`` and
+    ``VERDICT_OUTCOMES`` matches it; this test is the assertion that both sides
+    moved, because moving only one relocates the refusal rather than fixing it.
+    """
     record, client = _run(tmp_path, honest_sweep(), "T-0906")
 
-    assert client.rows("verdicts") == []
-    assert "judged" not in VERDICT_OUTCOMES
+    assert "judged" in VERDICT_OUTCOMES
+    rows = client.rows("verdicts")
+    assert len(rows) == 1
+    assert rows[0]["outcome"] == "judged"
+    assert rows[0]["n_trials"] == record.trial_count_after  # RULES §7
 
-    skipped = dict(record.store_receipt.skipped)
-    assert "verdicts" in skipped
-    assert "check constraint" in skipped["verdicts"]
-    assert "RULES §7" in skipped["verdicts"]
+    assert "verdicts" not in dict(record.store_receipt.skipped)
     # The transition itself is still on the record and in the lifecycle log.
     assert [(r["from_status"], r["to_status"]) for r in client.rows("lifecycle_events")] == [
         ("in_arena", "judged")

@@ -111,5 +111,28 @@ happen, as far as every other session and every future session is concerned.
   Overall report verdict FAIL = 317 kalshi D3 observed-only feeds with 14–26min interior polling
   holes → open Phase 1 finding. **Phase 0 acceptance recorded (D-127); PROGRESS box ticked.**
   Also this stretch: PR #124 verified + merged (D-126); rsyslog spin (19 CPU-h) killed by restart.
+- 2026-09-06 — INTEGRATOR: operator approved the migrations. Live-schema inspection first:
+  **the 2026-08-05 mechanism-floor migration was ALREADY APPLIED** (constraint reads >= 200,
+  `predicted_sign` is the enum) but is absent from the `supabase_migrations` ledger — re-applying
+  would have errored on the existing type. Closes handoff item 2(a). Applied
+  `verdict_evidence` only (all four tables empty, so nothing invalidated); verified `judged` now
+  admitted. Closed the Python half in `funnel/store.py` (`VERDICT_OUTCOMES`) — the migration alone
+  would have relocated the refusal rather than fixed it; one test flipped to the new truth.
+  195 funnel+intake tests pass. Did NOT apply the other six drafted audit migrations.
+- 2026-09-06 — INTEGRATOR (ssh, read-only): streamed the accepted window off the droplet with the
+  new `tools/stream_window.py` (stdout Arrow IPC, zero droplet disk — `extract_window.py` cannot
+  run under its 400 MB floor). Local artifacts in `data/accepted-window/`. Measured findings in
+  `docs/recorder-data-usability.md` / D-128: trades clean and adopted; legacy book_l2 refused for
+  price-level use (BTC/ETH 120/120 crossed); SOL shape-only. Also: tailscaled restarted, fresh
+  auth URL issued (previous expired unclicked); apt timers left DISABLED.
+- 2026-09-06 — OPERATOR: clicked the fresh Tailscale auth URL; `commonwealth-recorder` joined the
+  `abelmeyer.github` tailnet (100.67.40.45), alongside abels-macbook-air and iphone183.
+- 2026-09-06 — INTEGRATOR (ssh): `tailscale serve --bg 8765` (HTTPS) HUNG — the tailnet has no
+  HTTPS certs enabled, so cert provisioning never returns. Used `--bg --http=80 8765` instead,
+  which needs no cert. **The Capitol is LIVE at http://commonwealth-recorder.tail9df440.ts.net/**
+  — verified HTTP 200 with the real Arena Map page, snapshots 3 min old, verdicts reading Supabase
+  live (`empty`, not `unavailable`). Verified NOT publicly exposed: the droplet's public IP
+  returns HTTP 000 on both :80 and :8765. Note the bare short hostname and the raw tailnet IP both
+  fail (serve routes on Host header) — the FQDN is the URL. Runbook section added. PR #127 merged.
 - 2026-09-06 — OPERATOR: London Strategic Edge free API key added to the home-node `.env` ("LSE key in"). ✅ No probe run yet — `tools/lse_probe.py` lands with PR #128; block in the 2026-09-06 reply.
 - 2026-09-06 — INTEGRATOR (scout session): PR #128 opened (D-129..D-132, SPEC v1.6, RULES Amendment 6, Round 14 CB charter). Nothing run on the VPS.

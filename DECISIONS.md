@@ -2618,6 +2618,53 @@ executing nothing after session close; `sys.path` missing the repo root when run
 refilled the full disk with 283MB of apt caches mid-run; both apt timers are DISABLED on the VPS
 until the resize (re-enable: `systemctl enable --now apt-daily.timer apt-daily-upgrade.timer`).
 
+**D-128 · 2026-09-06 · The accepted window measured: `trades` is clean and usable, `book_l2` is unusable on BTC/ETH; the in-place store rebuild cannot complete on the current disk.**
+
+Context: operator direction — "use the recorder data how we can while we search for a better
+data source." Phase 0 acceptance (D-127) certified 72 hours zero-gap, but *gap-free is not the
+same as reconstructable*, and the D-114 book defect was diagnosed on a different window
+(`fixtures/real/`, 2026-08-10) than the one now accepted. So the accepted window was measured
+directly, through the project's own instruments. Findings and full method:
+`docs/recorder-data-usability.md`.
+
+**Instrument.** `tools/stream_window.py` (new): reads the store in bounded row-offset chunks and
+writes an Arrow IPC stream to **stdout**, so a window comes off the droplet without its
+filesystem participating. `tools/extract_window.py` cannot be used at all here — it needs 400 MB
+free and the droplet has ~260 MB. Arrow IPC rather than parquet because stdout is not seekable.
+Self-verifying: extracted trade counts (111,073 / 47,065 / 40,694) match the QC audit's
+independently computed per-feed counts exactly.
+
+**Choice 1 — `trades` is adopted as real-data ground truth.** 198,832 trades, $287.2M notional,
+**zero** `known_ts < event_ts` violations, **zero** imputed `event_ts`, measured ingest latency
+median 41.7 ms / p95 76.4 ms / max 7.0 s (a real number replacing a guess). Defect recorded, not
+fixed: **`trade_id` is NULL on all 198,832 rows** — no dedup key, no join key to venue records.
+Harmless today, must be closed before the first live fill.
+
+**Choice 2 — legacy `book_l2` is refused for anything price-level, on all symbols.**
+`costs.book.book_state` yields a crossed book in **120/120** sampled states on BTC-USD and
+ETH-USD — spread, mid, imbalance and the L2 walk are undefined, not merely noisy. Structural
+causes measured: **zero snapshot rows** in the slice (no fold anchor) and **100% imputed
+`event_ts`** on the channel. The truncating replay that rescued `fixtures/real/` does **not**
+generalise — BTC stays 99.96% crossed — so that earlier result is now marked window-specific.
+SOL-USD reconstructs cleanly (120/120, median spread 1.31 bps) and was falsified against its own
+trades: 95.3% consistent with the touch, but **6 impossible prints at a median 1.31 bps through**
+— an error the same size as the spread being measured. **RULES Amendment 5 (D-117) therefore
+stands unchanged, SOL included**; SOL book data is admitted for shape, never for price.
+Rejected: calibrating SOL costs on the strength of its clean reconstruction — the falsification
+test is what refused it, and it was run precisely because "not visibly broken" is not evidence.
+
+**Choice 3 — the in-place rebuild is declared infeasible on 24 GB, and the unblock is stated.**
+`tools/rebuild_store.py` funds each channel's rewrite by freeing the previous one's source, and
+the chain breaks: from 264 MB free, trades (→12 MB, frees 438 MB) and kalshi_trades (→2 MB,
+frees 19 MB) leave ~707 MB, while kalshi_book needs ~720 MB output plus the tool's 150 MB guard,
+and book_l2 needs ~1.5 GB. Total rebuilt store would be ≈2.3 GB against 21.6 GB today — a 10×
+reclaim that cannot be reached from here. Two ways through, both needing operator authorisation
+because both delete recorded data after copying it: (a) stream `kalshi_book` off the box with the
+new tool (zero droplet disk), delete it, then rebuild everything into the freed 4.7 GB — $0;
+(b) resize the droplet to the $12/mo tier, which also fixes the 961 MB RAM ceiling that caused the
+2026-08-16 OOM. Recommended: (b) then (a), since the OOM is a separate failure the rebuild does
+not address. Until one is taken the recorder cannot restart, and until it restarts no
+trustworthy BTC/ETH book exists.
 **D-129 · 2026-09-06 · Operator-supplied resource review: nineteen resources triaged with ratified verdicts, SPEC v1.6, and the "will this make money?" question answered honestly.**
 Context: the operator supplied two Google Docs, one article, five screenshots and eleven links
 with the instruction to evaluate each for jobs, profitability and experience, and with explicit

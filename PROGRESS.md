@@ -324,3 +324,36 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   Workspace rejected; broker-MCP image verdicts stand). `docs/obsidian.md` + `journal/` scaffold
   (BRIEFING §D decision journal) added; `.obsidian/` gitignored. Doc-reading tests re-run before
   merge (counts in the PR).
+
+- **2026-09-06** — Operator approved the migrations and asked to get value from the recorder data
+  while a vendor search runs. **Supabase:** mechanism-floor migration found ALREADY APPLIED but
+  unrecorded in the migration ledger (closes the 08-12 handoff's open question); `verdict_evidence`
+  applied — `judged` now admitted, so the verdicts of tributes that PASS the gauntlet finally have
+  a row (v1 recorded only the failures, inverting RULES §7). `funnel/store.py`'s `VERDICT_OUTCOMES`
+  updated in lockstep, one test flipped; 195 funnel+intake tests green. The other six drafted audit
+  migrations deliberately NOT applied. **Data (D-128, `docs/recorder-data-usability.md`):** new
+  `tools/stream_window.py` brings a window off the full droplet with zero droplet disk; the
+  accepted 72h window is now on the Mac (`data/accepted-window/`, gitignored) and self-verified
+  against the QC counts. `trades` is clean and adopted — 198,832 rows, $287.2M notional, zero
+  two-timestamp violations, zero imputed event_ts, measured ingest latency p95 76.4 ms; one defect
+  found (`trade_id` NULL on every row — no dedup or venue join key, close before first live fill).
+  Legacy `book_l2` REFUSED for price-level use: BTC/ETH crossed in 120/120 sampled states, zero
+  snapshot anchors, 100% imputed event_ts; the truncating replay that rescued `fixtures/real/` does
+  not generalise. SOL reconstructs but its 4.7% impossible-print residual equals its own spread, so
+  Amendment 5 stands and SOL is shape-only. **Blocked:** the in-place store rebuild is arithmetically
+  infeasible on 24 GB (D-128) — the recorder cannot restart, and no trustworthy BTC/ETH book can
+  exist, until the operator picks the droplet resize or authorises archive-then-delete of
+  `kalshi_book`. **Tailscale:** previous auth URL expired unclicked; tailscaled restarted and a
+  fresh URL issued — the serve step is the only thing between here and phone access.
+
+- **2026-09-06 (cont.)** — **THE CAPITOL IS LIVE ON THE TAILNET.** Operator authenticated the
+  droplet into `abelmeyer.github`; served at <http://commonwealth-recorder.tail9df440.ts.net/>
+  via `tailscale serve --http=80` (the HTTPS form hangs — no certs enabled on the tailnet).
+  Verified: HTTP 200 serving the real Arena Map, snapshots 3 min fresh, verdicts/trials reading
+  Supabase live, and **not** publicly reachable (public IP HTTP 000 on :80 and :8765). Runbook
+  section written (`docs/runbook.md`). This closes the D-045/D-046 phone-access goal and gives the
+  project a self-watching outage monitor: the exporter refreshes every 10 min, so if it or the box
+  dies the freshness banner ages into amber/red by itself. PR #127 merged (`719638b`).
+  **Disk/data-source decision deliberately PARKED by the operator** pending a data resource they
+  are evaluating — the recorder stays stopped, and no trustworthy BTC/ETH book accrues until it is
+  taken (D-128). Everything trades-only is unblocked and runnable today.
