@@ -28,6 +28,15 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
 .score .desc{font-size:11.5px;color:var(--ink-dim);display:block}
 .score .pnl{font:13px var(--mono);color:var(--ink-faint);text-align:right;font-variant-numeric:tabular-nums}
 .score .pnl small{display:block;font:10px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chip{font:11px var(--sans);letter-spacing:.06em;color:var(--ink-dim);border:1px solid var(--line);border-radius:999px;padding:3px 9px;background:transparent;cursor:pointer}
+.chip[aria-pressed="true"]{color:var(--ink);border-color:var(--ink-faint);background:var(--bg-raise)}
+.score .row{cursor:pointer}
+.score .row:hover .name{color:var(--gold)}
+.score .pnl.pos{color:var(--ok)}.score .pnl.neg{color:var(--bad)}
+.score .pos-drop{grid-column:1/-1;display:none;padding:6px 8px 4px;border-left:2px solid var(--line);margin:2px 0 4px;font-size:12px;color:var(--ink-dim)}
+.score .row.open .pos-drop{display:block}
+.score .pos-drop button{margin-top:6px;background:var(--bg-raise);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:4px 9px;font:11.5px var(--sans);cursor:pointer}
 .score .foot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-dim);line-height:1.45}
 .score .foot b{color:var(--ink);font-weight:500}
 .toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--bg-raise);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-size:13px;color:var(--ink);opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
@@ -53,13 +62,23 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
 .dial .tick.major{stroke:var(--ink-dim);stroke-width:1.5}
 .dial .title{font:600 13px var(--serif);letter-spacing:.32em;fill:var(--gold)}
 .dial .reading{font:600 30px var(--serif);fill:var(--ink);font-variant-numeric:tabular-nums}
+.dial .reading.pos{fill:var(--ok)}.dial .reading.neg{fill:var(--bad)}
+.pnlbtn{cursor:pointer}.pnlbtn:hover .readlab,.pnlbtn:focus-visible .readlab{fill:var(--gold)}.pnlbtn:focus{outline:none}
+.brk{position:absolute;left:50%;top:50%;transform:translate(-50%,86px);background:rgba(13,17,26,.97);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:290px;display:none;z-index:4;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.brk.on{display:block}
+.brk h3{margin:0 0 6px;font:600 11px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
+.brk .r{display:flex;justify-content:space-between;gap:16px;padding:4px 0;font-size:13px;color:var(--ink-dim);border-top:1px solid var(--line-soft)}
+.brk .r:first-of-type{border-top:0}.brk .r b{font:600 13px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+.brk .r.net{border-top:1px solid var(--line);margin-top:4px;padding-top:8px;color:var(--ink)}.brk .r.net b{color:var(--bad)}
+.brk .r.paper b{color:var(--ink-faint)}.brk cite{display:block;margin-top:8px;font:10.5px var(--mono);color:var(--ink-faint);font-style:normal}
 .dial .readlab{font:10px var(--sans);letter-spacing:.2em;text-transform:uppercase;fill:var(--ink-faint)}
 .needle{transition:transform .14s ease-out}
 .needle path{fill:var(--needle-idle);filter:url(#glow)}
 .needle.miss path{fill:var(--needle-miss)}
 .needle.hit path{fill:var(--needle-hit)}
 .needle.miss,.needle.hit{transition:transform .14s ease-out}
-.hub{fill:#07090e;stroke:var(--ink-dim);stroke-width:1.5}
+.hub{fill:#07090e;stroke:var(--ink-dim);stroke-width:1.5;pointer-events:none}
+.needle{pointer-events:none}
 @media (prefers-reduced-motion:reduce){.needle{transition:none}.node.live .glow{animation:none;opacity:.18}.toast{transition:none}}
 /* the Quantbot: a small chat box, bottom-right, on every page */
 .qb{position:absolute;right:14px;bottom:14px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
@@ -85,13 +104,14 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
 @media (max-width:640px){.qb{right:8px;bottom:8px}.qb-box{width:calc(100vw - 16px);height:min(420px,70vh)}.score{position:static;width:auto;margin:10px 12px 0;border-radius:8px}header .proto{display:none}}
 </style>
 <div class="app">
-  <header><span class="brand">Commonwealth</span><span class="proto"><b>Prototype v2</b> — the landing page as a dial and destinations; nothing here is live data yet except the roster.</span><span class="asof">as of 2026-09-06 · git fa4288e</span></header>
+  <header><span class="brand">Commonwealth</span><span class="proto"><b>Prototype v2.1</b> — seven destinations, the profitability dial (click the number), scoreboard filters and dropdowns. Real state: five drafts, no trades, −$21 of operating costs.</span><span class="asof">as of 2026-09-06 · git fa4288e</span></header>
   <main class="stage" id="stage">
   <section class="score" id="score" aria-label="Scoreboard">
     <h2><button type="button" class="sb-toggle" id="sbToggle" aria-expanded="true">Scoreboard</button><span>active: 0</span></h2>
     <div class="sb-body">
+    <div class="chips" id="chips"></div>
     <div id="rows"></div>
-    <div class="foot"><b>No strategy is trading or shadow-trading yet.</b> The five registered tributes are drafts; PnL appears here the day the first one reaches the Bench (paper) or the Village (live), and each figure will say which it is — backtest numbers never appear on this board.</div>
+    <div class="foot"><b>No strategy is trading or shadow-trading yet.</b> The five registered tributes are drafts. When one reaches the Bench (paper) or the Village (live) its row turns <span style="color:var(--ok)">green</span> or <span style="color:var(--bad)">red</span> by its PnL and updates with the venue's public price feed; each figure says live or paper — backtest numbers never appear on this board.</div>
     </div>
   </section>
     <svg id="svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" role="img" aria-label="The Commonwealth Atlas: a dial at the centre and the destinations around it">
@@ -107,12 +127,20 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
         <g id="ticks"></g>
         <text class="title"><textPath href="#arcTop" startOffset="50%" text-anchor="middle">COMMONWEALTH</textPath></text>
         <text class="title"><textPath href="#arcBot" startOffset="50%" text-anchor="middle">ATLAS</textPath></text>
-        <text class="reading" x="500" y="356" text-anchor="middle">0</text>
-        <text class="readlab" x="500" y="378" text-anchor="middle">trials · sacred N</text>
+        <g id="pnlBtn" class="pnlbtn" role="button" tabindex="0" aria-expanded="false" aria-label="All-time profitability, click for the breakdown"><rect x="420" y="322" width="160" height="66" rx="8" fill="transparent"/><text class="reading neg" x="500" y="356" text-anchor="middle">−$21</text><text class="readlab" x="500" y="378" text-anchor="middle">all-time profitability · est.</text></g>
         <g class="needle" id="needle" transform="rotate(0 500 350)"><path d="M 500,350 m 0,-58 l 7,-14 l -7,-40 l -7,40 z"/></g>
         <circle class="hub" cx="500" cy="350" r="5"/>
       </g>
     </svg>
+    <div class="brk" id="brk" role="region" aria-label="Profitability breakdown">
+      <h3>All-time profitability</h3>
+      <div class="r"><span>Trading P&amp;L — live</span><b>$0.00</b></div>
+      <div class="r paper"><span>Paper P&amp;L (Bench) — shown, not counted</span><b>$0.00</b></div>
+      <div class="r"><span>Trading costs (fees + slippage)</span><b>$0.00</b></div>
+      <div class="r"><span>Operating costs (VPS $6 · LLM est. $15)</span><b>−$21.00</b></div>
+      <div class="r net"><span>Net</span><b>−$21.00</b></div>
+      <cite>sources: ledger/2026-08.md, ledger/README.md · no trades yet · as of 2026-09-06</cite>
+    </div>
     <div class="toast" id="toast"></div>
     <div class="qb" id="qb">
       <div class="qb-box" role="dialog" aria-label="Quantbot">
@@ -134,14 +162,11 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
 var DEST=[
  {id:"trading",  lab:"Trading",     sub:"Village & Bench · positions, attribution", state:"hollow", await:"first pod on the Bench (Phase 5/6)"},
  {id:"testing",  lab:"Testing",     sub:"Arena & Gauntlet · eight gates, verdicts",  state:"hollow", await:"trial #1 (T-0002) runs"},
- {id:"research", lab:"Research",    sub:"Tributes & hypotheses · the slate of twelve", state:"live"},
+ {id:"research", lab:"Research",    sub:"tributes, hypotheses, rules",               state:"live"},
  {id:"graveyard",lab:"Graveyard",   sub:"the kill wall · causes of death",            state:"hollow", await:"the first death"},
  {id:"cryo",     lab:"Cryochamber", sub:"frozen, with revival predicates",            state:"hollow", await:"the first conditional death"},
- {id:"data",     lab:"Data",        sub:"Cornucopia · recorder, QC, coverage",         state:"live"},
- {id:"costs",    lab:"Costs",       sub:"calibration trail, fill-sim honesty",         state:"live"},
- {id:"ledger",   lab:"Ledger",      sub:"spend & the hardware gate",                   state:"live"},
- {id:"quantbot", lab:"Quantbot",    sub:"ask the Steward",                             state:"hollow", await:"Track CB ships"},
- {id:"rules",    lab:"Rules",       sub:"pre-registration & safeguards",               state:"live"}
+ {id:"data",     lab:"Data",        sub:"recorder, QC, costs & calibration",           state:"live"},
+ {id:"ledger",   lab:"Ledger",      sub:"spend & the hardware gate",                   state:"live"}
 ];
 var ROSTER=[
  {n:"T-0001 funding carry xs", d:"carry · D1 · draft — waits on the derivatives connector"},
@@ -176,7 +201,12 @@ DEST.forEach(function(d,i){var a=-Math.PI/2+i*(2*Math.PI/DEST.length);var x=CX+M
   g.addEventListener("pointerenter",function(){aim(d.x,d.y);});
   nodesG.appendChild(g);placed.push(d);});
 /* scoreboard */
-var rows=document.getElementById("rows");ROSTER.forEach(function(r){var div=document.createElement("div");div.className="row";div.innerHTML='<div><span class="name">'+r.n+'</span><span class="desc">'+r.d+'</span></div><div class="pnl">—<small>no record</small></div>';rows.appendChild(div);});
+var rows=document.getElementById("rows");
+ROSTER.forEach(function(r){var div=document.createElement("div");div.className="row";div.setAttribute("role","button");div.setAttribute("aria-expanded","false");
+  div.innerHTML='<div><span class="name">'+r.n+'</span><span class="desc">'+r.d+'</span></div><div class="pnl">—<small>no record</small></div><div class="pos-drop">Open positions: none — this tribute is a draft; positions appear here when it reaches the Bench (paper) or the Village (live).<br><button type="button">All transactions →</button></div>';
+  div.addEventListener("click",function(ev){ev.stopPropagation();if(ev.target.tagName==="BUTTON"){say("Trading page, filtered to "+r.n.split(" ")[0]+" — to be designed","hit");return;}var open=!div.classList.contains("open");div.classList.toggle("open",open);div.setAttribute("aria-expanded",open);});
+  rows.appendChild(div);});
+var chips=document.getElementById("chips");["All","Live","Paper","D1","D3"].forEach(function(c,i){var b=document.createElement("button");b.className="chip";b.type="button";b.textContent=c;b.setAttribute("aria-pressed",i===0);b.addEventListener("click",function(ev){ev.stopPropagation();chips.querySelectorAll(".chip").forEach(function(x){x.setAttribute("aria-pressed","false");});b.setAttribute("aria-pressed","true");say("Filter: "+c+" — every row is a draft today, so nothing changes yet");});chips.appendChild(b);});
 /* the needle: follows the pointer; red at rest, purple on a miss, blue on a hit */
 var state="idle",tmr=null;
 function svgPoint(ev){var pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;var m=svg.getScreenCTM();return m?pt.matrixTransform(m.inverse()):pt;}
@@ -185,9 +215,14 @@ function setState(s,ms){clearTimeout(tmr);state=s;needle.setAttribute("class","n
 function say(msg,cls){toast.textContent=msg;toast.className="toast on"+(cls?" "+cls:"");clearTimeout(toast._t);toast._t=setTimeout(function(){toast.className="toast";},1800);}
 stage.addEventListener("pointermove",function(ev){if(ev.pointerType==="touch")return;var p=svgPoint(ev);aim(p.x,p.y);});
 stage.addEventListener("pointerdown",function(ev){var p=svgPoint(ev);aim(p.x,p.y);});
-stage.addEventListener("click",function(ev){ if(ev.target.closest(".qb,.score,.toast"))return; /* only empty space is a miss */
+stage.addEventListener("click",function(ev){ if(ev.target.closest(".qb,.score,.toast,.brk,.pnlbtn"))return;brkSet(false); /* only empty space is a miss */
   setState("miss",650);say("Nothing there — the arrow points at the places you can open.","miss");});
 function hit(d){aim(d.x,d.y);setState("hit",900);say((d.state==="live"?"Opening ":"Not yet — ")+d.lab+(d.state==="live"?" · "+d.sub:" awaits "+d.await),"hit");}
+/* dial reading → breakdown */
+var pnlBtn=document.getElementById("pnlBtn"),brk=document.getElementById("brk");
+function brkSet(on){brk.classList.toggle("on",on);pnlBtn.setAttribute("aria-expanded",on);}
+pnlBtn.addEventListener("click",function(ev){ev.stopPropagation();brkSet(!brk.classList.contains("on"));});
+pnlBtn.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();brkSet(!brk.classList.contains("on"));}});
 /* Quantbot box: prototype — no backend; honest state */
 var qb=document.getElementById("qb"),qbbtn=document.getElementById("qbbtn"),qblog=document.getElementById("qblog");
 qbbtn.addEventListener("click",function(){var open=!qb.classList.contains("open");qb.classList.toggle("open",open);qbbtn.setAttribute("aria-expanded",open);if(open)document.getElementById("qbq").focus();});

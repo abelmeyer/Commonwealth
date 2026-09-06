@@ -365,3 +365,12 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   prototype: destination nodes only, scoreboard, central dial with cursor-following needle (red idle / purple
   miss / blue hit), phone-first (`docs/prototypes/`). Quantbot build (Track CB) starts next in this session,
   backend first (exporter snapshot, Hermes profile, proxy), page after the landing redesign settles.
+- **2026-09-06 (cont. 3)** — Operator design round on the Atlas: seven destinations agreed (Costs → Data,
+  Rules → Research, Quantbot = bottom-right chat box); dial centre = **all-time profitability** (green +/red −,
+  click → breakdown: trading P&L live · paper shown-not-counted · trading costs · operating costs · net; today
+  −$21 est. from `ledger/`); scoreboard rows green/red by PnL, live marks while a pod is live, click → open
+  positions, "All transactions →" button, filter chips. Prototype v2.1 published; `docs/capitol-pages.md`
+  written as the **Claude Design brief** (constraints, per-page must-shows, empty states, data contract).
+  **District focus asked by the operator → `docs/district-focus-2026-09-06.md`: recommend D3 (Kalshi) as the
+  live district; D1 keeps recording + trial #1 still runs; D2 parked; options = Lab research at $0.** Awaits
+  the operator's word → D-135. Dedupe block printed 0 → the key was only in the shell; re-add steps issued.
