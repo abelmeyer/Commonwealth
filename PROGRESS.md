@@ -301,3 +301,15 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   exist, until the operator picks the droplet resize or authorises archive-then-delete of
   `kalshi_book`. **Tailscale:** previous auth URL expired unclicked; tailscaled restarted and a
   fresh URL issued — the serve step is the only thing between here and phone access.
+
+- **2026-09-06 (cont.)** — **THE CAPITOL IS LIVE ON THE TAILNET.** Operator authenticated the
+  droplet into `abelmeyer.github`; served at <http://commonwealth-recorder.tail9df440.ts.net/>
+  via `tailscale serve --http=80` (the HTTPS form hangs — no certs enabled on the tailnet).
+  Verified: HTTP 200 serving the real Arena Map, snapshots 3 min fresh, verdicts/trials reading
+  Supabase live, and **not** publicly reachable (public IP HTTP 000 on :80 and :8765). Runbook
+  section written (`docs/runbook.md`). This closes the D-045/D-046 phone-access goal and gives the
+  project a self-watching outage monitor: the exporter refreshes every 10 min, so if it or the box
+  dies the freshness banner ages into amber/red by itself. PR #127 merged (`719638b`).
+  **Disk/data-source decision deliberately PARKED by the operator** pending a data resource they
+  are evaluating — the recorder stays stopped, and no trustworthy BTC/ETH book accrues until it is
+  taken (D-128). Everything trades-only is unblocked and runnable today.

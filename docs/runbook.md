@@ -502,3 +502,51 @@ ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull 
 
 Paste the whole output. It ends with a READING line naming (A), (B), or
 INCONCLUSIVE; the parser stays unchanged until it does.
+
+## The Capitol on your phone (Tailscale, launched 2026-09-06)
+
+**The URL — bookmark this one:**
+
+<http://commonwealth-recorder.tail9df440.ts.net/>
+
+Works on any device signed into the `abelmeyer.github` tailnet (Mac, iPhone).
+It is **not reachable from the public internet**: the droplet's public IP
+answers on neither port 80 nor 8765 (verified at launch). Tailscale membership
+IS the login — there is no separate password, and there is nothing to leak.
+
+Use the full name, not the short `commonwealth-recorder` — `tailscale serve`
+routes on the Host header, so the bare hostname and the raw `100.67.40.45`
+both miss.
+
+### What is running on the droplet
+
+| unit | what it does |
+|---|---|
+| `commonwealth-capitol.service` | `python3 -m http.server 8765 --bind 127.0.0.1` — loopback only |
+| `commonwealth-capitol-export.timer` | re-runs `python -m capitol.export` every 10 minutes |
+| `tailscale serve --http=80 8765` | proxies the tailnet name to that loopback port |
+
+All three survive a reboot (two are systemd-enabled; the serve config lives in
+tailscaled's own state).
+
+### Reading it as a monitor
+
+The freshness banner is the outage alarm and it watches the watcher: the
+exporter refreshes every 10 minutes, so if the exporter, the droplet, or the
+network dies, the snapshot age climbs and the banner goes **amber past 24 h,
+red past 72 h** on its own. The Health board lists what the snapshots can
+*prove* is wrong, each row expanding to its fix.
+
+### If it stops answering
+
+One line, from the home node. Expect `active`, `active`, and a proxy line:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'systemctl is-active commonwealth-capitol commonwealth-capitol-export.timer; tailscale serve status'
+```
+
+To turn the proxy off entirely:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'tailscale serve --http=80 off'
+```

@@ -125,3 +125,12 @@ happen, as far as every other session and every future session is concerned.
   `docs/recorder-data-usability.md` / D-128: trades clean and adopted; legacy book_l2 refused for
   price-level use (BTC/ETH 120/120 crossed); SOL shape-only. Also: tailscaled restarted, fresh
   auth URL issued (previous expired unclicked); apt timers left DISABLED.
+- 2026-09-06 — OPERATOR: clicked the fresh Tailscale auth URL; `commonwealth-recorder` joined the
+  `abelmeyer.github` tailnet (100.67.40.45), alongside abels-macbook-air and iphone183.
+- 2026-09-06 — INTEGRATOR (ssh): `tailscale serve --bg 8765` (HTTPS) HUNG — the tailnet has no
+  HTTPS certs enabled, so cert provisioning never returns. Used `--bg --http=80 8765` instead,
+  which needs no cert. **The Capitol is LIVE at http://commonwealth-recorder.tail9df440.ts.net/**
+  — verified HTTP 200 with the real Arena Map page, snapshots 3 min old, verdicts reading Supabase
+  live (`empty`, not `unavailable`). Verified NOT publicly exposed: the droplet's public IP
+  returns HTTP 000 on both :80 and :8765. Note the bare short hostname and the raw tailnet IP both
+  fail (serve routes on Host header) — the FQDN is the URL. Runbook section added. PR #127 merged.
