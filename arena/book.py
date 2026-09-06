@@ -32,6 +32,36 @@ does not try to split a decrease into "traded" versus "cancelled". It cannot:
 it has no idea which trades the consumer cares about. It reports the
 decrease; ``arena.fills`` nets it against the volume it watched trade at
 that level and applies the configured cancellation assumption.
+
+Known divergence from ``costs.book``, measured (2026-08-12, Track arena-honesty)
+--------------------------------------------------------------------------------
+**The "per-known_ts level snapshots" claim above is true of the SYNTHETIC
+generator and false of the real recorder, and this module currently follows
+the synthetic reading.** ``tools.synth_market_data.generate_book`` emits the
+whole ladder under one ``known_ts`` per tick, so replacing wholesale is
+right there. The recorded ``book_l2`` frames in ``fixtures/real/`` are a
+delta feed: 90,249 BTC-USD rows across ~74,000 distinct timestamps, i.e.
+roughly ONE level update per timestamp. Under tick-replace semantics each of
+those single rows wipes the rest of the book, so the reconstruction is
+almost never two-sided.
+
+Measured on the committed BTC-USD fixture: of 90,249 book events, **130**
+leave a two-sided committed book, and the end state is one bid level and no
+asks. Consequently every taker fill in an Arena run over that fixture is
+reported ``one_sided`` by ``arena.taker`` — 0 of 632 walkable — and
+``QueueFillModel`` sizes its queue against a book that is not there.
+
+``costs.book.book_state`` implements the recorder's documented contract
+instead (``cornucopia.recorder.schemas.BOOK_SCHEMA``: ``is_snapshot`` rows
+replace the book, later rows are deltas, ``size == 0`` removes) and gets a
+real ladder out of the same frames. On the same fixture it recovers a book
+at 27 of 632 BTC-USD fill instants — of which 22 reconstruct CROSSED, the
+separate D-114 depth-cap defect — so fixing the reader would raise walk
+coverage from 0/632 to 5/632, not to anything usable. That is why this was
+recorded rather than changed here: the fix belongs with the recorder fix it
+would otherwise be mistaken for, it changes every fill-model result built on
+the synthetic generator, and ``tests/arena/test_book_reconstruction_divergence.py``
+pins the divergence so it cannot be forgotten or silently "fixed" twice.
 """
 from __future__ import annotations
 
