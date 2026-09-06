@@ -198,3 +198,11 @@ wing and a round.)*
    surface for any structure the Lab can price (BS/CRR/MC pricers already validated vs QuantLib,
    D-054), with the friction-vs-edge verdict ("edge smaller than friction at my size") rendered
    as the headline number. Phase 8; every number carries its error bar per the §15 design rules.
+3. **2026-09-06 — "the Obsidian graph": the whole project as an explorable link graph** (the
+   operator's second visual reference: Obsidian's graph view — nodes for every record, hover-lit
+   neighbours, drag, groups). Assessed and designed in `docs/atlas.md`: Obsidian itself cannot be
+   the visual layer (desktop app, random physics, no provenance, no Tailnet phone path), but an
+   Obsidian-style **Atlas** view inside the Capitol can, built from the repo's own metadata (a
+   2026-09-06 extraction found 191 nodes / 456 edges with no new authoring), deterministic and
+   read-only per the rules above. Prototype published for the operator's judgment; charter as
+   Round 14 Track CC on confirmation.

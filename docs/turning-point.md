@@ -180,6 +180,11 @@ below the lanes is the order that matters.
 | C13 | **skfolio** enters `requirements-allocator.txt` for Phase 7 estimators/variants + the MV-vs-CVaR counterfactual; pod optimizer untouched (D-129) | queued for Phase 7 open |
 | C14 | **Steward mandate** — `docs/steward-mandate.md` WRITTEN 2026-09-06 (D-129/D-131), binding on any Hermes deployment; Slack digest first, then the **Quantbot** chat page in the Capitol (operator direction; Round 14 Track CB in `docs/parallel-tracks.md`), Mentor host at Phase 6 | mandate done; CB chartered — operator launches the worker or the integrator builds it |
 | C15 | **H11 / H12 manifests** drafted per RULES Amendment 6 (blackout widths, quote parameters, cryo predicates pre-committed), linted, registered only when their Station 2 slot arrives (D-130) | queued; after T-0002's verdict |
+| C16 | **healthchecks.io dead-man's switch** (D-133): recorder + Kalshi poller + nightly QC + disk-headroom cron each ping a check; silence alerts. Runbook blocks; operator creates the free account (20 checks) | queued; precondition for calling the recorder "running" again |
+| C17 | **CryptoHFTData trial** (D-133): one-week overlap download vs our own Kraken tape (books + trades), diffed through the store; scores the free vendor for the data-strategy decision; backfill candidate for 08-16→08-24 | queued; half-day worker track |
+| C18 | **Kraken official free CSVs loader** (D-133): trade history + OHLCVT → ArcticDB through the store (`known_ts = event_ts + ε`, convention recorded in DECISIONS at landing); Phase 7 regime backfill + σ/volume cross-checks | queued; half-day |
+| C19 | **LiteLLM cheap-tier seam** (D-133): implements the `audits/` live-client interface + hard monthly budget + Ledger spend hook; closes Track BD's unticked box | queued; half-day |
+| C20 | **`arch` SPA/MCS counterfactual** (D-133): report-only harness printing White/Hansen family-wise tests beside DSR/PBO per sweep; never a gate (a binding use would need a RULES amendment) | queued; ~1 day |
 
 ### The spine (strict order of the next two weeks)
 

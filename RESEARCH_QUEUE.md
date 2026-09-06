@@ -29,10 +29,13 @@ trial.
 
 ## PROPOSED 2026-08-30 — resource-scouting block (diligence executed 2026-08-31; PROPOSALS ONLY)
 
-**Status: NOT RATIFIED.** Every verdict below is a **proposal**. Nothing is adopted until the
-operator ratifies it; each ratified adoption then gets its own DECISIONS entry (and, where it
-touches methodology, a SPEC change / dated RULES amendment) per this file's policy. Chartered by
-the operator 2026-08-29 as a dedicated scouting session with this file as the handoff surface.
+**Status: RATIFIED 2026-09-06** (operator, in-session: "ratify"; DECISIONS D-133) as recommended in the
+shortlist below — **adopt:** CryptoHFTData (trial), Kraken official free CSVs, healthchecks.io, LiteLLM (SDK,
+cheap-tier seam), `arch` SPA/MCS (report-only counterfactual); **reference:** Tardis.dev (buy-at-need, quote still
+pending), Crypto Lake, the two literature packs, `jumpmodels`/`ruptures` (walk-forward-labels constraint recorded),
+nonlinear shrinkage, Open Source Asset Pricing; **reject:** RD-Agent. The PROPOSED verdicts in the table are kept
+verbatim as the record of what was proposed; the status line above is what was decided. Work items: turning-point
+C16–C20. Originally chartered by the operator 2026-08-29 as a dedicated scouting session.
 
 **Idea-integrity check (run first, against DECISIONS D-001..D-125, this file, and
 `docs/external-libraries.md`).** The following were found already triaged and are deliberately
