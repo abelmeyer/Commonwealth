@@ -229,3 +229,6 @@ data/
 
 # Subagent worktrees (transient; never committed)
 .claude/worktrees/
+
+# Obsidian workspace state (the vault is the repo; D-015)
+.obsidian/

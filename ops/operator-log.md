@@ -134,3 +134,5 @@ happen, as far as every other session and every future session is concerned.
   live (`empty`, not `unavailable`). Verified NOT publicly exposed: the droplet's public IP
   returns HTTP 000 on both :80 and :8765. Note the bare short hostname and the raw tailnet IP both
   fail (serve routes on Host header) — the FQDN is the URL. Runbook section added. PR #127 merged.
+- 2026-09-06 — OPERATOR: London Strategic Edge free API key added to the home-node `.env` ("LSE key in"). ✅ No probe run yet — `tools/lse_probe.py` lands with PR #128; block in the 2026-09-06 reply.
+- 2026-09-06 — INTEGRATOR (scout session): PR #128 opened (D-129..D-132, SPEC v1.6, RULES Amendment 6, Round 14 CB charter). Nothing run on the VPS.

@@ -44,6 +44,14 @@ the operator's platform choice confirms it:
    client cannot write, which is a strictly stronger posture than D-030's
    source-scan guard (which the exporter still gets, cloned from
    `tests/mission_control/test_readonly_guard.py`).
+   *Dated exception, 2026-09-06 (D-131):* the **Quantbot** is the visual
+   layer's one server-side component — the static site is served behind a
+   same-host reverse proxy that forwards exactly one same-origin path
+   (`/quantbot/`) to the Hermes API server and injects the key itself. The
+   browser still holds no credential and still fetches only its own origin;
+   the backend is read-only by mandate (`docs/steward-mandate.md`), Tailnet-
+   only, and its absence renders as an honest "unavailable" state. Nothing
+   else in this rule changes.
 3. **Serving**: `python -m http.server` on the Mac now → Tailscale serve +
    PWA manifest for the phone (the real D-045 Tier B) → GitHub Pages at
    write-up when the repo goes public. Zero infra cost at every stage
@@ -185,3 +193,8 @@ wing and a round.)*
    click-through to deeper layers** (visual reference supplied) → adopted as
    the landing page, spec above; ships in Track CA (round 13). Operator has
    more ideas to share later.
+2. **2026-09-06 — "structuring lite" (from the operator's GS Visual Structuring link,
+   D-129):** an Options Lab wing view that draws payoff diagrams, greeks and the fitted vol
+   surface for any structure the Lab can price (BS/CRR/MC pricers already validated vs QuantLib,
+   D-054), with the friction-vs-edge verdict ("edge smaller than friction at my size") rendered
+   as the headline number. Phase 8; every number carries its error bar per the §15 design rules.

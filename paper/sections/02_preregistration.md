@@ -137,6 +137,18 @@ snapshots. SOL-USD's reconstruction was independently validated coherent, so its
 measurement survives on the merits rather than by exemption (RULES Amendment 5; D-114,
 D-117; §5.4–§5.5).
 
+**Amendment 6 (2026-09-06) — additive.** Two hypotheses join the slate before any related
+analysis: **H11**, passive liquidity provision on Kraken spot, and **H12**, binary-market
+making on Kalshi economic contracts. Both were surfaced by an operator-supplied resource
+review that rejected the market-making *software* in question (a second execution path with
+no validation layer) and kept the *hypotheses*. H11 is pre-registered as expected to fail the
+cost gate at the venue's entry-tier maker fee, with its Cryochamber revival predicate written
+down in advance — the first tribute whose death would measure the venue rather than the idea.
+H12 carries a pre-registered blackout window around scheduled releases and the literal §3 D3
+fill rule (a resting order is filled only when recorded trades between polls exceed the queue
+ahead of it). The amendment also makes the Kalshi maker fee chargeable on every market, a
+strictly more conservative cost change (RULES Amendment 6; D-129, D-130).
+
 ## 2.4 Worked example: the ratchet under pressure (Amendment 4 → Amendment 5)
 
 The Amendment 4 → Amendment 5 sequence is the only place in this record where the

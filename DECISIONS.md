@@ -2665,3 +2665,148 @@ new tool (zero droplet disk), delete it, then rebuild everything into the freed 
 2026-08-16 OOM. Recommended: (b) then (a), since the OOM is a separate failure the rebuild does
 not address. Until one is taken the recorder cannot restart, and until it restarts no
 trustworthy BTC/ETH book exists.
+**D-129 · 2026-09-06 · Operator-supplied resource review: nineteen resources triaged with ratified verdicts, SPEC v1.6, and the "will this make money?" question answered honestly.**
+Context: the operator supplied two Google Docs, one article, five screenshots and eleven links
+with the instruction to evaluate each for jobs, profitability and experience, and with explicit
+in-session permission to rewrite any conditions, rules, guidelines or plans where the project is
+better afterwards ("if it is better, then add it and we will make it work"). That permission is
+the D-037 review for everything below; the project's own integrity mechanisms (dated RULES
+amendment, SPEC changelog, this append-only file) are used rather than bypassed. Full evaluation:
+`docs/resource-review-2026-09-06.md`; ratified table in RESEARCH_QUEUE.md (the 2026-08-30 block
+there was not part of this instruction and stays PROPOSED).
+
+**Adopted.** (1) **London Strategic Edge**, scoped: a free 133-billion-tick archive with an MIT
+client and a no-redistribution licence — it has **no order-book depth** and is therefore NOT the
+"solution to our data recording issues" the operator hoped for (our D1 problem is Kraken L2), but
+it is a $0 candidate for D2 prices + corporate actions (conditionally re-opening D-007/D-063),
+Observatory macro proxies, and Options Lab US-options prints; gated on a delisted-ticker check,
+crypto venue attribution and the allowance size (Lane C11); EDGAR stays the PIT fundamentals
+source; no LSE row may ever enter the repo. (2) **Hermes Agent as Steward**, extending D-021:
+the operator's "General that watches and optimizes" is split — *watching* adopted (read-only
+digests, docs/ops/ledger PRs, Phase 6 Mentor host) under a written mandate, *optimizing*
+rejected (an agent optimizing strategies is adaptive search with an LLM steering it; optimizing
+allocations or risk is the D-030 invariant); deployed off the recording node, after trial #1,
+with its token cost visible to the Ledger. (3) **skfolio** as the Phase 7 allocator/risk toolkit,
+replacing the D-095 riskfolio-lib flag; the cvxpy pod optimizer keeps our √-impact turnover
+penalty, which skfolio's linear cost term cannot express; D-010 untouched. (4) **H11 and H12**
+added to the slate — RULES Amendment 6, recorded separately as D-130.
+
+**Stands, with new facts recorded.** NautilusTrader (D-005): Kraken Spot and Futures adapters
+are now stable, with Tardis/Coinbase/Deribit/Hyperliquid/Polymarket/Databento/IBKR alongside —
+Phase 5's execution shell needs no adapter written; whether the Futures adapter reaches Kraken
+Derivatives US (Bitnomial) is unverified. Kronos, cuFOLIO, AutoHedge (re-checked: 37 commits,
+Solana-only, no backtesting), TensorTrade, hftbacktest, Obsidian, Alpaca: unchanged. VectorBT:
+SPEC §6 still named it; the text now matches D-085/D-095 reality.
+
+**Rejected.** TradingView MCP as a research engine (unregistered 17,920-cell sweeps, no L2
+fills, no `known_ts`, undocumented internals) — its guide's discipline is cited as convergent
+evidence; Freqtrade (adaptive hyperopt + chat-controlled live trading — two anti-patterns);
+Hummingbot as software (its market-making logic seeds H11; its Condor LLM harness is the rejected
+family); GS Marquee tools (institutional-only; ideas captured); Kite/Groww (India-only);
+Hyperliquid as a venue (US persons are Restricted Persons — same class as Binance/Bybit under
+D-032/D-035; public data may serve H4 pending a legal read); MetaTrader 5 (Windows-only, CFD, no
+FX district).
+
+**The money question, answered.** None of the nineteen adds alpha; five would make the project
+worse at making money by adding untested strategy generators. At $1–10k the levers are fees,
+breadth and not losing. This review moves fees (H12 on Kalshi's ~25%-of-taker maker fee; H11 as
+the Cryochamber's fee-tier predicate on Kraken's 25 bps) and breadth (D2 at $0 if LSE passes).
+The largest simplification with money impact remains running trial #1. Kraken's July 2026
+cross-platform tiers (0.20/0.35 at $10k 30-day volume or assets-on-platform) are a live-fill
+recalibration fact for a future dated amendment, never a backtest assumption. FINAL.
+
+**D-130 · 2026-09-06 · RULES Amendment 6: H11 (Kraken passive liquidity provision) and H12 (Kalshi binary-market making) join the slate before any related analysis; the market-making software that inspired them is rejected, the hypotheses are kept.**
+Options considered: (a) adopt hummingbot / KalshiMarketMaker as execution components — rejected,
+SPEC §12 permits one execution path and neither carries a validation layer; (b) ignore
+market-making entirely — rejected, because passive liquidity provision is the one family that
+directly exercises the project's highest-signal component (the maker queue model and the
+adverse-selection metric) and speaks to the market-maker audience BRIEFING names first; (c)
+register the hypotheses now, before any analysis, per RULES §4's own rule — chosen. Reasoning on
+each: **H11** is pre-registered as *expected to fail the cost gate* at Kraken's 25 bps entry-tier
+maker fee against 1–3 bps spreads; its pre-registered destination is the Cryochamber with SPEC
+§7's own example predicate made real (`maker_fee_bps <= median_spread_bps_30d −
+adverse_selection_bps_10s`), making it the first tribute whose death measures the venue rather
+than the idea and the Cryochamber's first real occupant; it costs one trial. **H12** is the one
+item in the review with a plausible positive net edge at our capital: Kalshi charges makers at
+most ~25% of the taker fee, spreads on liquid economic binaries exceed that, and the killer —
+adverse selection around scheduled releases — is handled by a pre-registered blackout window
+rather than discovered after the fact. Binding constraints written into the amendment: RULES §3's
+D3 fill rule applied literally (fills only when recorded trades between polls exceed the queue
+ahead), maker fees charged on every Kalshi market until per-market data says otherwise (a
+strictly conservative cost change, permitted at any time), parameters pre-committed in the
+manifests and varied only through the registered sweep harness, and no exemption from the §1
+forward holdout. Code consequence queued, not made here: `costs.fees.kalshi_fee` currently
+documents maker fees as zero on general markets (Lane C12). The slate is now twelve. FINAL.
+
+**D-131 · 2026-09-06 · The Quantbot: Hermes becomes a queryable, citing, read-only chat over the whole project inside the Capitol; the Steward mandate is written; Round 14 Track CB is chartered.**
+Operator direction, in-session: "use Hermes as a queryable agent for the project — on the visual
+layer I want a quantbot LLM backed by Hermes (so it has context of the whole project) that can
+answer questions about the project and what is happening at that point in time." This overrides
+D-129's "after trial #1" sequencing for the *Quantbot page*; the Steward digest still ships
+first and the Mentor host still waits for Phase 6 (SPEC §10).
+
+Options: (a) chat in Slack only (zero new web surface; phone-native) — kept as the fallback,
+rejected as the answer because the operator asked for the visual layer; (b) the Capitol page
+calls the Hermes API server directly from the browser — rejected: the browser would hold the
+`API_SERVER_KEY`, violating D-118's no-credentials-in-the-browser rule; (c) **chosen**: the
+static site is served behind a tiny same-host reverse proxy that forwards exactly one
+same-origin path (`/quantbot/`) to Hermes' OpenAI-compatible API server (`127.0.0.1:8642`,
+stateless `/v1/chat/completions`) and injects the key itself; the page still fetches only its
+own origin, the browser holds nothing, reachability is Tailnet-only (D-045 Tier B). This is a
+narrow, stated exception to D-118's zero-backend rule — the visual layer's one server-side
+component — and it is read-only by construction, not by promise: `docs/steward-mandate.md` (a
+D-030-style mandate) forbids write tools, exchange/Supabase-write/VPS credentials, running on
+the recording node, skill self-creation in the Quantbot profile (untrusted chat input must not
+persist instructions), and any "optimizing" of gated things (D-095's adaptive-search trap with an
+LLM steering it). Chat input is data, never instruction (D-019). "Whole-project context" =
+Hermes Context Files over a read-only clone (CLAUDE/PROGRESS/DECISIONS/RULES/reading-this-repo)
+plus an exporter-written `quantbot_context.md` with a source file and as-of time on every line —
+so every answer can cite, and an uncited state claim is a defect exactly as an unsourced Capitol
+number is. Acceptance for the first deployment is the mandate's four items (planted-instruction
+refusal with zero side effects; citations on every state answer; killing Hermes changes nothing
+about recording/QC/trading and renders an honest "unavailable"; first-month token spend in the
+Ledger). Chartered as Round 14 Track CB in `docs/parallel-tracks.md`. FINAL.
+
+**D-132 · 2026-09-06 · Second-pass diligence from primary texts (the operator asked whether the review went deep enough): five facts that change or sharpen verdicts, and the OpenBB / broker-MCP addendum.**
+The first pass reached three resources only through search snippets or model summaries; the
+READMEs and the Hermes docs were then pulled verbatim through the proxy. What changed:
+1. **London Strategic Edge — confirmed from its README, not inferred**: a tick carries `symbol,
+   price, bid, ask, volume, timestamp, name, replay` — **no venue field and no depth**; crypto
+   is venue-unattributed (D1 use = regime backfill at most; Kraken's own CSVs dominate).
+   Candles reach 1s/5s resolution; `history()` is an export job under an hourly export budget;
+   `catalog()` reports tick count + history span per symbol (which is how the C11 probe can
+   measure delisted spans); `economic_calendar(region, start)` exists → an **H12 blackout-window
+   candidate**; options IV/greeks are the vendor's own models → use prints/prices, recompute
+   greeks with our QuantLib-validated pricers (D-054). `tools/lse_probe.py` now checks delisted
+   coverage, venue, calendar fields, filing-date keyability of `financial_reports`, macro release
+   dates, and allowance. Licence text recorded verbatim in the probe's docstring.
+2. **Hermes — the deployment facts D-131 rests on**: OpenAI-compatible API server behind
+   `hermes gateway` (`API_SERVER_ENABLED`, `API_SERVER_KEY`, CORS only "if a browser must call
+   Hermes directly" — which our proxy design avoids); toolsets configurable (`hermes tools`);
+   Context Files; MCP client support; cron with platform delivery; security = command approval,
+   DM pairing, container isolation; Nous Portal optional (we bring our own cheap-tier key);
+   memory + autonomous skill creation exist and are OFF in the Quantbot profile.
+3. **KalshiMarketMaker — the H12 parameter vocabulary**: Avellaneda–Stoikov `gamma, k, sigma, T,
+   min_spread`, per-market/global contract caps, selector `min_volume_24h`/`min_spread_cents`,
+   5-second loop, and a deselect-cleanup invariant (stop worker → cancel resting orders → verify)
+   plus `cancel-all`/`liquidate-all` tooling — the manifest (C15) borrows the vocabulary and the
+   Village's D3 flatten control mirrors the cleanup invariant. Still no backtest, no fee model.
+4. **gs-quant — verdict sharpened**: the README confirms all APIs need institutional
+   credentials; the offline `gs_quant.timeseries` module (returns, volatility, beta,
+   correlation, technicals) is a **dev-oracle candidate** for our feature/statistics code in the
+   empyrical pattern (D-095) — never a runtime import. Reference, upgraded.
+5. **QuantFrame's "Five Repos, One Engine" (2026-08-30)** stays unread (domain blocked); the
+   five are not identified here rather than guessed.
+
+**Addendum verdicts (operator's broker-MCP image + OpenBB).** **OpenBB** — Open Data Platform
+(AGPL-3.0; `pip install openbb`; `openbb-api` FastAPI on 127.0.0.1:6900; MCP server for agents;
+Workspace is a hosted SaaS frontend at pro.openbb.co): **reference** — (a) `obb.economy.calendar`
+as a second source for H12 blackout windows beside official BLS/FOMC/BEA schedules; (b) the
+OpenBB MCP as an optional read-only market-context tool for the Quantbot (untrusted data, D-022);
+(c) its official-provider routes as D2 fallback #4 behind LSE/EODHD/Databento; **Workspace
+rejected** as a visual layer (D-118 is decided, and a hosted frontend would see our data).
+**Kite / Groww** (hosted, no-API-key OAuth; account-scoped portfolio Q&A) — stand, reject; the
+pattern IS the Quantbot. **Hyperliquid community MCP** (positions/funding/liquidation distance)
+— stands; a US person has no positions there; funding as an H4 tap only. **Alpaca** — stands;
+its official MCP server is a later read-only Quantbot tool for D2 paper positions.
+**MetaTrader 5** — stands, reject. FINAL.
