@@ -251,3 +251,37 @@ NOT adoptable regardless of direction.
 recommended by the integrator (D-114), **approved explicitly by the operator in-session,
 2026-08-09** ("approve"). Recorded at DECISIONS D-117.
 
+
+## Amendment 6 — 2026-09-06 — Add H11 (passive liquidity provision, Kraken spot) and H12 (binary-market making, Kalshi) to the pre-registered slate
+
+**Status: BINDING.** Registered BEFORE any related data analysis begins: no market-making
+backtest, sweep, or exploratory read has been run on any district as of this commit, and the
+`microstructure` family's trial count stands at its pre-H11 value. §4's original text is
+unedited; Amendment 1 extended the slate to ten; this amendment extends it to twelve.
+**Authorization:** operator, in-session 2026-09-06 ("explicit permission to rewrite any
+conditions, rules, guidelines, plans … if it is better, add it"); recorded at DECISIONS
+D-128/D-129. **Provenance of the ideas:** hummingbot (Apache-2.0; pure / Avellaneda–Stoikov
+market-making controllers) and rodlaf/kalshimarketmaker (MIT; Avellaneda–Stoikov quoting on
+Kalshi binaries) — both reviewed in `docs/resource-review-2026-09-06.md`, both **rejected as
+software** (second execution paths, no validation layer) and **adopted as hypotheses**.
+
+| id | hypothesis | district | mechanism (who pays us and why they keep paying) | predicted sign / kill criterion |
+|---|---|---|---|---|
+| H11 | Passive liquidity provision on Kraken spot BTC/ETH/SOL-USD: two-sided, maker-only, inventory-skewed quotes (Avellaneda–Stoikov reservation price) | D1 | Impatient takers pay the half-spread for immediacy; the maker earns it net of adverse selection (informed flow that moves the mid after the fill) and the venue maker fee. Who keeps paying: market orders that need immediacy and cannot wait | **Predicted: net NEGATIVE at the entry fee tier** (25 bps maker fee against 1–3 bps spreads). The pre-registered destination is therefore the **Cryochamber**, with predicates `maker_fee_bps <= median_spread_bps_30d - adverse_selection_bps_10s` and `fill_rate_at_displayed_size_30d >= 0.5`, every term measured from our own recording (`costs/adverse.py`, `costs/calibrate.py`) and never tuned. **Graveyard** if adverse selection alone exceeds the captured half-spread at ZERO fee (no edge at any tier). §2's bars apply in full if the cost gate is ever passed |
+| H12 | Binary-market making on Kalshi economic contracts (CPI, Fed, rates, GDP): two-sided resting quotes with per-market inventory caps and a pre-registered blackout window around scheduled releases | D3 | Retail takers pay taker fee plus spread for immediacy on binaries; makers pay at most ~25% of the taker fee (zero on some markets). Adverse selection concentrates around scheduled information, so quoting is withdrawn in the blackout and the counterparty is uninformed flow. Who keeps paying: takers expressing views between releases | **Predicted: POSITIVE net spread capture outside blackout windows**; null (adverse selection outside windows still exceeds spread net of fee) is the expected-and-publishable alternative. Kill: DSR < 0.80 at family+district N; PBO > 0.50; markout at +60s exceeds the captured half-spread; fill rate at displayed size < 0.5; any positive result that depends on fills inside a blackout window is `leakage` → Graveyard |
+
+**Binding constraints (must appear verbatim in both manifests):**
+1. §3's D3 fill rule governs H12 literally: a resting order is credited a fill only when recorded
+   trades at its price, between two poller snapshots, exceed the queue ahead of it (FIFO,
+   back-of-level join, per `costs/maker.py`) — displayed size or better, never more. The poller's
+   1–5 minute cadence makes this coarse; every documented assumption errs against the strategy.
+2. Both are `family: microstructure` and spend trials in that scope. H12's blackout widths and
+   H11's quote parameters are pre-committed in the manifests before the first Arena run and
+   varied only through the registered sweep harness (every cell a trial).
+3. The Arena charges the Kalshi maker fee on every market until per-market schedule data says
+   otherwise (§3: costs may be made MORE conservative at any time).
+4. Neither hypothesis may be evaluated on data recorded after its own registration (§1 forward
+   holdout). Market-making tributes are not exempt because they "only quote".
+5. H11's Cryochamber entry, if it occurs, is a measurement of the venue's fee tier, not of the
+   idea: the Warden evaluates its predicates nightly like any other, and revival is re-entry
+   (§9 of SPEC), never resurrection.

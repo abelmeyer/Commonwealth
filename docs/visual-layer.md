@@ -185,3 +185,8 @@ wing and a round.)*
    click-through to deeper layers** (visual reference supplied) → adopted as
    the landing page, spec above; ships in Track CA (round 13). Operator has
    more ideas to share later.
+2. **2026-09-06 — "structuring lite" (from the operator's GS Visual Structuring link,
+   D-128):** an Options Lab wing view that draws payoff diagrams, greeks and the fitted vol
+   surface for any structure the Lab can price (BS/CRR/MC pricers already validated vs QuantLib,
+   D-054), with the friction-vs-edge verdict ("edge smaller than friction at my size") rendered
+   as the headline number. Phase 8; every number carries its error bar per the §15 design rules.

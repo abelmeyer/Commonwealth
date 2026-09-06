@@ -4,7 +4,7 @@
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
 **Last updated:** 2026-08-11, post-fleet (**PRs #1–#118; the gauntlet has RUN end to end on real data**; four operator decisions block trial #1 — see the handoff) — **SESSION HANDOFF at the end of this file, read it first**
-**Current phase:** Phase 0 acceptance pending (clock ~2026-08-12 04:55 UTC) — every later phase's machinery is built, merged, and now assembled
+**Current phase:** **Phase 0 ACCEPTED 2026-09-01 (D-127)** → Station 1 of `docs/turning-point.md`: T-0002 registration + the first gauntlet run (operator-gated, Lane B5); slate now twelve hypotheses (RULES Amendment 6, D-129)
 **Overall status:** 🟢 Recorder running; clock from 2026-08-09 04:54:47 UTC. Red-team H1 and H2 both CLOSED (D-115/D-120); the holdout is now crystallized at registration and enforced at the read. `python -m intake.register` and `python -m funnel.run` exist and work; a full gauntlet walked eight stages on the real fixture without touching the holdout. The Capitol (visual layer) has both halves — exporter and site — with seven of ten snapshots already carrying real content. Adversarial work this session (red-team pass II, a 73-property suite, a schema audit that ran intake instead of reading it) found **two blockers that would have failed T-0002's registration outright** (both fixed, D-121) and a ranked defect queue in the handoff.
 **Test suite:** grown by ~1,900 tests this session (holdout, redteam_ii, property II, capitol export + site, reconcile, observatory, flows, funnel, preflight). CI sees all but the dependency-gated suites (D-088); those are hand-run at review.
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
@@ -141,6 +141,7 @@
 | ~~D-006 / D-035 venue decision~~ | ✅ RESOLVED 2026-08-03 — **Kraken ratified (D-036)**; universe flipped to Kraken spot; SPEC v1.4. Old `docs/D-006-venue-analysis.md` superseded by D-034/D-035/D-036 | — |
 | **Restart the 72h recording run** | Nothing blocks it — venue decided, code ready, zero credentials. First run died on lid-close; the clock restarts from relaunch | **User** → on the home node: `git checkout main && git pull && python run_recorder.py` (keep the lid open / `caffeinate -is`) |
 | D-007 equity data source | Analysis DONE (EODHD ~$22/mo, docs/D-007-equity-data-analysis.md). **DEFERRED by the operator 2026-08-05 (D-063)** — off the active queue; D2 is not being built | **Nobody, for now.** Re-raise on the first D2/equities task (a D2 loader track, `config/d2_universe.yaml`, or any `district: D2` tribute); free-trial delisted-ticker check runs before any spend |
+| **London Strategic Edge free API key** (D-128) | D2 at $0 hinges on LSE's delisted-ticker coverage; the site is proxy-blocked from build sessions, so the probe (turning-point C11) cannot run without a key | **User** → sign up at londonstrategicedge.com/data, add `LSE_API_KEY=<key>` to `.env` on the home node (never paste the key in chat); reply "LSE key in" |
 | VPS provider + region | DEFERRED under the D-046 budget doctrine (free-tier-first; only near-term paid item) until the home-node pipeline is stable | User, later — home-node uptime is the interim mitigation |
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
 | ~~Supabase project + schema~~ | ✅ RESOLVED 2026-08-04 — user re-scoped the connector to lucien org; `commonwealth` created + migration v1 applied + verified (D-044) | — |
@@ -297,3 +298,17 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   constraint recorded now**; RD-Agent rejected (industrialized grammar-mining). Ranked shortlist
   in the queue block. **Nothing is adopted — every verdict awaits operator ratification**, and
   ratified adoptions get DECISIONS entries then. Suite untouched (no code changed).
+- **2026-09-06 (operator-supplied resource review, branch `claude/commonwealth-resource-scout-rqg03g`)** —
+  Merged main (D-126/D-127) into the branch first. The operator supplied nineteen resources with
+  explicit permission to adopt whatever makes the project better for jobs/profitability/experience;
+  each was read from primary sources (GitHub/PyPI/Drive) or search where the proxy blocked the site.
+  **Ratified (D-128):** London Strategic Edge adopted *scoped* — a free 133B-tick archive with **no
+  L2 depth**, so NOT the D1 recording fix, but a $0 D2 price source pending its delisted check
+  (re-opens D-007/D-063 conditionally); Hermes Agent adopted as a read-only **Steward** (watching
+  yes, optimizing no; after trial #1; off the tape box); skfolio adopted for Phase 7; Nautilus
+  Kraken Spot/Futures adapters recorded stable (Phase 5 de-risked). **RULES Amendment 6 (D-129):**
+  H11 Kraken passive quoting (pre-registered as the Cryochamber's fee-tier occupant) and H12 Kalshi
+  binary market-making (the one plausible money-maker at our capital) — slate now twelve. Rejected:
+  TradingView-MCP sweeps, Freqtrade, AutoHedge (re-checked), Marquee tools, Kite/Groww,
+  Hyperliquid-as-venue, MT5. SPEC v1.6; turning-point C11–C15 queued; full doc
+  `docs/resource-review-2026-09-06.md`. No code changed; suite untouched.
