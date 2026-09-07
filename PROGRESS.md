@@ -374,3 +374,13 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   **District focus asked by the operator → `docs/district-focus-2026-09-06.md`: recommend D3 (Kalshi) as the
   live district; D1 keeps recording + trial #1 still runs; D2 parked; options = Lab research at $0.** Awaits
   the operator's word → D-135. Dedupe block printed 0 → the key was only in the shell; re-add steps issued.
+- **2026-09-07** — Operator pushed back on the equities verdict (employer value) → **verified: Duke's library
+  subscribes to WRDS incl. CRSP** — survivorship-free equities at $0 under an academic licence, paper-only D2
+  fits; recommendation revised to **D3 live + D2 research via WRDS** (`docs/district-focus-2026-09-06.md`
+  addendum; queue rows). gs-quant verified from `session.py`: OAuth client login gates data/pricing;
+  `event_study`/`tca` usable offline as oracles. Dial redefined per operator: **money in the system** (equity of
+  trading accounts) with a smaller all-time up/down, running costs only (Ledger split `llm_build`/`llm_run`),
+  paper P&L only on Testing/Trading; prototype + brief updated. `docs/continuous-testing.md` written (how the
+  Mentor/Warden loop answers "constantly test new and revived strategies"). Operator's LSE key appeared in a
+  pasted screenshot → rotation advised; `.env` now holds one key line.
+

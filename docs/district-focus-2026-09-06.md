@@ -70,3 +70,56 @@ stays primary for D1 (record-what-you-trade, D-035/D-036); it simply stops being
 
 Reply "D3 first" (or an alternative) and this becomes DECISIONS D-135 with the SPEC §4 changelog
 entry; nothing in RULES changes.
+
+## Addendum 2026-09-07 — the equities answer changes: Duke's library subscribes to WRDS, and WRDS carries CRSP
+
+**Why the free source failed, in plain words.** A price dataset that only contains companies which
+still exist today makes every backtest a liar: the bankruptcies, frauds and failed mergers (Lehman,
+WorldCom, Enron, SVB, Bed Bath) have vanished from it, so a strategy tested on it never had to hold
+a loser to zero. That is *survivorship bias*, and it is the single hard requirement D-007 set. London
+Strategic Edge has none of those six tickers (D-134). Free sources that scrape current listings
+(yfinance-style) have the same defect plus licence problems.
+
+**The way out costs $0 and is the industry standard.** Duke's library subscribes to **Wharton
+Research Data Services (WRDS)** — 55 datasets including **CRSP** (the Center for Research in Security
+Prices: every NYSE/AMEX/Nasdaq security with *delisting returns*, the survivorship-free gold standard
+that hedge funds and academics both use) and, in most university packages, **Compustat**
+fundamentals. Current Duke students are eligible for an account; masters/undergraduate accounts are
+restricted in summer unless enrolled or an RA, and it is September. Access is through
+`library.fuqua.duke.edu/databases/wrdsinfo.htm` → request an account at WRDS with a `@duke.edu`
+address; approval by Duke's WRDS representative typically takes a few days; then the `wrds` Python
+package queries CRSP daily prices (`crsp.dsf`), delisting events (`crsp.dsedelist`) and Compustat
+(`comp.funda`) directly into our store.
+
+**The licence, honestly.** WRDS data is for **academic research and teaching, not commercial use**,
+and may not be redistributed. That fits District 2 exactly as designed: D2 is *paper-only in v1*
+(SPEC §4), its output is research and the write-up, and no CRSP row ever enters the repository (the
+same rule LSE and Tardis carry). Trading real money on CRSP-derived signals would breach the licence
+and is not planned; if D2 ever goes live it needs a commercial data source first (EODHD, D-007).
+
+**Employer axis.** This is the strongest resume line available to the project: cross-sectional
+factor research on CRSP/Compustat with EDGAR point-in-time fundamentals, run through the same
+gauntlet as everything else, with a pre-registered holdout (RULES §1: 2024-07-01 → 2026-06-30).
+Interviewers at hedge funds recognise CRSP; none of them will ask which prediction-market API we used.
+
+**gs-quant, verified from its source (2026-09-07).** `gs_quant/session.py` authenticates with an
+OAuth `client_id`/`client_secret` against Marquee; every `measures_*` module, portfolio analytics and
+derivative pricing go through that session and are unavailable without a GS client login — the
+Marquee tools in the operator's links are the same wall. Runs offline over pandas: `timeseries.
+algebra / analysis / statistics / econometrics / technicals / datetime`, **`event_study`** (relevant
+to H6 PEAD and H9 13F event studies) and **`tca`** (transaction-cost analysis). Verdict: reference as a
+differential oracle for our own event-study and TCA arithmetic (the empyrical pattern, D-095),
+never a runtime import. Nothing more is publicly unlocked; there is no free developer tier.
+
+**Revised recommendation — two tracks, one machine.**
+- **D3 Kalshi — the live district** (unchanged): free venue data, lawful, $500 fits, maker fee ≈ ¼¢,
+  H8/H12 pre-registered. This is where the working system and the first real P&L come from.
+- **D2 US equities — the research district, at $0 via WRDS** (new): un-deferred *conditionally on the
+  operator obtaining a WRDS account*; paper-only; H5/H6/H7/H9 as pre-registered; Open Source Asset
+  Pricing (Chen–Zimmermann) as the free baseline library; the Options Lab can later read US options
+  prints from LSE for the derivatives write-up. This is where the employer-facing work comes from.
+- **D1 crypto** keeps recording; trial #1 still runs; no vendor spend.
+
+Decision requested: "D3 live + D2 research via WRDS" (or an alternative) → DECISIONS D-135; D-007's
+EODHD path becomes the fallback if the account is refused.
+

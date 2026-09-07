@@ -9,7 +9,11 @@ entries once the project exists; this directory is the human-readable,
 git-versioned view. Amounts are estimates unless marked invoiced.
 
 Row format: `| date | category | amount_usd | notes |` with categories
-`llm_api | infra | market_data | fees | other`.
+`llm_build | llm_run | infra | market_data | fees | other` (2026-09-07, operator: the Atlas dial's
+"money in the system" and "all-time up/down" count **running** costs only — `infra`, `market_data`,
+`fees`, `llm_run` (Steward, Quantbot, audits, Mentor drafts) — and exclude **building** costs:
+`llm_build` (Claude Code sessions, the operator's subscription). Rows written before this date as
+`llm_api` are building costs.)
 
 ## Standing subscriptions & services (D-046: free-tier-first until a demo needs more)
 

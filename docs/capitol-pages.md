@@ -60,11 +60,16 @@ where each number comes from.
 1. **The dial** "COMMONWEALTH ATLAS" at centre. Needle follows the cursor (red glow at rest);
    purple flash on a click that hits nothing; blue on a hit, then navigate. Touch devices: slow
    sweep between destinations; keyboard focus turns the needle.
-   **Centre reading = all-time profitability** (operator): green with a leading `+` if positive,
-   red with a leading `−` if negative; **click → breakdown dropdown**: trading P&L (live) · paper
-   P&L (shown, not counted) · trading costs (fees + slippage) · operating costs (Ledger: infra,
-   LLM, data) · **net**. Sources: Village attribution table, Bench shadow ledger, `ledger/`.
-   Today's honest value: about −$21 (operating costs only; no trades yet; estimate).
+   **Centre reading = money in the system** (operator, 2026-09-07): the total equity of the
+   trading accounts (deposits plus live trading P&L after fees and slippage, marked to market),
+   green if the system is up all-time, red if down, neutral at zero. **To its right, smaller: the
+   all-time up/down** (equity minus deposits minus *running* costs). **Click → breakdown**:
+   deposited · trading P&L (live, after costs) · running costs (VPS, data, operations API spend) ·
+   all-time up/down. **Building costs are excluded by definition** (Claude Code sessions, the
+   operator's subscription); the Ledger gets a `building` vs `running` split so the exporter can tell
+   them apart. **Paper P&L never appears on the dial** — it lives on Testing and Trading (operator
+   answer, 2026-09-07). Today's honest values: $0.00 in the system (RULES §6: no deposit until Phase
+   4 acceptance), ±$0.00, running costs −$6.
 2. **Seven destinations** on a ring (operator, 2026-09-06): Trading · Testing · Research ·
    Graveyard · Cryochamber · Data · Ledger. Filled disc = real content today; dashed = names what
    lights it. Costs folded into Data; Rules folded into Research; Quantbot is the chat box.
@@ -142,7 +147,7 @@ and verdict, its manifest. Reached from the scoreboard button and from Research.
 | Page element | Source | Freshness |
 |---|---|---|
 | Dial reading, breakdown | Village attribution + Bench ledger (Phase 5/6) + `ledger/` | exporter run (minutes); operating costs monthly |
-| Scoreboard marks | venue public price feed while a pod is live (Kraken public WS; Kalshi public REST) — a stated exception to "own origin only", data-only, no credentials; otherwise exporter snapshot | seconds (live) / minutes |
+| Scoreboard marks | **Plain version**: today the page only ever reads files from its own server, refreshed every few minutes. To make rows tick with prices, the page in the browser would also listen to the exchange's *public* price feed (the same feed any free chart site uses; no login, no keys) and revalue open positions locally. That is the "live-marks exception" — one extra read-only connection to a public source. Alternative without it: the server refreshes the snapshot every ~10 s. Operator to choose. | seconds (live) / minutes |
 | Positions, transactions | Supabase `fills`/`allocations` via the exporter | minutes |
 | Gates, verdicts, N | MLflow + Supabase `verdicts` via the exporter | minutes |
 | Recorder, QC, incidents | `ops/vps-status`, `data/qc` | 2 min / nightly |
@@ -150,6 +155,6 @@ and verdict, its manifest. Reached from the scoreboard button and from Research.
 
 ## Open design questions for the operator
 
-1. Dial breakdown: show paper P&L inside the dropdown (labelled, not counted), or only on Trading?
+1. ~~Dial breakdown: paper P&L?~~ Answered 2026-09-07: paper P&L only on Testing/Trading.
 2. Scoreboard filters: chips above the list, or a single dropdown?
 3. Cryochamber: its own page, or a tab inside Graveyard ("the dead and the frozen")?
