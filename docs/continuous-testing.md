@@ -62,9 +62,12 @@ is designed to produce *few, well-argued* candidates rather than many.
 
 ## What "automated but high-quality" means concretely
 
-- **Cadence**: the Mentors run weekly and may submit at most K = 5 drafts; the Warden runs nightly;
-  the operator may register manifests at any time. All three paths land in the same intake and the
-  same counter.
+- **Cadence** (operator, 2026-09-07: no weekly limit): the Mentors draft **continuously and without
+  limit**; drafts wait, ranked, in the Research page's waiting room at zero trial cost. **Promotion** into
+  the Arena is what is bounded — a pre-registered rubric auto-promotes a default of five per week (a
+  knob the operator can raise, with the resulting bar shown on the Testing page), and the operator can
+  promote any draft manually at any time. The Warden runs nightly. Everything promoted lands in the
+  same intake and the same counter (SPEC §10 v1.6, D-135).
 - **Quality gates before a test is even run**: a mechanism paragraph of at least 200 characters that
   names the counterparty; a predicted sign; kill criteria; a declared universe and horizon; a
   district whose data we actually have. A grammar draw that cannot produce these is discarded
@@ -79,7 +82,7 @@ is designed to produce *few, well-argued* candidates rather than many.
 | Idea | Becomes | What to expect |
 |---|---|---|
 | "I give the system a list of strategies to test" | Manifests through intake, batched; the Research page shows the roster and each one's state | Each one raises N; the Prosecutor will ask you for the mechanism, in writing |
-| "An agent constantly searches and produces strategies" | The Mentors (built) hosted by the Steward (Phase 6), weekly, K = 5, grammar-constrained, mechanism-required | Most drafts die; a few freeze with predicates; the Warden revives them when the world changes |
+| "An agent constantly searches and produces strategies" | The Mentors (built) hosted by the Steward (Phase 6), drafting continuously, grammar-constrained, mechanism-required; promotion budget default 5/week auto + unlimited manual | Most drafts die; a few freeze with predicates; the Warden revives them when the world changes |
 
 ## Where this shows up on the platform
 

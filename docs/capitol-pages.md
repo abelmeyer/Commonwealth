@@ -57,7 +57,7 @@ where each number comes from.
 ## 1. The Atlas (landing page) — `index.html`
 
 **Purpose**: orient in three seconds, then go somewhere. **Must show**:
-1. **The dial** "COMMONWEALTH ATLAS" at top-centre. Needle follows the cursor (red glow at rest);
+1. **The dial** at the centre of the page, with the words **"COMMONWEALTH ATLAS" together along the top of its ring** (operator, 2026-09-07). Needle follows the cursor (red glow at rest);
    purple flash on a click that hits nothing; blue on a hit, then navigate. Touch devices: slow
    sweep between destinations; keyboard focus turns the needle.
    **Centre reading = money in the system** (operator, 2026-09-07): the total equity of the
@@ -147,7 +147,7 @@ and verdict, its manifest. Reached from the scoreboard button and from Research.
 | Page element | Source | Freshness |
 |---|---|---|
 | Dial reading, breakdown | Village attribution + Bench ledger (Phase 5/6) + `ledger/` | exporter run (minutes); operating costs monthly |
-| Scoreboard marks | **Plain version**: today the page only ever reads files from its own server, refreshed every few minutes. To make rows tick with prices, the page in the browser would also listen to the exchange's *public* price feed (the same feed any free chart site uses; no login, no keys) and revalue open positions locally. That is the "live-marks exception" — one extra read-only connection to a public source. Alternative without it: the server refreshes the snapshot every ~10 s. Operator to choose. | seconds (live) / minutes |
+| Scoreboard marks | **Decided 2026-09-07: option A — the browser listens to the venues' public price feeds** (Kraken public WebSocket, Kalshi public REST), data-only, no keys; positions come from the snapshot, marks from the venue; the rule text in `docs/visual-layer.md` gains this stated exception (D-136). **Plain version**: today the page only ever reads files from its own server, refreshed every few minutes. To make rows tick with prices, the page in the browser would also listen to the exchange's *public* price feed (the same feed any free chart site uses; no login, no keys) and revalue open positions locally. That is the "live-marks exception" — one extra read-only connection to a public source. Alternative without it: the server refreshes the snapshot every ~10 s. Operator to choose. | seconds (live) / minutes |
 | Positions, transactions | Supabase `fills`/`allocations` via the exporter | minutes |
 | Gates, verdicts, N | MLflow + Supabase `verdicts` via the exporter | minutes |
 | Recorder, QC, incidents | `ops/vps-status`, `data/qc` | 2 min / nightly |

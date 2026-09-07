@@ -60,7 +60,7 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
 .dial .ring{fill:#0d111a;stroke:var(--line);stroke-width:1.5}
 .dial .tick{stroke:var(--ink-faint);stroke-width:1}
 .dial .tick.major{stroke:var(--ink-dim);stroke-width:1.5}
-.dial .title{font:600 13px var(--serif);letter-spacing:.32em;fill:var(--gold)}
+.dial .title{font:600 13px var(--serif);letter-spacing:.22em;fill:var(--gold)}
 .dial .reading{font:600 30px var(--serif);fill:var(--ink);font-variant-numeric:tabular-nums}
 .dial .reading.pos,.dial .updown.pos{fill:var(--ok)}.dial .reading.neg,.dial .updown.neg{fill:var(--bad)}.dial .reading.flat,.dial .updown.flat{fill:var(--ink-dim)}
 .dial .updown{font:600 12px var(--mono);font-variant-numeric:tabular-nums}
@@ -105,7 +105,7 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
 @media (max-width:640px){.brk{left:8px;right:8px;top:auto;bottom:70px;transform:none;min-width:0}.qb{right:8px;bottom:8px}.qb-box{width:calc(100vw - 16px);height:min(420px,70vh)}.score{position:static;width:auto;margin:10px 12px 0;border-radius:8px}header .proto{display:none}}
 </style>
 <div class="app">
-  <header><span class="brand">Commonwealth</span><span class="proto"><b>Prototype v2.1</b> — seven destinations, the profitability dial (click the number), scoreboard filters and dropdowns. Real state: five drafts, no capital deposited (RULES §6: $0 until Phase 4), no trades.</span><span class="asof">as of 2026-09-06 · git fa4288e</span></header>
+  <header><span class="brand">Commonwealth</span><span class="proto"><b>Prototype v2.3</b> — seven destinations, the profitability dial (click the number), scoreboard filters and dropdowns. Real state: five drafts, no capital deposited (RULES §6: $0 until Phase 4), no trades.</span><span class="asof">as of 2026-09-06 · git fa4288e</span></header>
   <main class="stage" id="stage">
   <section class="score" id="score" aria-label="Scoreboard">
     <h2><button type="button" class="sb-toggle" id="sbToggle" aria-expanded="true">Scoreboard</button><span>active: 0</span></h2>
@@ -126,8 +126,7 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
       <g class="dial" id="dial">
         <circle class="ring" cx="500" cy="350" r="128"/>
         <g id="ticks"></g>
-        <text class="title"><textPath href="#arcTop" startOffset="50%" text-anchor="middle">COMMONWEALTH</textPath></text>
-        <text class="title"><textPath href="#arcBot" startOffset="50%" text-anchor="middle">ATLAS</textPath></text>
+        <text class="title"><textPath href="#arcTop" startOffset="50%" text-anchor="middle">COMMONWEALTH ATLAS</textPath></text>
         <g id="pnlBtn" class="pnlbtn" role="button" tabindex="0" aria-expanded="false" aria-label="All-time profitability, click for the breakdown"><rect x="420" y="322" width="160" height="66" rx="8" fill="transparent"/><text class="reading flat" x="500" y="354" text-anchor="middle">$0.00</text><text class="readlab" x="500" y="374" text-anchor="middle">in the system</text><text class="updown flat" x="560" y="336" text-anchor="start">±$0.00</text></g>
         <g class="needle" id="needle" transform="rotate(0 500 350)"><path d="M 500,350 m 0,-58 l 7,-14 l -7,-40 l -7,40 z"/></g>
         <circle class="hub" cx="500" cy="350" r="5"/>

@@ -40,7 +40,9 @@ the operator's platform choice confirms it:
    needs anyway.
 2. **A zero-build static site** (`capitol/site/`): vanilla HTML/CSS/JS,
    inline SVG/canvas, **no CDNs, no bundler, no backend, no credentials in
-   the browser**. Read-only becomes *physical* — a site with no database
+   the browser**. *Two stated exceptions, dated: the Quantbot's same-origin proxy path
+   (D-131) and read-only connections to the venues' PUBLIC price feeds for live scoreboard
+   marks (D-136) — data in, never a key out.* Read-only becomes *physical* — a site with no database
    client cannot write, which is a strictly stronger posture than D-030's
    source-scan guard (which the exporter still gets, cloned from
    `tests/mission_control/test_readonly_guard.py`).
