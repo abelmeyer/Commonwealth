@@ -394,3 +394,15 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   Process note: the previous commit's message named D-135/D-136 before the entries existed (a script
   aborted mid-way); this commit carries them — the record is complete as of here.
 
+- **2026-09-07 (cont. 2)** — Operator: Atlas needle spun the long way past nine o'clock → prototype **v2.4**
+  (unwrapped angle; scoreboard and Quantbot clicks now count as hits), same URL, copied to
+  `docs/prototypes/`. **WRDS account requested** (pending approval; district decision still waits).
+  LSE read column by column from the site's footer (site blocked here; README 0.14.0 + PyPI + search
+  copies + D-134): 1s candles and the raw tick tape are real but top-of-book and venue-blind → **D-138**,
+  `docs/lse-site-map-2026-09-07.md`, C23 (print-match LSE crypto vs our Kraken trades; 1s depth test) and
+  C24 (Observatory cross-asset daily prices, `known_ts = event_ts + 1 day`); backtester/ML studio never for
+  tributes. Operator's "bar should only rise when a strategy beats it" → **D-137** declined with the
+  plain-language reason in `docs/continuous-testing.md`; gap found and queued: the code judges DSR once at
+  N-at-judgment and never re-checks alive tributes (C22). Testing brief + Prompt 3 gain the
+  "N at judgment · bar then · bar today · still clears" line. Bar multiplier corrected (≈2.1× from 10 to
+  1,000 trials, not 1.7×).

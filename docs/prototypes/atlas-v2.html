@@ -105,7 +105,7 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
 @media (max-width:640px){.brk{left:8px;right:8px;top:auto;bottom:70px;transform:none;min-width:0}.qb{right:8px;bottom:8px}.qb-box{width:calc(100vw - 16px);height:min(420px,70vh)}.score{position:static;width:auto;margin:10px 12px 0;border-radius:8px}header .proto{display:none}}
 </style>
 <div class="app">
-  <header><span class="brand">Commonwealth</span><span class="proto"><b>Prototype v2.3</b> — seven destinations, the profitability dial (click the number), scoreboard filters and dropdowns. Real state: five drafts, no capital deposited (RULES §6: $0 until Phase 4), no trades.</span><span class="asof">as of 2026-09-06 · git fa4288e</span></header>
+  <header><span class="brand">Commonwealth</span><span class="proto"><b>Prototype v2.4</b> — seven destinations, the profitability dial (click the number), scoreboard filters and dropdowns. Real state: five drafts, no capital deposited (RULES §6: $0 until Phase 4), no trades.</span><span class="asof">as of 2026-09-07 · git 0a5c77c</span></header>
   <main class="stage" id="stage">
   <section class="score" id="score" aria-label="Scoreboard">
     <h2><button type="button" class="sb-toggle" id="sbToggle" aria-expanded="true">Scoreboard</button><span>active: 0</span></h2>
@@ -209,11 +209,13 @@ var chips=document.getElementById("chips");["All","Live","Paper","D1","D3"].forE
 /* the needle: follows the pointer; red at rest, purple on a miss, blue on a hit */
 var state="idle",tmr=null;
 function svgPoint(ev){var pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;var m=svg.getScreenCTM();return m?pt.matrixTransform(m.inverse()):pt;}
-function aim(x,y){var deg=Math.atan2(y-CY,x-CX)*180/Math.PI+90;needle.setAttribute("transform","rotate("+deg.toFixed(1)+" "+CX+" "+CY+")");}
+var lastDeg=0; /* unwrapped angle: atan2 jumps 360° at nine o'clock; take the short way every time so the transition never spins the long way round */
+function aim(x,y){var deg=Math.atan2(y-CY,x-CX)*180/Math.PI+90;var d=(((deg-lastDeg)%360)+540)%360-180;lastDeg+=d;needle.setAttribute("transform","rotate("+lastDeg.toFixed(1)+" "+CX+" "+CY+")");}
 function setState(s,ms){clearTimeout(tmr);state=s;needle.setAttribute("class","needle"+(s==="idle"?"":" "+s));if(ms)tmr=setTimeout(function(){setState("idle");},ms);}
 function say(msg,cls){toast.textContent=msg;toast.className="toast on"+(cls?" "+cls:"");clearTimeout(toast._t);toast._t=setTimeout(function(){toast.className="toast";},1800);}
 stage.addEventListener("pointermove",function(ev){if(ev.pointerType==="touch")return;var p=svgPoint(ev);aim(p.x,p.y);});
 stage.addEventListener("pointerdown",function(ev){var p=svgPoint(ev);aim(p.x,p.y);});
+stage.addEventListener("click",function(ev){ if(ev.target.closest(".qb,.score,.pnlbtn")){var p=svgPoint(ev);aim(p.x,p.y);setState("hit",900);} },true); /* capture phase: the scoreboard and the Quantbot are navigable, so a click there is a hit even when the row stops the event */
 stage.addEventListener("click",function(ev){ if(ev.target.closest(".qb,.score,.toast,.brk,.pnlbtn"))return;brkSet(false); /* only empty space is a miss */
   setState("miss",650);say("Nothing there — the arrow points at the places you can open.","miss");});
 function hit(d){aim(d.x,d.y);setState("hit",900);say((d.state==="live"?"Opening ":"Not yet — ")+d.lab+(d.state==="live"?" · "+d.sub:" awaits "+d.await),"hit");}

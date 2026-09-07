@@ -97,7 +97,9 @@ Design the Testing page (the Arena & the Gauntlet). Show the global trial counte
 For each judged strategy: eight gates in order (LLM audit, purged CV, Deflated Sharpe, PBO, regime
 splits, plateau, Prosecutor, holdout) as PASS/FAIL/COND chips; raw Sharpe NEXT TO deflated Sharpe
 with N; the sweep-cell count; links to the Prosecutor and defence memos; holdout "not run" until
-graduation. Empty state today: "Awaits trial #1 (T-0002)." Never show a synthetic run as a result.
+graduation. For every strategy that is alive, a small four-part line: N at judgment · bar then ·
+bar today · still clears (yes/no) — the bar rises for everyone as N grows and an early pass is not
+permanent. Empty state today: "Awaits trial #1 (T-0002)." Never show a synthetic run as a result.
 ```
 
 ## Prompt 4 — Research

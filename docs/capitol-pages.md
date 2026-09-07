@@ -102,6 +102,8 @@ readable at 30px.
 **Must show**: each judged tribute's eight gates with PASS/FAIL/COND; **raw Sharpe next to
 deflated Sharpe with N**; PBO; plateau; regime table; Prosecutor/defence memo links; sweep cell
 count; the holdout status ("not run" until graduation). Global trial counter prominent.
+**Per alive tribute (D-137, C22)**: "N at judgment · bar then · bar today · still clears?" — the bar
+rises for everyone as N grows, and an early pass is not permanent; show it, never hide it.
 **Empty**: "Awaits trial #1 (T-0002)." Never show a synthetic run as a result.
 
 ## 4. Research — tributes, hypotheses, rules — `tributes.html` (exists; absorbs Rules)
