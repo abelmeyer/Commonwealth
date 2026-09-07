@@ -57,7 +57,7 @@ where each number comes from.
 ## 1. The Atlas (landing page) — `index.html`
 
 **Purpose**: orient in three seconds, then go somewhere. **Must show**:
-1. **The dial** "COMMONWEALTH ATLAS" at centre. Needle follows the cursor (red glow at rest);
+1. **The dial** "COMMONWEALTH ATLAS" at top-centre. Needle follows the cursor (red glow at rest);
    purple flash on a click that hits nothing; blue on a hit, then navigate. Touch devices: slow
    sweep between destinations; keyboard focus turns the needle.
    **Centre reading = all-time profitability** (operator): green with a leading `+` if positive,
