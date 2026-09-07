@@ -64,7 +64,7 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
 .dial .reading{font:600 30px var(--serif);fill:var(--ink);font-variant-numeric:tabular-nums}
 .dial .reading.pos{fill:var(--ok)}.dial .reading.neg{fill:var(--bad)}
 .pnlbtn{cursor:pointer}.pnlbtn:hover .readlab,.pnlbtn:focus-visible .readlab{fill:var(--gold)}.pnlbtn:focus{outline:none}
-.brk{position:absolute;left:50%;top:50%;transform:translate(-50%,86px);background:rgba(13,17,26,.97);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:290px;display:none;z-index:4;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.brk{position:absolute;left:50%;top:50%;transform:translate(150px,-50%);background:rgba(13,17,26,.97);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:290px;display:none;z-index:4;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .brk.on{display:block}
 .brk h3{margin:0 0 6px;font:600 11px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint)}
 .brk .r{display:flex;justify-content:space-between;gap:16px;padding:4px 0;font-size:13px;color:var(--ink-dim);border-top:1px solid var(--line-soft)}
@@ -101,7 +101,7 @@ svg{width:100%;height:100%;display:block;touch-action:manipulation}
 .qb-in input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);font:13px var(--sans)}
 .qb-in button{background:var(--bg-raise);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 12px;font:13px var(--sans);cursor:pointer}
 .qb-in input:focus-visible,.qb-in button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
-@media (max-width:640px){.qb{right:8px;bottom:8px}.qb-box{width:calc(100vw - 16px);height:min(420px,70vh)}.score{position:static;width:auto;margin:10px 12px 0;border-radius:8px}header .proto{display:none}}
+@media (max-width:640px){.brk{left:8px;right:8px;top:auto;bottom:70px;transform:none;min-width:0}.qb{right:8px;bottom:8px}.qb-box{width:calc(100vw - 16px);height:min(420px,70vh)}.score{position:static;width:auto;margin:10px 12px 0;border-radius:8px}header .proto{display:none}}
 </style>
 <div class="app">
   <header><span class="brand">Commonwealth</span><span class="proto"><b>Prototype v2.1</b> — seven destinations, the profitability dial (click the number), scoreboard filters and dropdowns. Real state: five drafts, no trades, −$21 of operating costs.</span><span class="asof">as of 2026-09-06 · git fa4288e</span></header>
