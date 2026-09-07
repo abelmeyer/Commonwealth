@@ -138,3 +138,4 @@ happen, as far as every other session and every future session is concerned.
 - 2026-09-06 — INTEGRATOR (scout session): PR #128 opened (D-129..D-132, SPEC v1.6, RULES Amendment 6, Round 14 CB charter). Nothing run on the VPS.
 - 2026-09-06 — OPERATOR: `python3 tools/lse_probe.py` on the home node ✅ ran clean (screenshot pasted): DELISTED FAIL, VENUE FAIL, CALENDAR PASS, PIT PASS, MACRO FAIL, ALLOWANCE UNKNOWN → D-134. `.env` still has LSE_API_KEY twice (dedupe block re-issued with step-by-step).
 - 2026-09-06 — OPERATOR: `.env` dedupe block ran → printed **0** (both LSE_API_KEY lines were placeholders; the working key lived only in that Terminal's environment). `.env` now has no LSE key; TextEdit re-add steps issued.
+- 2026-09-07 — OPERATOR: LSE API key regenerated on the vendor site and re-entered in the home-node `.env` via TextEdit ✅ (`grep -c` → 1). Old key (exposed in a chat screenshot) is dead.

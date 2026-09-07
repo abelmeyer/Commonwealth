@@ -383,4 +383,14 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   paper P&L only on Testing/Trading; prototype + brief updated. `docs/continuous-testing.md` written (how the
   Mentor/Warden loop answers "constantly test new and revived strategies"). Operator's LSE key appeared in a
   pasted screenshot → rotation advised; `.env` now holds one key line.
+- **2026-09-07 (cont.)** — Operator: LSE key regenerated and re-entered (`.env` has one key line); dial edit
+  clarified (title arc at the top, dial centred); live marks = A (public feeds); **no weekly Mentor limit →
+  D-135 "unbounded drafting, bounded registration"** (SPEC §10 v1.6); Atlas landing decisions → D-136.
+  `docs/design-prompts.md` written: Prompt 0 (rules) + six copy-paste page prompts for Claude Design.
+  WRDS: Duke page shows the standing summer banner; eligibility text says masters/undergrads need a
+  Duke course or an RA role in summer, year-round otherwise — registration guidance issued (faculty
+  sponsor named in the request). Morgan Stanley: no public quant/data resources (Lag-Llama is a
+  forecasting model, not data); friend = memo reader / mentor, compliance boundary noted. Prototype v2.3.
+  Process note: the previous commit's message named D-135/D-136 before the entries existed (a script
+  aborted mid-way); this commit carries them — the record is complete as of here.
 

@@ -109,7 +109,10 @@ count; the holdout status ("not run" until graduation). Global trial counter pro
 **Must show**: the slate of twelve hypotheses with district, predicted sign and status (registered ·
 in arena · judged · cryo · graveyard); the tribute roster with mechanism paragraphs verbatim; the
 pre-registration record: RULES §1 holdout summary and the amendment list with dates (folded from
-Rules); later, Mentor drafts. **Empty**: nothing — this page has real content today.
+Rules); and **the waiting room** (D-135): Mentor drafts not yet promoted, ranked by the promotion
+rubric, each showing what promoting it would cost (N → N+1 and the bar that implies) — display only;
+promotion itself happens through intake. **Empty**: the waiting room is empty until the Mentors run;
+the rest of the page has real content today (twelve hypotheses, five drafts, six amendments).
 
 ## 5. Graveyard — `killwall.html` (exists)
 
