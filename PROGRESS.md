@@ -406,3 +406,15 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   N-at-judgment and never re-checks alive tributes (C22). Testing brief + Prompt 3 gain the
   "N at judgment · bar then · bar today · still clears" line. Bar multiplier corrected (≈2.1× from 10 to
   1,000 trials, not 1.7×).
+- **2026-09-08** — Design round. Operator paused everything else. Answered (in `docs/design-prompts.md`):
+  `/design-sync` needs a design-system bundle the Capitol does not have (vanilla CSS, no React) → build a
+  plain-HTML preview bundle, operator runs the sync on the home node; hand-off back via "Send to Claude
+  Code Web". The video's seven skill collections cloned and read from source (all MIT): **adopt** Emil
+  Kowalski `animate`/`review-animations`, Jakub Krehel `better-*`/`interface-review`/`break`, Meng To
+  `no-ai-design-slop`/`audit-ai-design-slop`, Owl-Listener `visual-critique`; **reference** tastemaker
+  (fetches assets/registries, writes style-lock files); **skip** garden `web-design-engineer`
+  (React/CDN, "stunning over functional"), elaya `landing-page-design` (until the Phase 8 public page),
+  Meng To's 81 effect recipes. Operator asked to make their own design system → yes: native Claude Design
+  system seeded from the Capitol tokens; `capitol.css` stays the single source of truth; three guard-rails
+  (tone meanings, dark-first by decision, system fonts or a one-line self-hosted-woff2 amendment).
+  D-139 (adoptions) waits on the operator's "adopt".

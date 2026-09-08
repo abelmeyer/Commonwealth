@@ -172,6 +172,10 @@ better than a link or a PNG.
 
 ### 2. The skills from the video — read from their source texts, judged against our rules
 
+*Correction, 2026-09-08: the video's actual roster is the seven collections in the next section (the
+operator supplied the links). The five below came from the creator's written guide; the verdicts on
+them stand.*
+
 The video could not be watched from this environment; the creator's companion guide names five:
 Anthropic `frontend-design`, Vercel `web-design-guidelines`, "Taste Skill", `ui-ux-pro-max`, and
 Anthropic `artifacts-builder`. Three primary `SKILL.md` texts were read. First, one fact that
@@ -194,3 +198,96 @@ do not go into the repo's `.claude/skills` unless the operator wants them projec
 **The pipeline, in one line**: Claude Design (Prompt 0 or the synced design system) decides the
 layout → "Send to Claude Code Web" hands it over → `frontend-design`'s process guides the build in
 `capitol/site/` → `web-design-guidelines` audits it → you review it on the phone.
+
+## The seven skill collections from the video, read from source (2026-09-08)
+
+All seven repos were cloned and their `SKILL.md` files read (not the video, which is blocked here).
+All seven are MIT-licensed. Verdicts are against the Capitol's rules: vanilla static site, no CDN,
+no framework, no external font or asset (D-118); honest-empty states; every number with provenance;
+one meaning per tone; dark-first by decision.
+
+| Collection | What is in it | Take | Leave |
+|---|---|---|---|
+| **Emil Kowalski `skills`** ([repo](https://github.com/emilkowalski/skills)) — 12 skills, Vercel/Linear pedigree | A motion discipline: `animate` (first question: *should this animate at all?* — a frequency table; keyboard-triggered and 100+/day actions never animate; exact curves and durations; reduced motion ships with the animation), `review-animations` (ten standards, UI under 300 ms, `ease-out` on entrances), `find-animation-opportunities` (read-only, rejects most candidates), `emil-design-eng` (the philosophy, with a Before/After review table) | **Adopt** `animate` + `review-animations` for the Capitol's few motions (needle, node glow, toast, chat box, scoreboard rows). It will ask whether the live-node "breathe" glow should animate at all — a fair question | `ask-sonner`, `pick-ui-library`, `animate-expo`, `write-swift` (React/RN/Swift) |
+| **Jakub Krehel `skills`** ([repo](https://github.com/jakubkrehel/skills)) — 11 skills, interfaces.dev | `better-typography` (type scale, `font-variant-numeric: tabular-nums`, wrapping, truncation — our pages are mostly numbers), `better-ui` (exact values: press scale 0.96, transition only what changes, concentric radii), `better-accessibility` (native elements first, visible focus, two walks: keyboard-only then screen reader), `better-colors`, `better-layout`, `better-writing`, `better-interface` (one combined review), `interface-review` (reviews a diff), **`break`** (renders one component in *every* state on a temporary page), `variant` (three deliberately different versions behind a picker) | **Adopt — the best fit of the seven.** `break` is the honest-empty proof: every element rendered as empty, unavailable, stale, live, side by side. `better-interface` is the review before a page is called done. Tailwind/React are mentioned but every rule has a plain-CSS form | nothing |
+| **tastemaker** ([repo](https://github.com/codeswithroh/tastemaker)) | Generates a palette and type pairing per project, locks it in `.tastemaker/style-lock.md` (+ `decisions.log`, `~/.tastemaker/profile.md`), then **sources real assets**: icons from api.iconify.design, photos from Pixabay/Openverse, components from shadcn registries (KokonutUI, Watermelon, bklit), GSAP/anime starters from cdnjs/jsdelivr. 29 scripts. Has an `audit` mode (`anti_slop_scan.py`, `check_contrast.py --matrix`) | **Reference only; not for the Capitol.** Its whole method — derive a style, fetch assets, pull registries — is what D-118 forbids, and its style lock would be a second source of truth beside `capitol.css`. Its contrast-matrix script is a decent second validator | everything that writes into the repo or reaches the network |
+| **garden-skills** ([repo](https://github.com/ConardLi/garden-skills)) — 5 skills | Four are off-topic (web-video presentation, GPT-Image-2, knowledge-base retrieval, article layout; Chinese-language). `web-design-engineer`: HTML/CSS/JS/**React**, "the bar is *stunning*, not functional", style recipes (Linear, Aesop, MUJI), brand-asset protocol, verify-facts-first | **Skip.** Its premise is the opposite of the Capitol's (ours: every number carries provenance; honest before stunning), and it reaches for React and CDNs | all |
+| **elaya `ai-design-skills` / landing-page-design** ([repo](https://github.com/elayadesign/ai-design-skills)) | A conversion landing-page system: one offer → one audience → one action; intake; above-the-fold recipe (headline, subhead, CTA, proof, hero); then a strict visual system | **Skip for now.** None of the eight Capitol pages is a pitch. The one landing page this project will ever have is the public "about" page at Phase 8 — read it then | all, until Phase 8 |
+| **Meng To `Skills`** ([repo](https://github.com/MengTo/Skills)) — 132 skills: 81 web-design recipes, 20 game dev, 19 Codex workflows, 1 UI, 2 media | The three that matter are in `agent-skills/ui/`: **`no-ai-design-slop`** (a passive gate: "slop is a choice made by reflex, not for the product"; hierarchy before labels; *do not manufacture proof*; honest placeholders; a removal test for every suspect element), **`audit-ai-design-slop`** (evidence-backed, no score, never re-prescribes a font or palette), `design-first-ui-prompting` (a prompt skeleton: GOAL / FORMAT / LAYOUT / … — what Prompt 0 already is) | **Adopt** the two slop skills: one runs while building, the other reviews screenshots. Their "product truth" rule is our doctrine in a designer's words | the 81 effects and themes (WebGL lasers, Three.js scroll worlds, glass clocks, green-tech systems): libraries and looks the Capitol cannot ship |
+| **Owl-Listener `designer-skills`** ([repo](https://github.com/Owl-Listener/designer-skills)) — 111 skills in 8 plugins, marketplace install | Team-scale design practice: research, ops, strategy, systems, interaction, prototyping, UI, and **`visual-critique`** (7 skills: hierarchy, typography, colour, composition, density, affordance, brand consistency — each returns Observation / Problem / Fix with pass · minor · major). Runtime scripts are repo maintenance only; nothing reaches the network | **Adopt the `visual-critique` plugin** as the review lens for a Claude Design artboard or a built page (it is written for critiquing a rendered screen). Reference `ui-design/data-visualization` and `dark-mode-design` (basic, but sound) | research, ops, strategy, toolkit plugins (design-org process) |
+
+**The pipeline with these seven (replaces the earlier one-liner):**
+
+1. **Decide the layout in Claude Design** with Prompt 0 + the page prompt (or, once it exists, the
+   synced Commonwealth design system).
+2. **Build in Claude Code** with `no-ai-design-slop` running as the gate, Anthropic
+   `frontend-design`'s two-pass process, `animate` for any motion, `better-typography` and
+   `better-ui` values.
+3. **Prove the states**: `break` renders every element in every state (empty, unavailable, stale,
+   paper, live) on one page — the honest-empty language, checked visually.
+4. **Review**: `better-interface` on the diff, `review-animations` on the motion, then
+   `audit-ai-design-slop` and `visual-critique` on screenshots (desktop and phone).
+5. You review on the phone over Tailscale.
+
+Where they live: the integrator clones the four adopted repos into the session scratchpad at each
+build session and reads the adopted `SKILL.md` files from source; nothing is vendored into this repo
+(the collections update weekly; a copy would go stale). Installing on the home node is **optional**
+and only useful if you want to run the review skills yourself. If you do, this is the block (home
+node, one line, expected output: the list of installed skill folders):
+
+```
+mkdir -p ~/.claude/skills && cd /tmp && rm -rf ds-emil ds-jakub ds-meng && git clone -q --depth 1 https://github.com/emilkowalski/skills ds-emil && git clone -q --depth 1 https://github.com/jakubkrehel/skills ds-jakub && git clone -q --depth 1 https://github.com/MengTo/Skills ds-meng && cp -r ds-emil/skills/animate ds-emil/skills/review-animations ds-emil/skills/find-animation-opportunities ds-jakub/skills/better-* ds-jakub/skills/interface-review ds-jakub/skills/break ds-meng/agent-skills/ui/no-ai-design-slop ds-meng/agent-skills/ui/audit-ai-design-slop ~/.claude/skills/ && ls ~/.claude/skills
+```
+
+Owl-Listener's collection installs from inside Claude Code instead (home node, inside `claude`,
+then choose **visual-critique** under `/plugin` → Discover):
+
+```
+/plugin marketplace add Owl-Listener/designer-skills
+```
+
+## Making your own design system (operator question, 2026-09-08)
+
+*"Can I also create my own design system for this app so it matches exactly what I want?"* Yes,
+and it is the right way to do it. Two things are true at once:
+
+- **Claude Design can hold a design system natively** (the "Design systems" pane in your
+  screenshot — colour + type pairing, components, animation). You do not need `/design-sync` for
+  that: create one in the app, name it **Commonwealth**, set it as the org default, and every canvas
+  you make starts from it. Start it from the Capitol's current tokens (paste-able below) and then
+  change whatever you want.
+- **The shipped site has exactly one source of truth: `capitol/site/css/capitol.css`.** Whatever you
+  decide in Claude Design becomes a dated change to that file, made by the integrator, and recorded
+  (D-118 fixed the current choices, so changing them is a decision, not a drift). Then the prototype
+  and every page follow. The `/design-sync` bundle, when built, keeps the two mirrored automatically.
+
+Three things to know before you change them, so "exactly what I want" does not collide with a rule
+that is there for a reason:
+
+1. **Meanings are not styling.** The seven tones each mean one thing everywhere (ok, warn, bad,
+   live, empty, unavailable, hollow): you can change their colours, but not merge two meanings into
+   one colour — `empty` (the source works, holds nothing yet) and `unavailable` (we could not look) must
+   stay distinguishable, and `hollow` must read as visibly emptier than `filled`.
+2. **Dark-first is a recorded choice, not a law.** A light theme is possible, but it needs a
+   decision and a full second palette; a half-translated light mode breaks the honest-empty language.
+3. **Fonts: system faces only, today** (D-118: no external URL, no `@font-face`). If you pick a
+   Google Font in Claude Design, the built site cannot use it under the current rule. Two options:
+   choose from faces that ship with macOS/iOS/Windows (Iowan Old Style, Palatino, Georgia, Charter,
+   New York, Avenir, Helvetica Neue, SF Mono, Menlo), or ask for an amendment that allows **one
+   self-hosted `.woff2` served from our own origin** — that keeps the no-CDN spirit and would be a
+   one-line decision. Say which and it is recorded.
+
+Paste this into Claude Design when creating the system (it is the current Capitol; edit freely):
+
+```
+Design system: Commonwealth. Dark-first, committed (no light mode).
+Background #07090e · panel #0d111a · raised #121826 · line #1e2532 · soft line #161c28.
+Text #e9edf5 · secondary text #98a3b9 · faint text #616d85. Accent gold #d9b46a; warm accent #e08a4c.
+Tones, one meaning each: ok #57c98a · warn #e2a83f · bad #e2635f · live #57c98a · empty #7f8da8 ·
+unavailable #a97ee0 · neutral #8d99b0 · filled #cfd8ea · hollow #55617a.
+Needle: rest #ff5a5a · miss #a97ee0 · hit #5aa9ff.
+Type: display/headings Iowan Old Style → Palatino → Georgia (weight 500, headline clamp 28–44px);
+body system sans 16px; numbers monospace with tabular figures. Radius 10px; gap 20px.
+Empty is a state, not a blank: hollow dashed outline + "no record" label. Every number shows its
+source and as-of time in small mono text.
+```
