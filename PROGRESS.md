@@ -418,3 +418,11 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   system seeded from the Capitol tokens; `capitol.css` stays the single source of truth; three guard-rails
   (tone meanings, dark-first by decision, system fonts or a one-line self-hosted-woff2 amendment).
   D-139 (adoptions) waits on the operator's "adopt".
+- **2026-09-08 (cont.)** — Operator: "install and use these for the design" → **D-139**: 39 skills vendored
+  into `.claude/skills/` (MIT; `THIRD_PARTY.md` with commits + invocation policy; tastemaker /
+  web-design-engineer / landing-page-design user-invoked only). First audit run on the Atlas
+  (`docs/design-audit-2026-09-08.md`): 16 findings, 9 fixed → **prototype v2.5** (phone layout rebuilt: labels
+  13 px not 6 px; overlays exclusive; keyboard rows; chip hit areas; faint-text contrast 5.4:1; copy), 2 pass,
+  3 taste calls for the operator (breathe glow, purple miss = unavailable tone, caps/dot chrome). Operator asked
+  what Claude Design is for → answered in `docs/design-prompts.md` (optional; a click-to-edit canvas, not the
+  design system; skills give the lift). Operator's WRDS/district/LSE items still paused by request.

@@ -291,3 +291,31 @@ body system sans 16px; numbers monospace with tabular figures. Radius 10px; gap 
 Empty is a state, not a blank: hollow dashed outline + "no record" label. Every number shows its
 source and as-of time in small mono text.
 ```
+
+## Do you need Claude Design at all? (operator question, 2026-09-08)
+
+*"I know it's to make a design system but I don't know how using it will help if I am already
+building the platform here. What is the benefit?"*
+
+Honest answer: **it is optional, and for this project the benefit is one specific thing.** Claude
+Design is a visual canvas. Its value is not the design system (that is a side feature — `capitol.css`
+already is our design system). Its value is that **you can move things by clicking** instead of
+describing them in words and waiting for a rebuild. The dial title took three prototype rounds to
+land ("top centre" versus "along the ring"); on a canvas you would have dragged it once. It also
+shows variants side by side and exports PNGs for anyone else who needs to see the plan.
+
+What it does *not* do: it does not build the platform, run the skills, or know the data. Everything
+it produces still comes back here to be built in `capitol/site/`, honestly empty, with provenance.
+
+So the choice is only about how you want to *decide layouts*:
+
+- **Words and screenshots, here** — I publish a prototype (like the Atlas), you react in a sentence
+  or a marked-up screenshot, I iterate. Slower per round, nothing to learn, one tool.
+- **A canvas you can nudge** — I can publish the same page as a design canvas (the `design` skill in
+  this session) that you edit by clicking; or you use Claude Design itself with Prompt 0. Faster when
+  the change is spatial ("move this, shrink that").
+
+Recommendation: keep working in words and screenshots for now; ask for a canvas the first time a
+page needs spatial back-and-forth. Skip `/design-sync` entirely unless you start designing in Claude
+Design regularly — the bundle only pays off then. The installed skills (previous section) are where
+the quality lift actually comes from, and they run here.
