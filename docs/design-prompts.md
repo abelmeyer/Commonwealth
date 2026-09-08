@@ -133,3 +133,64 @@ by month and category: LLM-run, infra, data, fees; the standing subscriptions ta
 LLM spend against the $100/month × 3 hardware gate; the running-cost line that feeds the Atlas
 dial). Both pages have real content today.
 ```
+
+## Connecting Claude Design to Claude Code, and the outside design skills (2026-09-08)
+
+*Operator's two questions: should Claude Code be connected to Claude Design via the "Use Claude
+Code to upload your components" dialog (`/design-sync`)? And which of the design skills from the
+"Insane Claude Design Skills You Need To Actually Build Beautiful Sites" video should we use?*
+
+### 1. `/design-sync` — yes, but not by pointing it at the repo today
+
+What the dialog does: it reads a **design-system package** (design tokens + React components) from
+a folder on your machine and uploads preview cards into a Claude Design *design system* for the
+org. After that, every design you make in Claude Design starts from the real palette, type and
+components instead of from Prompt 0's description of them. That is worth having.
+
+What it would find in our repo today: nothing it recognises. The Capitol is vanilla HTML/CSS/JS by
+decision (D-118): one token file, `capitol/site/css/capitol.css`, and no React components. And it
+cannot be run from a remote session at all — it needs an interactive Claude Code on your machine
+(the dialog says so; the remote tool confirms it).
+
+The path: the integrator builds a small **design-system bundle** — plain HTML preview cards (the
+format the sync actually uploads) for Colors, Tones (ok / warn / bad / live / empty / unavailable /
+hollow, each meaning exactly one thing), Type, Spacing, and the components the prototype already
+has (scoreboard row, chips, destination node, the dial, the chat box, the toast, buttons, the
+provenance line under every number). Then, on the home node:
+
+```
+cd ~/Commonwealth/capitol/design-system && claude
+```
+
+and type `/design-sync` yourself at the prompt. Roughly an hour of build on the integrator's side,
+one command on yours. Sequence: it is not needed for the first Atlas artboards (Prompt 0 covers
+them); it pays from the second page onward and for anyone else who designs for the project.
+
+Hand-off in the other direction: when a design is done in Claude Design, use **"Send to Claude
+Code Web"** on the canvas — it seeds the design files into the Claude Code session, which is
+better than a link or a PNG.
+
+### 2. The skills from the video — read from their source texts, judged against our rules
+
+The video could not be watched from this environment; the creator's companion guide names five:
+Anthropic `frontend-design`, Vercel `web-design-guidelines`, "Taste Skill", `ui-ux-pro-max`, and
+Anthropic `artifacts-builder`. Three primary `SKILL.md` texts were read. First, one fact that
+changes how to use any of them: **Claude Design does not run Claude Code skills.** Skills act when
+Claude Code writes the HTML/CSS. So they belong to the *build* step, not the canvas step.
+
+| Skill | What it is | Verdict for the Capitol |
+|---|---|---|
+| **`frontend-design`** ([anthropics/skills](https://github.com/anthropics/skills)) | Anthropic's taste-and-process skill: ground the design in the subject, plan a compact token system, **critique the plan against the generic AI defaults before building**, spend boldness in one place, write real copy, treat empty states as "an invitation to act" | **Adopt** for every page build. It matches the Capitol's doctrine (one memorable element — the dial; honest-empty states). One caveat: its list of "AI tells" includes things the Capitol chose on purpose (near-black ground, monospace for data, small-caps labels). The skill says the brief's words win, so Prompt 0 must state those as choices — and it is a fair prompt to drop the ones that are decoration (a "→" on every button, dot-joined meta strings) and keep the ones that carry information (mono = tabular numbers, hollow = empty) |
+| **`web-design-guidelines`** ([vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills)) | An **audit**: reviews UI code against Vercel's Web Interface Guidelines (focus rings, contrast, touch targets, reduced motion, form errors) and prints `file:line` findings; fetches the rule list from Vercel's repo at run time | **Adopt** as the last step on each built page, never as a generator |
+| **`ui-ux-pro-max`** ([nextlevelbuilder](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)) | A searchable database (styles, palettes, font pairings, 119 UX rules) plus a generator that writes a `design-system/MASTER.md` into the project | **Reference only.** We already have a design system (`capitol.css`, validated palette); its generator would create a second source of truth. Its UX checklist (4.5:1 contrast, 44 px targets, no hover-only, reduced motion) is good, and the Vercel audit covers most of it. Do not let it write into the repo |
+| **`artifacts-builder`** (anthropics/skills) | Scaffolds React + Tailwind + shadcn artifacts | **Reject** for the Capitol: D-118 is vanilla static, no build, no CDN. Pages made this way could not ship |
+| **"Taste Skill"** | Repo not identified with confidence | **Do not install** anything whose `SKILL.md` we have not read. A skill is instructions that run in your Claude Code with your permissions |
+
+Where to install the two adopted skills: in the Claude Code on the machine that builds the pages
+(the integrator applies `frontend-design`'s two-pass process by hand already — its text has been
+read — and the Vercel audit runs on `capitol/site/*.html` before each page is called done). They
+do not go into the repo's `.claude/skills` unless the operator wants them project-wide.
+
+**The pipeline, in one line**: Claude Design (Prompt 0 or the synced design system) decides the
+layout → "Send to Claude Code Web" hands it over → `frontend-design`'s process guides the build in
+`capitol/site/` → `web-design-guidelines` audits it → you review it on the phone.

@@ -19,7 +19,8 @@ where each number comes from.
 1. **Brief** (this file): the integrator and operator agree the section for a page.
 2. **Design**: the operator opens Claude Design with the section text as the prompt and the
    constraints below; produces desktop and phone artboards, *including the empty states*.
-3. **Hand-off**: the operator shares the canvas (or exports PNG/PDF) here.
+3. **Hand-off**: the operator uses **"Send to Claude Code Web"** on the canvas (seeds the design
+   files into the session), or shares the canvas link / exports PNG/PDF here.
 4. **Build**: the integrator implements it in `capitol/site/` — vanilla HTML/CSS/JS, inline SVG,
    deterministic, tested — and the exporter grows whatever snapshot the page needs.
 5. **Review**: the operator opens it on the phone over Tailscale; differences are logged as
