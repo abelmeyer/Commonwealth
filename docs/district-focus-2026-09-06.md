@@ -2,7 +2,7 @@
 title: "Which district first? Data cost, trading access and edge at our size — analysis and recommendation"
 date: 2026-09-06
 type: analysis
-status: recommendation awaiting the operator's word (becomes a DECISIONS entry on ratification)
+status: RATIFIED 2026-09-10 as DECISIONS D-143 ("D3 + D2"); the D-135 number named below was taken meanwhile
 related: [D-007, D-032, D-036, D-063, D-116, D-122, D-127, D-130, D-134, RULES §3, RULES §6, SPEC §4, SPEC §14]
 ---
 
@@ -122,4 +122,9 @@ never a runtime import. Nothing more is publicly unlocked; there is no free deve
 
 Decision requested: "D3 live + D2 research via WRDS" (or an alternative) → DECISIONS D-135; D-007's
 EODHD path becomes the fallback if the account is refused.
+
+**Outcome (2026-09-10).** The operator chose "D3 + D2". Recorded as **D-143** (D-135 had been used by
+the Mentors' cap on 2026-09-07); the WRDS account was approved the same day (D-142). One change from
+the recommendation above: the operator also asked to focus the VPS on the traded district, so the D1
+recorder on the VPS is paused rather than kept running in the background.
 

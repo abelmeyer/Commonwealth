@@ -464,3 +464,11 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   Kalshi D3 poller, Capitol export/serve, status timer); focusing it is a one-unit stop once the operator
   names the district — **D-135 still open**. Next: operator runs the two WRDS blocks and pastes the
   inventory; then the D2 universe loader replaces `config/d2_universe.yaml`'s fixture.
+- **2026-09-10 (cont. 4)** — Operator: "I like D3 + D2" → **D-143** (SPEC v1.7 §4/§19): D3 Kalshi primary live,
+  D2 research on WRDS/CRSP (D-142), D1 recorded → Arena with live deferred; the VPS is focused on D3 (stop +
+  disable `commonwealth-recorder`; block issued, awaiting the operator's run and paste). WRDS Block 1 on the
+  home node failed on `requirements-wrds.txt` (checkout without the branch) but wrote `WRDS_USERNAME`;
+  re-issued with the branch fetch folded in. **Next actions:** (a) operator runs the VPS focus block → log the
+  hour the recorder stopped; (b) operator runs the WRDS block → paste the inventory → D2 universe loader
+  replaces `config/d2_universe.yaml`'s fixture; (c) **C25** teach QC/Health that a deliberately paused D1 feed is
+  `expected: false` so the board does not alarm for a decision; (d) PR for this branch when the operator says.
