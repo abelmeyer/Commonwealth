@@ -341,6 +341,31 @@ Empty is a state, not a blank: faint dashed outline + "no record". Every number 
 and as-of time in small mono text. Strategy rows: name, then chips (family, district, state).
 ```
 
+## Reading a Claude Design project from Claude Code (2026-09-10)
+
+The design canvas lives at `claude.ai/design`; this repo reads it through the **claude_design MCP
+server**, configured at project scope in `.mcp.json` (committed, because the cloud container is
+ephemeral — a user-scoped server would vanish with the container):
+
+```json
+{"mcpServers":{"claude_design":{"type":"http","url":"https://api.anthropic.com/v1/design/mcp"}}}
+```
+
+Adding the config is all that can be done from inside a session. Two steps are the operator's,
+because both need a human at the prompt:
+
+1. **Approve** the new project server — Claude Code asks on the next start, or type `/mcp` and
+   approve `claude_design` there.
+2. **Authenticate** — `/mcp` → `claude_design` → Authenticate, or `/design-login` if the server
+   asks for the dedicated design authorization instead.
+
+Until both are done, the MCP tools are absent and `DesignSync` refuses with an authorization
+error; fetching a `claude.ai/design/p/<id>` URL directly returns 403. The fallbacks, in order:
+Claude Design's **"Send to Claude Code Web"** (seeds the project files into a Code workspace), or
+exported PNGs pasted into the chat.
+
+Project in use: `1d2a7c2b-feb2-4d71-a9c7-5de171c9e3d4` — the six page designs.
+
 ## Do you need Claude Design at all? (operator question, 2026-09-08)
 
 *"I know it's to make a design system but I don't know how using it will help if I am already
