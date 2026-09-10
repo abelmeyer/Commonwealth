@@ -472,3 +472,15 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   hour the recorder stopped; (b) operator runs the WRDS block → paste the inventory → D2 universe loader
   replaces `config/d2_universe.yaml`'s fixture; (c) **C25** teach QC/Health that a deliberately paused D1 feed is
   `expected: false` so the board does not alarm for a decision; (d) PR for this branch when the operator says.
+- **2026-09-10 (cont. 5)** — Two operator-visible failures, one cause: blocks used `git checkout` where they
+  needed `git pull --ff-only`, so the home node ran three-commit-old code (missing `requirements-wrds.txt`,
+  pre-port Atlas) and a stale `http.server` held port 8765 → **D-145**, blocks rewritten in
+  `docs/runbook.md` (§ "Update the home node to a branch", § "Look at the Capitol on the home node").
+  Atlas re-cut as a faithful port of the operator's `Atlas.dc.html` canvas (stages, dial, letters arc,
+  door angles, scoreboard, sheets — every number still a snapshot value or a RULE). **D-144**: the VPS
+  keeps recording crypto as **trades only** (`config/d1_universe.yaml`); the book channel is off because
+  our own QC refuses it (D-114/D-128 crossed books) and it is what filled the disk twice — D1/D2/D3 are
+  each doing something real for $0 extra; the $12 resize waits for a book-dependent tribute.
+  **Ledger** ported from `Ledger.dc.html` (three-column grid, gauge geometry r=104/20 ticks, the
+  running-cost line with its items, the canvas's phone order). **Next:** Research, Data, Testing,
+  Graveyard, Trading from their canvases; operator runs the WRDS, Capitol and VPS blocks.

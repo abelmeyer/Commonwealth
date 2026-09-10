@@ -55,8 +55,8 @@
 
   /** The crumb each star-map page shows after ATLAS. */
   var PAGE_TITLES = {
-    trading: "TRADING", testing: "TESTING", research: "RESEARCH", graveyard: "GRAVEYARD",
-    data: "DATA", ledger: "LEDGER", arenamap: "ARENA MAP"
+    trading: "Trading", testing: "Testing", research: "Research", graveyard: "Graveyard",
+    data: "Data", ledger: "Ledger", arenamap: "Arena map"
   };
 
   function load(name) {

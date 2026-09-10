@@ -71,12 +71,15 @@ fine for backtests, useless for trading), and anything outside the licence.
 WRDS logs you in with your username and password plus Duo two-factor. The password is stored once
 in `~/.pgpass` (the client's own convention, outside the repo); the repo holds only the username.
 
-**Block 1 — install the client and record the username.** Run on the **home node**. Replace
-`YOUR_WRDS_USERNAME` before running. Expected output ends with `WRDS_USERNAME=…` echoed back. If
-`pip install` fails on `psycopg2`, run `pip install psycopg2-binary` and re-run the block.
+**Block 1 — get the code, install the client, record the username.** Run on the **home node**.
+Replace `YOUR_WRDS_USERNAME` before running. Expected output ends with `WRDS_USERNAME=…` echoed
+back. The `git pull --ff-only` is not optional and is not the same as `git checkout`: checking out
+a branch that already exists locally leaves it at whatever commit it had, which on 2026-09-10 made
+this file appear not to exist. If `pip install` fails on `psycopg2`, run
+`pip install psycopg2-binary` and re-run the block.
 
 ```
-cd ~/Commonwealth && source .venv/bin/activate && pip install -q -r requirements-wrds.txt && grep -q '^WRDS_USERNAME=' .env || echo 'WRDS_USERNAME=YOUR_WRDS_USERNAME' >> .env; grep '^WRDS_USERNAME=' .env
+cd ~/Commonwealth && git fetch origin && git checkout main && git pull --ff-only && source .venv/bin/activate && pip install -q -r requirements-wrds.txt && grep -q '^WRDS_USERNAME=' .env || echo 'WRDS_USERNAME=YOUR_WRDS_USERNAME' >> .env; grep '^WRDS_USERNAME=' .env
 ```
 
 **Block 2 — first login, write ~/.pgpass, run the preflight.** Run on the **home node**. The first

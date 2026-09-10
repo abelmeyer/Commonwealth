@@ -345,9 +345,9 @@ def populated_world():
         "run_rate_usd": 82.0,
         "streak_months": 0,
         "subscriptions": [
-            {"name": "VPS — recorder", "amount_usd": 6.0, "since": "2026-08-05",
+            {"name": "VPS — recorder", "plan": "$6/mo", "amount_usd": 6.0, "since": "2026-08-05",
              "status": "ON", "note": "1 vCPU / 1 GB; the primary recorder under systemd"},
-            {"name": "Supabase", "amount_usd": 0.0, "since": "2026-08-03",
+            {"name": "Supabase", "plan": "free ($0/mo)", "amount_usd": 0.0, "since": "2026-08-03",
              "status": "PENDING", "note": "free tier"},
         ],
         "lines": [

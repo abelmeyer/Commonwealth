@@ -959,6 +959,11 @@
       },
       subscriptions: sp.subscriptions,
       lines: sp.lines,
+      asof_short: (function () {
+        var t = asOfText(sp.env);
+        var m = /(\d\d:\d\d) UTC$/.exec(t);
+        return m ? m[1] + " UTC" : t;
+      }()),
       lines_total_text: sp.lines ? usd(-sp.lines.reduce(function (a, l) {
         return a + (isObject(l) && isNumber(l.amount_usd) ? l.amount_usd : 0);
       }, 0)) : MISSING,

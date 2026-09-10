@@ -555,3 +555,70 @@ ssh -i ~/.ssh/commonwealth root@64.225.31.215 'tailscale serve --http=80 off'
 
 The two setup blocks, the licence rules and the per-dataset two-timestamp mapping live in
 `docs/wrds.md`. Preflight: `python tools/check_wrds_access.py` on the home node.
+
+## Update the home node to a branch (D-145) — `checkout` is not `pull`
+
+`git checkout <branch>` on a branch that **already exists locally** leaves it at
+whatever commit it had; it does not fetch and it does not fast-forward. On
+2026-09-10 that made a file added on the branch look missing (`Could not open
+requirements file`) and served a three-commit-old Capitol, in the same session.
+Git said so — `Your branch is behind 'origin/<branch>' by 3 commits, and can be
+fast-forwarded` — but the `&&` chain had already moved on.
+
+Every "get the latest code" block therefore ends with `git pull --ff-only`.
+Run on the **home node**:
+
+```
+cd ~/Commonwealth && git fetch origin && git checkout main && git pull --ff-only && git log --oneline -1
+```
+
+For a feature branch, substitute its name for `main`. `--ff-only` is deliberate:
+it refuses rather than creating a merge commit on a checkout that has drifted,
+and the refusal is the signal to look.
+
+## Look at the Capitol on the home node
+
+Serves the freshly exported snapshots on <http://localhost:8765/>. The first
+line frees the port if an earlier session left a server on it — without it the
+new server dies with `Address already in use` and **the browser keeps showing
+the older page**, which is what happened on 2026-09-10. Ctrl-C stops it.
+
+```
+cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export && ln -sfn "$PWD/data/capitol" "$PWD/capitol/site/data" && cd capitol/site && python3 -m http.server 8765
+```
+
+## Crypto on the VPS — what it records now, and what a bigger box would buy (D-144)
+
+**What is on the droplet** ($6/mo, 1 vCPU / 1 GB RAM / 25 GB disk, NYC3):
+
+| unit | records | district |
+|---|---|---|
+| `commonwealth-recorder` | Kraken spot **trades** (BTC/ETH/SOL-USD) | D1 crypto |
+| `commonwealth-kalshi` | Kalshi books + trades, every 2 min | D3 — the live district |
+| `commonwealth-capitol` + `-export.timer` | serves the Capitol, re-exports every 10 min | — |
+| `tailscale serve` | the phone URL | — |
+
+**The book channel is off, and that is not a downgrade.** The recorded
+`l2_book` was capped at depth 3 with no removals, so `costs.book.book_state`
+reconstructs a *crossed* book (best bid above best ask) in 120 of 120 sampled
+states on BTC and ETH — D-114/D-128, and the same defect the exporter prints as
+`spread calibration kept only 9 of 200 sampled book states`. It is also what
+filled the disk twice. `trades` is the half that passed: 198,832 trades,
+$287.2M notional, zero gaps over the accepted 72h window, **4.9 MB**. So D1
+keeps recording the data its pre-registered tribute actually uses (T-0002's OFI
+reads trade events only) at a data rate the box cannot notice.
+
+**What a $12 droplet (2 GB / 50 GB) would buy:** trustworthy book depth, which
+is needed for the fill-simulator validation, the spread calibration RULES
+Amendment 5 contested, and H11 market-making. It costs the resize *plus* the
+D-114 redeploy (unset `RECORDER_BOOK_MAX_DEPTH`, set
+`RECORDER_BOOK_RECORD_DEPTH=10`) *plus* ~2 weeks of fresh recording before any
+of it is usable — and none of that is on the D3-live / D2-research path
+(D-143). Buy it when a book-dependent tribute is scheduled, not before.
+
+**Apply the trades-only recorder.** Run on the **home node**. Expected:
+`active`, then `[trades]` echoed from the deployed config, then a `Mem:` line.
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && systemctl enable --now commonwealth-recorder && systemctl restart commonwealth-recorder && sleep 5 && systemctl is-active commonwealth-recorder && grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels && free -m | head -2 && df -h / | tail -1'
+```

@@ -517,7 +517,7 @@
   function topbar(fresh, here) {
     return '<header class="topbar">'
       + '<nav class="crumbs" aria-label="You are here">'
-      + '<a href="index.html">ATLAS</a>'
+      + '<a href="index.html">Atlas</a>'
       + '<span class="crumb-sep" aria-hidden="true"></span>'
       + '<span class="crumb-here" aria-current="page">' + esc(here) + "</span>"
       + "</nav>"
@@ -850,136 +850,172 @@
   }
 
   // ------------------------------------------------------------ Ledger
+  // A port of Ledger.dc.html: the canvas's three-column grid (spend by month,
+  // standing subscriptions, the hardware gate spanning both rows, the
+  // running-cost line with its line items), its card chrome, its gauge
+  // geometry (r=104, stroke 10, twenty ticks at 18°) and its phone order.
+  // The stage is not clipped at 900px — real data has more rows than a
+  // mock — and every figure is a snapshot value; the canvas's own were
+  // placeholders.
 
   function gaugeSvg(pct) {
-    var r = 86, c = 2 * Math.PI * r;
+    var r = 104, c = 2 * Math.PI * r;
     var ticks = "";
-    for (var i = 0; i < 12; i++) {
-      var q1 = polar(100, 100, r - 14, i * 30), q2 = polar(100, 100, r - 9, i * 30);
-      ticks += '<line class="ticks" x1="' + f1(q1.x) + '" y1="' + f1(q1.y) + '" x2="' + f1(q2.x) + '" y2="' + f1(q2.y) + '"/>';
+    for (var i = 0; i < 20; i++) {
+      var a = i * 18 * DEG;
+      ticks += "M" + f1(120 + 92 * Math.cos(a)) + " " + f1(120 + 92 * Math.sin(a))
+        + "L" + f1(120 + 86 * Math.cos(a)) + " " + f1(120 + 86 * Math.sin(a));
     }
-    return '<svg viewBox="0 0 200 200" aria-hidden="true">' + ticks
-      + '<circle class="track" cx="100" cy="100" r="' + r + '"/>'
+    return '<svg viewBox="0 0 240 240" aria-hidden="true">'
+      + '<circle class="g-track" cx="120" cy="120" r="' + r + '"/>'
       + (pct === null
-        ? '<circle class="unknown" cx="100" cy="100" r="' + r + '"/>'
-        : '<circle class="fill" cx="100" cy="100" r="' + r + '" stroke-dasharray="' + f1(c * pct) + " " + f1(c)
-          + '" transform="rotate(-90 100 100)"/>')
-      + "</svg>";
+        ? '<circle class="g-unknown" cx="120" cy="120" r="' + r + '"/>'
+        : '<circle class="g-fill" cx="120" cy="120" r="' + r + '" stroke-dasharray="'
+          + f1(c * pct) + " " + f1(c) + '" transform="rotate(-90 120 120)"/>')
+      + '<path class="g-ticks" d="' + ticks + '"/></svg>';
+  }
+
+  function cardHead(title, right, dot) {
+    return '<div class="lcard-head">' + '<span class="lcard-dot' + (dot === "faint" ? " faint" : "") + '"></span>'
+      + '<span class="lcard-title">' + esc(title) + '</span><span class="grow"></span>' + (right || "") + "</div>";
   }
 
   function ledgerPage(vm) {
     var sp = vm.spend;
     var unav = (sp.state === "unavailable" || sp.state === "unknown");
-    var parts = [];
-    parts.push(titlebar({
-      title: "Ledger", state: unav ? "unavailable" : (sp.months.length ? "lit" : "faint"),
-      chips: [{tone: "ink", label: VM.count(sp.months.length) + " months on record"},
-        {tone: vm.gate.tripped ? "ok" : "empty", label: vm.gate.tripped ? "hardware gate open" : "hardware gate closed"}],
-      right: ["Every dollar the platform costs, by month — and the gate that decides whether a machine is bought."],
-      stamp: vm.stamp
-    }));
-    // by month
+    var stamp = "ledger · as of " + vm.asof_short;
+
+    // ---- spend by month
     var legend = sp.cats.map(function (c) {
-      return '<span><i class="swatch" style="opacity:' + c.op + '"></i>' + esc(c.label)
-        + (c.running ? "" : " <small>(build)</small>") + "</span>";
+      return '<span class="lg-cat"><i class="sw" style="opacity:' + c.op + '"></i>' + esc(c.label) + "</span>";
     }).join("");
     var bars = vm.bars.map(function (b) {
       var segs = b.segs.map(function (s) {
-        return '<i class="seg" style="height:' + s.h + "px;opacity:" + s.op + '" title="' + esc(s.label) + '"></i>';
+        return '<i class="seg" style="height:' + s.h + "px;opacity:" + s.op + '"></i>';
       }).join("");
       return '<div class="bar-col"><span class="amt' + (b.zero ? " zero" : "") + '">' + esc(b.text) + "</span>"
-        + '<div class="stack' + (b.zero ? " zero" : "") + '">' + segs + "</div>"
+        + '<div class="stack' + (b.zero ? " zero" : "") + '" style="height:' + Math.max(b.h, 2) + 'px">' + segs + "</div>"
         + '<span class="mon' + (b.zero ? " zero" : "") + '">' + esc(b.label) + "</span></div>";
     }).join("");
-    var catrows = sp.cats.map(function (c) {
-      return '<span class="c"><i class="swatch" style="opacity:' + c.op + '"></i>' + esc(c.label)
-        + (c.running ? "" : " <small>build · excluded from running costs (D-136)</small>") + "</span>"
-        + '<span class="a">' + esc(c.text) + "</span>";
+    var catRows = sp.cats.map(function (c) {
+      return '<div class="c"><i class="sw" style="opacity:' + c.op + '"></i>' + esc(c.label)
+        + (c.running ? "" : ' <small>build · excluded from running costs (D-136)</small>') + "</div>"
+        + '<div class="a">' + esc(c.text) + "</div>";
     }).join("");
-    var monthBody = sp.months.length
-      ? '<div class="legend-cats">' + legend + "</div>" + '<div class="bars">' + bars + "</div>"
-        + '<div class="catrows">' + catrows + '<span class="c">All-time</span><span class="a">' + esc(vm.all_time_text) + "</span></div>"
-      : absent(sp.state, sp.note, "No ledger line yet. The first row in a ledger/<month>.md table lights this chart.", sp.stamp);
-    parts.push('<div class="ledger-grid">');
-    parts.push(card({title: "Spend by month", chips: [{tone: "ink", label: vm.window_label}], stamp: sp.stamp,
-      cls: "ledger-months", body: monthBody,
-      foot: "<span>stacked by category · six-month window</span><span>all-time " + esc(vm.all_time_text) + "</span>"}));
-    // gauge
-    var g = vm.gate;
-    var slots = g.slots.map(function (s) {
-      return '<div class="gate-month' + (s.await ? " await" : "") + '"><div class="top"><span>' + esc(s.label)
-        + "</span><span>" + esc(s.amount) + '</span></div><div class="track"><i style="width:' + s.pct + '%"></i></div>'
-        + '<span class="n">' + esc(s.note) + "</span></div>";
-    }).join("");
-    var gaugeBody = unav
-      ? stateBlock(sp.state, sp.note, "")
-      : '<div class="gauge-wrap"><div class="gauge">' + gaugeSvg(g.pct)
-        + '<div class="centre"><span class="big">' + (g.pct === null ? unavailableText(g.value_text) : esc(g.value_text))
-        + "<small>of " + esc(g.threshold_text) + '</small></span><span class="label">LLM spend · ' + esc(g.latest_label) + "</span></div></div>"
-        + '<p class="footnote">' + esc(g.pct_text) + "</p></div>"
-        + (slots ? '<div class="gate-months">' + slots + "</div>"
-          : '<p class="card-note">No month on record yet — the three slots appear with the first ledger line.</p>')
-        + '<div class="gate-foot"><span>streak ' + esc(g.streak === null ? MISSING : VM.count(g.streak)) + " of "
-        + esc(VM.count(g.months_required)) + " months</span>"
-        + chip(g.tripped ? "ok" : "empty", g.tripped ? "GATE OPEN" : "GATE CLOSED") + "</div>";
-    parts.push(card({title: "Hardware gate", cls: "ledger-gauge", stamp: "D-012", body: gaugeBody, note: g.plain}));
-    // running costs + subscriptions
+    var monthsBody = sp.months.length
+      ? '<div class="lg-cats">' + legend + "</div><div class=\"bars\">" + bars + "</div>"
+        + '<div class="catrows">' + catRows + "</div>"
+      : absent(sp.state, sp.note, "No ledger line yet. The first row in a ledger/<month>.md table lights this chart.", stamp);
+    var monthsCard = '<section class="lcard lcard--months">'
+      + cardHead("Spend by month", '<span class="lcard-num">' + esc(vm.all_time_text) + " all-time</span>",
+        sp.months.length ? "lit" : "faint")
+      + monthsBody
+      + '<div class="lcard-foot">' + esc(stamp + (vm.window_label !== MISSING ? " · " + vm.window_label : "")) + "</div>"
+      + "</section>";
+
+    // ---- standing subscriptions
     var subs = vm.subscriptions;
+    var known = (subs || []).filter(function (s) { return isFinite(s && s.amount_usd); });
+    var fixed = known.reduce(function (a, s) { return a + s.amount_usd; }, 0);
     var subBody;
-    if (unav) {
-      subBody = stateBlock(sp.state, sp.note, "");
-    } else if (subs && subs.length) {
-      subBody = trow(['<span class="label">service</span>', '<span class="label r">per month</span>',
-        '<span class="label">since</span>', '<span class="label">note</span>'], "1.2fr auto 1fr 2fr", "trow--head")
+    if (unav) { subBody = stateBlock(sp.state, sp.note, ""); }
+    else if (subs && subs.length) {
+      subBody = '<div class="subrow subrow--head"><div>Service</div><div class="r">Monthly</div><div>Since</div><div class="r">State</div></div>'
         + subs.map(function (s) {
-          var ss = s && typeof s === "object" ? s : {};
-          return trow(['<span class="name">' + esc(VM.text(ss.name)) + "</span>",
-            '<span class="v r">' + esc(VM.usd(ss.amount_usd)) + "</span>",
-            '<span class="v v--dim">' + esc(VM.text(ss.since)) + "</span>",
-            '<span class="note">' + esc(VM.text(ss.note)) + "</span>"], "1.2fr auto 1fr 2fr", "trow--hover");
+          var on = /^(ON|BUILT)$/i.test(VM.text(s.status));
+          return '<div class="subrow"><div class="nm"><span class="n">' + esc(VM.text(s.name)) + "</span>"
+            + '<span class="chips"><span class="sbchip">' + esc(VM.text(s.plan)) + "</span></span>"
+            + '<span class="note">' + esc(VM.text(s.note)) + "</span></div>"
+            + '<div class="r v">' + (isFinite(s.amount_usd) ? esc(VM.usd(s.amount_usd)) : esc(MISSING)) + "</div>"
+            + '<div class="v v--dim">' + esc(s.since ? s.since : VM.text(s.plan)) + "</div>"
+            + '<div class="r state"><i class="' + (on ? "on" : "off") + '"></i>' + esc(VM.text(s.status).toLowerCase()) + "</div></div>";
         }).join("");
     } else {
       subBody = absent(sp.state, sp.note,
         subs === null ? "No standing subscription is exported yet — the ledger README table feeds this list."
-          : "No standing subscription. The first recurring line in the ledger lights this list.", sp.stamp);
+          : "No standing subscription. The first recurring line in the ledger lights this list.", stamp);
     }
-    parts.push('<div class="card ledger-run"><div class="left"><span class="eyebrow">Running costs</span>'
-      + '<span class="bignum ' + esc(vm.running_tone) + '">' + (vm.running_tone === "unavailable" ? unavailableText(vm.running_text) : esc(vm.running_text)) + "</span>"
-      + "<p>VPS, data, fees and the operations LLM. Building costs are not running costs (D-136) and stay out of this figure.</p>"
-      + stamp(sp.stamp, true) + "</div><div>"
-      + '<header class="card-head"><h2>Standing subscriptions</h2><span class="grow"></span>' + stamp("ledger/README.md", true) + "</header>"
-      + subBody + "</div></div>");
-    parts.push("</div>");
-    // line items
+    var subsCard = '<section class="lcard lcard--subs">'
+      + cardHead("Standing subscriptions",
+        '<span class="lcard-num">' + esc(known.length ? VM.usd(fixed) + " / month known" : MISSING) + "</span>",
+        (subs && subs.length) ? "lit" : "faint")
+      + subBody
+      + '<div class="grow"></div><div class="lcard-foot">ledger/README.md · a plan with no dollar figure carries no amount, never a zero</div>'
+      + "</section>";
+
+    // ---- the hardware gate
+    var g = vm.gate;
+    var slots = g.slots.map(function (s) {
+      return '<div class="gmonth' + (s.await ? " await" : "") + '"><div class="top"><span>' + esc(s.label)
+        + "</span><span>" + esc(s.amount) + '</span></div><div class="track"><i style="width:' + s.pct + '%"></i></div>'
+        + '<span class="n">' + esc(s.note) + "</span></div>";
+    }).join("");
+    var gateBody = unav
+      ? stateBlock(sp.state, sp.note, "")
+      : '<div class="gauge-wrap"><div class="gauge">' + gaugeSvg(g.pct)
+        + '<div class="centre"><span class="g-eyebrow">LLM spend · ' + esc(g.latest_label) + "</span>"
+        + '<span class="g-row"><span class="g-big">' + (g.pct === null ? GLYPH_UNAVAILABLE + " " + esc(g.value_text) : esc(g.value_text))
+        + '</span><span class="g-of">/ ' + esc(g.threshold_text) + "</span></span>"
+        + '<span class="g-pct">' + esc(g.pct_text) + "</span></div></div>"
+        + '<p class="g-plain">The gate opens to dedicated hardware when LLM-run spend exceeds '
+        + esc(g.threshold_text) + " in each of " + esc(VM.count(g.months_required)) + " consecutive months.</p></div>"
+        + '<div class="gmonths-wrap"><span class="label">' + esc(VM.count(g.months_required)) + " months · " + esc(g.threshold_text) + " each</span>"
+        + (slots ? '<div class="gmonths">' + slots + "</div>"
+          : '<p class="footnote">No month on record yet — the slots appear with the first ledger line.</p>') + "</div>"
+        + '<div class="gate-foot"><span>Gate status</span><span class="gs"><i></i>'
+        + esc((g.streak === null ? MISSING : VM.count(g.streak)) + " of " + VM.count(g.months_required) + " months cleared") + "</span></div>";
+    var gateCard = '<section class="lcard lcard--gate">'
+      + cardHead("The hardware gate", chip(g.tripped ? "ok" : "empty", g.tripped ? "open" : "closed"), g.tripped ? "lit" : "faint")
+      + gateBody + "</section>";
+
+    // ---- running costs + line items
     var lines = vm.lines;
     var lineBody;
-    if (unav) {
-      lineBody = stateBlock(sp.state, sp.note, "");
-    } else if (lines && lines.length) {
-      lineBody = trow(['<span class="label">date</span>', '<span class="label">category</span>',
-        '<span class="label r">amount</span>', '<span class="label">note</span>'], "110px 130px 100px 1fr", "trow--head")
+    if (unav) { lineBody = stateBlock(sp.state, sp.note, ""); }
+    else if (lines && lines.length) {
+      lineBody = '<div class="lrow lrow--head"><div>Date</div><div>Line item</div><div>Category</div><div class="r">Amount</div></div>'
         + lines.map(function (l) {
-          var ll = l && typeof l === "object" ? l : {};
-          var cat = VM.text(ll.category);
-          return trow(['<span class="v v--dim">' + esc(VM.text(ll.date)) + "</span>",
-            chip("ink", RULES.spend_category_labels[cat] || cat),
-            '<span class="v r">' + esc(VM.usd(ll.amount_usd)) + "</span>",
-            '<span class="note">' + esc(VM.text(ll.note)) + "</span>"], "110px 130px 100px 1fr", "trow--hover");
-        }).join("");
+          var cat = VM.text(l.category);
+          return '<div class="lrow"><div class="v v--dim">' + esc(VM.text(l.date)) + "</div>"
+            + '<div class="item">' + esc(VM.text(l.note).slice(0, 96)) + (l.estimate ? ' <span class="est">est.</span>' : "") + "</div>"
+            + '<div><span class="sbchip">' + esc(RULES.spend_category_labels[cat] || cat) + "</span></div>"
+            + '<div class="r v">' + esc(isFinite(l.amount_usd) ? VM.usd(-l.amount_usd) : MISSING) + "</div></div>";
+        }).join("")
+        + '<div class="lrow-foot"><span>' + esc(VM.count(lines.length)) + " lines · fees " + esc(VM.usd(0))
+        + " (no fills)</span><span>total " + esc(vm.lines_total_text) + "</span></div>";
     } else {
       lineBody = absent(sp.state, sp.note,
         lines === null ? "Line items are not exported yet — the ledger tables feed this list."
-          : "No line yet. The first row in a ledger month table lands here.", sp.stamp);
+          : "No line yet. The first row in a ledger month table lands here.", stamp);
     }
-    parts.push(card({title: "Line items", chips: [{tone: "ink", label: (lines ? VM.count(lines.length) : MISSING) + " most recent"}],
-      stamp: sp.stamp, body: lineBody,
-      foot: "<span>newest first · building and running lines both shown</span><span>sum " + esc(vm.lines_total_text) + "</span>"}));
-    if (sp.malformed.length) {
-      parts.push(card({title: "Lines the exporter could not parse", chips: [{tone: "warn", label: VM.count(sp.malformed.length) + " malformed"}],
-        body: '<div class="card-body"><ul class="plainlist">' + sp.malformed.map(function (m) { return "<li>" + esc(m) + "</li>"; }).join("") + "</ul></div>",
-        note: "These rows exist in the ledger and are NOT in any figure above. Fix the row; the totals here are lower bounds until then."}));
-    }
-    return parts.join("");
+    var runCard = '<section class="lcard lcard--run">'
+      + '<div class="run-left"><span class="label">Running costs · all-time</span>'
+      + '<span class="run-big ' + esc(vm.running_tone) + '">' + (vm.running_tone === "unavailable" ? GLYPH_UNAVAILABLE + " " + esc(vm.running_text) : esc(vm.running_text)) + "</span>"
+      + '<p>This is the line the <a href="index.html">Atlas dial</a> subtracts. It is never netted against strategy P&amp;L. '
+      + "Building costs (LLM-build) are not running costs (D-136) and stay out of this figure.</p>"
+      + '<span class="stamp">' + esc(stamp) + " · feeds atlas · all-time up/down</span></div>"
+      + '<div class="run-right">' + lineBody + "</div>"
+      + "</section>";
+
+    var malformed = sp.malformed.length
+      ? '<section class="lcard lcard--bad">'
+        + cardHead("Lines the exporter could not parse", chip("warn", VM.count(sp.malformed.length) + " malformed"), "faint")
+        + '<ul class="plainlist">' + sp.malformed.map(function (m) { return "<li>" + esc(m) + "</li>"; }).join("") + "</ul>"
+        + '<div class="lcard-foot">These rows exist in the ledger and are NOT in any figure above. Fix the row; every total here is a lower bound until then.</div>'
+        + "</section>"
+      : "";
+
+    return titlebar({
+      title: "Ledger",
+      state: unav ? "unavailable" : (sp.months.length ? "lit" : "faint"),
+      chips: [{tone: "ink", label: VM.count(sp.months.length) + (sp.months.length === 1 ? " month on record" : " months on record")},
+        {tone: "ink", label: (subs ? VM.count(subs.length) : MISSING) + " subscriptions"},
+        {tone: g.tripped ? "ok" : "ink", label: "hardware gate · " + (g.streak === null ? MISSING : VM.count(g.streak)) + " of " + VM.count(g.months_required)}],
+      right: ["Every dollar the system costs, and the one line the Atlas dial reads."],
+      stamp: stamp
+    })
+      + '<div class="ledger-grid">' + monthsCard + subsCard + gateCard + runCard + "</div>"
+      + malformed;
   }
 
   // ---------------------------------------------------------- Research
