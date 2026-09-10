@@ -455,3 +455,12 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   Sep). Fixtures regenerated (11 files × 3 worlds). **Tests: `tests/capitol` + `tests/capitol_site` = 794
   passed**, incl. new Atlas honesty tests and registry/ledger-extras tests. Next: operator reviews the pages
   on the VPS after merge (runbook block in the reply); strategy-detail page is the next design.
+- **2026-09-10 (cont. 3)** — Operator: WRDS account approved; asked for the equities research setup and what
+  else WRDS offers, and what the VPS is still doing / whether it can be focused on one asset class. →
+  **D-142**: `districts/d2/wrds_source.py` (CRSP-backed `EquityDataSource`; D2 holdout refused at the source
+  before any SQL; licence rule in code and docs), `tools/check_wrds_access.py` (preflight + inventory),
+  `requirements-wrds.txt`, `docs/wrds.md` (what WRDS has per hypothesis, two-timestamp mapping per dataset,
+  two operator blocks). 12 new tests, no network. VPS answer given from the runbook (recorder D1 Kraken,
+  Kalshi D3 poller, Capitol export/serve, status timer); focusing it is a one-unit stop once the operator
+  names the district — **D-135 still open**. Next: operator runs the two WRDS blocks and pastes the
+  inventory; then the D2 universe loader replaces `config/d2_universe.yaml`'s fixture.

@@ -140,3 +140,4 @@ happen, as far as every other session and every future session is concerned.
 - 2026-09-06 — OPERATOR: `.env` dedupe block ran → printed **0** (both LSE_API_KEY lines were placeholders; the working key lived only in that Terminal's environment). `.env` now has no LSE key; TextEdit re-add steps issued.
 - 2026-09-07 — OPERATOR: LSE API key regenerated on the vendor site and re-entered in the home-node `.env` via TextEdit ✅ (`grep -c` → 1). Old key (exposed in a chat screenshot) is dead.
 - 2026-09-07 — OPERATOR: WRDS account requested through Duke's registration page ("I requested the WRDS account") — pending approval; the D2-via-CRSP track and the district decision wait on it. Also reported: Atlas needle spun the long way past nine o'clock → fixed in prototype v2.4 (same URL).
+- 2026-09-10 — OPERATOR: WRDS account APPROVED (Duke). D2 research via CRSP unblocked → D-142; preflight block in `docs/wrds.md` not yet run.

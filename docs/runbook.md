@@ -550,3 +550,8 @@ To turn the proxy off entirely:
 ```
 ssh -i ~/.ssh/commonwealth root@64.225.31.215 'tailscale serve --http=80 off'
 ```
+
+## WRDS / CRSP research access (D-142)
+
+The two setup blocks, the licence rules and the per-dataset two-timestamp mapping live in
+`docs/wrds.md`. Preflight: `python tools/check_wrds_access.py` on the home node.
