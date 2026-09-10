@@ -867,6 +867,12 @@
         delta: delta === null ? MISSING : signedUsd(delta),
         delta_tone: tone(delta),
         stamp: "accounts + ledger · as of " + asOfText(sp.env),
+        asof: asOfText(sp.env),
+        // the canvas stamps its chrome with the time alone; the date lives in the footer
+        asof_short: (function () {
+          var m = /(\d\d:\d\d) UTC$/.exec(asOfText(sp.env));
+          return m ? m[1] + " UTC" : asOfText(sp.env);
+        }()),
         spend_state: sp.state,
         spend_note: sp.note,
         rows: [

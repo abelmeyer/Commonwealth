@@ -537,35 +537,6 @@
       + "</div>";
   }
 
-  /**
-   * Quantbot, honestly: the pill and the panel exist, and the panel says in
-   * its first line that nothing behind it is connected. Track CB is not
-   * built; no text typed here reaches a model, and nothing here can ever
-   * reach an order (CLAUDE.md: LLM components have zero write access).
-   */
-  function quantbot() {
-    return '<div class="scrim" id="qb-scrim" hidden></div>'
-      + '<div class="qb" id="qb">'
-      + '<section class="qb-panel" id="qb-panel" role="dialog" aria-label="Quantbot" hidden>'
-      + '<header class="qb-head">' + stardot("faint", "sm") + "<b>Quantbot</b>"
-      + stamp("not connected", true)
-      + '<button class="qb-close" type="button" aria-label="Close Quantbot">close</button>'
-      + "</header>"
-      + '<div class="qb-log" id="qb-log" aria-live="polite">'
-      + "<p>Quantbot is not connected. Track CB (read-only questions over these snapshots) is "
-      + "not built yet: nothing typed here reaches a model, and nothing here can move capital.</p>"
-      + "</div>"
-      + '<form class="qb-in" id="qb-form">'
-      + '<label class="sr-only" for="qb-input">Ask Quantbot</label>'
-      + '<input id="qb-input" type="text" autocomplete="off" '
-      + 'placeholder="Ask about any number on this page…">'
-      + '<button type="submit">Send</button></form>'
-      + "</section>"
-      + '<button class="qb-pill" id="qb-pill" type="button" aria-expanded="false" '
-      + 'aria-controls="qb-panel">' + stardot("faint", "sm") + "Quantbot</button>"
-      + "</div>";
-  }
-
   /** The in-card absence: dashed for "nothing yet", the loud block for "could not read". */
   function absent(state, note, sentence, stampTxt) {
     if (state === "unavailable" || state === "unknown") { return stateBlock(state, note, ""); }
@@ -612,176 +583,214 @@
   }
 
   // ------------------------------------------------------------- Atlas
+  // A faithful port of Atlas.dc.html (the operator's Claude Design canvas,
+  // project "The Commonwealth Atlas review"): the same 1440×900 and 390×844
+  // stages, the same geometry, type, colours and copy. Only three things
+  // differ from the canvas, on purpose: every number is a snapshot value or
+  // a RULE (the canvas carried placeholders); a source that could not be
+  // read shows ⊘; text never drops below 11px (D-140).
 
-  var ATLAS_DESKTOP = {w: 1200, h: 640, cx: 775, cy: 320, r: 130, rd: 240, side: true,
-    money: 36, delta: 14, wrap: 26};
-  var ATLAS_PHONE = {w: 390, h: 560, cx: 195, cy: 290, r: 92, rd: 142, side: false,
-    money: 24, delta: 10.5, wrap: 0, short: true, lab: 11};
+  var DEG = Math.PI / 180;
+  var ATLAS_DESK = {w: 1440, h: 900, cx: 930, cy: 460, ring: 160, destR: 330, labelW: 170};
+  var ATLAS_PHONE = {w: 390, h: 844, cx: 195, cy: 440, ring: 102, destR: 140, labelW: 96};
+  var DEST_ANGLES = [180, 128.57, 77.14, 25.71, -25.71, -77.14, -128.57];
+  var DEST_ANGLES_PHONE = [167.14, 115.71, 64.29, 12.86, -38.57, -90, -141.43];
 
-  function destAngle(i, n) { return -90 + (i + 0.5) * 360 / n; }
-  function polar(cx, cy, r, deg) {
-    var a = deg * Math.PI / 180;
-    return {x: cx + r * Math.cos(a), y: cy + r * Math.sin(a)};
-  }
-  function f1(n) { return String(Math.round(n * 10) / 10); }
-  function wrapWords(s, width) {
-    var lines = [];
-    var cur = "";
-    String(s).split(/\s+/).forEach(function (w) {
-      if (cur && (cur + " " + w).length > width) { lines.push(cur); cur = w; }
-      else { cur = cur ? cur + " " + w : w; }
-    });
-    if (cur) { lines.push(cur); }
-    return lines;
-  }
-  /** Where the needle rests: on the first lit door, else on the first door. */
-  function restAngle(vm) {
-    var n = vm.dests.length;
-    for (var i = 0; i < n; i++) { if (vm.dests[i].lit) { return destAngle(i, n); } }
-    return destAngle(0, n);
-  }
-
-  function atlasSvg(vm, G, variant) {
-    var n = vm.dests.length;
-    var cx = G.cx, cy = G.cy;
-    var p = [];
-    var i, a, q;
-    p.push('<svg class="atlas-svg atlas-svg--' + variant + '" viewBox="0 0 ' + G.w + " " + G.h
-      + '" preserveAspectRatio="xMidYMid meet" role="group" aria-labelledby="atlas-title-' + variant
-      + '"><title id="atlas-title-' + variant
-      + '">The Atlas: seven destinations around the all-time dial</title>');
-    for (i = 0; i < n; i++) {
-      a = destAngle(i, n);
-      var s1 = polar(cx, cy, G.r + 8, a);
-      var s2 = polar(cx, cy, G.rd - 12, a);
-      p.push('<line class="dest-line" x1="' + f1(s1.x) + '" y1="' + f1(s1.y) + '" x2="' + f1(s2.x)
-        + '" y2="' + f1(s2.y) + '"/>');
-    }
-    p.push('<circle class="ring-glow" cx="' + cx + '" cy="' + cy + '" r="' + G.r + '"/>');
-    p.push('<circle class="ring-face" cx="' + cx + '" cy="' + cy + '" r="' + (G.r - 5) + '"/>');
-    for (i = 0; i < n; i++) {
-      a = destAngle(i, n);
-      var t1 = polar(cx, cy, G.r - 6, a);
-      var t2 = polar(cx, cy, G.r + 6, a);
-      p.push('<line class="ring-tick" x1="' + f1(t1.x) + '" y1="' + f1(t1.y) + '" x2="' + f1(t2.x)
-        + '" y2="' + f1(t2.y) + '"/>');
-    }
-    // needle then hub: the hub takes the needle's colour via the sibling rule
-    var rest = restAngle(vm);
-    p.push('<g class="needle" data-rest="' + f1(rest) + '" style="transform-box:view-box;'
-      + "transform-origin:" + cx + "px " + cy + "px;transform:rotate(" + f1(rest) + 'deg)">'
-      + '<path d="M ' + cx + " " + (cy - 5) + " L " + (cx + G.r - 22) + " " + cy + " L " + cx + " "
-      + (cy + 5) + ' Z"/></g>');
-    p.push('<circle class="hub" cx="' + cx + '" cy="' + cy + '" r="5"/>');
-    // the dial
-    var d = vm.dial;
-    var moneyTone = d.delta_tone;
-    var moneyText = d.delta;
-    p.push('<text class="ring-title" x="' + cx + '" y="' + f1(cy - G.r * 0.56) + '" text-anchor="middle">'
-      + "THE CAPITOL</text>");
-    p.push('<text class="ring-eyebrow" x="' + cx + '" y="' + f1(cy - G.r * 0.27) + '" text-anchor="middle">'
-      + "ALL-TIME UP / DOWN</text>");
-    p.push('<text class="ring-money ' + esc(moneyTone) + '" x="' + cx + '" y="' + f1(cy + G.money * 0.36)
-      + '" text-anchor="middle" style="font-size:' + G.money + 'px">'
-      + (moneyTone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(moneyText) + "</text>");
-    p.push('<text class="ring-delta ' + esc(d.money_tone) + '" x="' + cx + '" y="' + f1(cy + G.r * 0.42)
-      + '" text-anchor="middle" style="font-size:' + G.delta + 'px">' + esc(d.money)
-      + (G.short ? " deposited" : " deposited · no trades") + "</text>");
-    p.push('<text class="ring-stamp" x="' + cx + '" y="' + f1(cy + G.r * 0.62) + '" text-anchor="middle">'
-      + esc(G.short ? d.stamp.split(" · as of ")[0] : d.stamp) + "</text>");
-    p.push('<g class="ring-open" role="button" tabindex="0" aria-expanded="false" aria-controls="brk">'
-      + '<rect x="' + (cx - 46) + '" y="' + f1(cy + G.r * 0.68) + '" width="92" height="20" fill="transparent"/>'
-      + '<text class="ring-chev" x="' + cx + '" y="' + f1(cy + G.r * 0.82) + '" text-anchor="middle">'
-      + "breakdown ▾</text></g>");
-    // the seven doors
-    for (i = 0; i < n; i++) {
-      var dd = vm.dests[i];
-      a = destAngle(i, n);
-      q = polar(cx, cy, G.rd, a);
-      var cos = Math.cos(a * Math.PI / 180);
-      var sin = Math.sin(a * Math.PI / 180);
-      var bits = dd.sub.split(" · lights ");
-      var lines = G.side
-        ? wrapWords(bits[0], G.wrap).concat(bits[1] ? wrapWords("lights " + bits[1], G.wrap) : [])
-        : [];
-      var anchor, tx, ty, above = false;
-      if (G.side && cos > 0.35) { anchor = "start"; tx = q.x + 18; ty = q.y + 5; }
-      else if (G.side && cos < -0.35) { anchor = "end"; tx = q.x - 18; ty = q.y + 5; }
-      else {
-        anchor = "middle"; tx = q.x;
-        above = sin < 0;
-        ty = above ? q.y - 16 - lines.length * 14 : q.y + (G.side ? 28 : 22);
+  /** The canvas's own star generator (LCG seed 11): the same sky, exactly. */
+  function atlasStars() {
+    var s = 11;
+    function rnd() { s = (s * 16807) % 2147483647; return s / 2147483647; }
+    function mk(n) {
+      var out = [];
+      for (var i = 0; i < n; i++) {
+        out.push({x: (rnd() * 100).toFixed(2), y: (rnd() * 100).toFixed(2),
+          sz: rnd() < 0.25 ? 2 : 1, op: (0.07 + rnd() * 0.13).toFixed(2)});
       }
-      var text = '<text class="lab" x="' + f1(tx) + '" y="' + f1(ty) + '" text-anchor="' + anchor + '"'
-        + (G.lab ? ' style="font-size:' + G.lab + 'px"' : "") + ">" + esc(dd.label) + "</text>";
-      lines.forEach(function (ln, j) {
-        text += '<text class="sub" x="' + f1(tx) + '" y="' + f1(ty + 15 + j * 14) + '" text-anchor="'
-          + anchor + '">' + esc(ln) + "</text>";
-      });
-      p.push('<a class="dest dest--' + esc(dd.state) + '" href="' + esc(dd.href) + '" data-dest="'
-        + esc(dd.id) + '" data-angle="' + f1(a) + '" data-label="' + esc(dd.label)
-        + '" aria-label="' + esc(dd.label + " — " + dd.sub) + '">'
-        + '<circle class="dot-halo" cx="' + f1(q.x) + '" cy="' + f1(q.y) + '" r="11"/>'
-        + '<circle class="dot" cx="' + f1(q.x) + '" cy="' + f1(q.y) + '" r="5"/>'
-        + (dd.state === "unavailable"
-          ? '<text class="glyph" x="' + f1(q.x + 8) + '" y="' + f1(q.y - 8) + '">' + GLYPH_UNAVAILABLE + "</text>"
-          : "")
-        + text + "</a>");
+      return out;
     }
-    p.push("</svg>");
-    return p.join("");
+    return {desk: mk(64), phone: mk(44)};
+  }
+  function starsHtml(list) {
+    return list.map(function (st) {
+      return '<i class="astar" style="left:' + st.x + "%;top:" + st.y + "%;width:" + st.sz + "px;height:" + st.sz
+        + "px;opacity:" + st.op + '"></i>';
+    }).join("");
+  }
+  function ticksPath() {
+    var t = "";
+    for (var i = 0; i < 72; i++) {
+      var a = i * 5 * DEG, r1 = i % 6 ? 152 : 145;
+      t += "M" + (180 + r1 * Math.cos(a)).toFixed(2) + " " + (180 + r1 * Math.sin(a)).toFixed(2)
+        + "L" + (180 + 160 * Math.cos(a)).toFixed(2) + " " + (180 + 160 * Math.sin(a)).toFixed(2);
+    }
+    return t;
+  }
+  function lettersHtml(radius, cls) {
+    var word = "COMMONWEALTH ATLAS";
+    var out = "";
+    for (var i = 0; i < word.length; i++) {
+      var ch = word.charAt(i) === " " ? "&nbsp;" : word.charAt(i);
+      out += '<span class="' + cls + '" style="transform:rotate(' + ((i - 8.5) * 5.4).toFixed(1)
+        + "deg) translateY(-" + radius + 'px)">' + ch + "</span>";
+    }
+    return out;
+  }
+  function f1(n) { return n.toFixed(1); }
+
+  /** One stage's door positions and spoke lines (the canvas's layout()). */
+  function atlasLayout(vm, G, phone) {
+    var lines = [];
+    var angles = phone ? DEST_ANGLES_PHONE : DEST_ANGLES;
+    var dests = vm.dests.map(function (d, i) {
+      var ang = angles[i] === undefined ? 180 - i * 360 / vm.dests.length : angles[i];
+      var c = Math.cos(ang * DEG), s = Math.sin(ang * DEG);
+      var x = G.cx + G.destR * c, y = G.cy + G.destR * s;
+      lines.push("M" + f1(G.cx + (G.ring + 8) * c) + " " + f1(G.cy + (G.ring + 8) * s)
+        + "L" + f1(x - 14 * c) + " " + f1(y - 14 * s));
+      var W = G.labelW, lx, ly, align = "center", lty = "none";
+      if (phone) {
+        lx = Math.min(Math.max(x - W / 2, 8), G.w - 8 - W);
+        if (s < 0) { ly = y - 14; lty = "translateY(-100%)"; } else { ly = y + 14; }
+      } else {
+        var ax = x + 24 * c, ay = y + 24 * s;
+        if (c > 0.35) { lx = ax; ly = ay; align = "left"; lty = "translateY(-50%)"; }
+        else if (c < -0.35) { lx = ax - W; ly = ay; align = "right"; lty = "translateY(-50%)"; }
+        else if (s < 0) { lx = ax - W / 2; ly = ay; lty = "translateY(-100%)"; }
+        else { lx = ax - W / 2; ly = ay; }
+      }
+      return {d: d, i: i, ang: ang, x: x, y: y, lx: lx, ly: ly, W: W, align: align, lty: lty};
+    });
+    return {dests: dests, lines: lines.join("")};
   }
 
-  function scoreboardHtml(b) {
-    var filters = b.filters.map(function (f, i) {
+  function doorsHtml(layout, phone) {
+    return layout.dests.map(function (p) {
+      var d = p.d;
+      var sub = d.sub;
+      return '<a class="dest dest--' + esc(d.state) + '" href="' + esc(d.href) + '" data-dest="' + esc(d.id)
+        + '" data-angle="' + f1(p.ang) + '" data-label="' + esc(d.label) + '" aria-label="' + esc(d.label + " — " + sub) + '">'
+        + '<span class="dot" style="left:' + f1(p.x) + "px;top:" + f1(p.y) + 'px;animation-delay:' + (p.i * 0.9).toFixed(1) + 's"></span>'
+        + (d.state === "unavailable" ? '<span class="glyph" style="left:' + f1(p.x + 8) + "px;top:" + f1(p.y - 16) + 'px">' + GLYPH_UNAVAILABLE + "</span>" : "")
+        + '<span class="lab" style="left:' + f1(p.lx) + "px;top:" + f1(p.ly) + "px;width:" + p.W + "px;text-align:" + p.align
+        + ";transform:" + p.lty + '"><span class="name">' + esc(d.label) + "</span>"
+        + '<span class="sub"' + (phone ? ' hidden' : "") + ">" + esc(sub) + "</span></span>"
+        + "</a>";
+    }).join("");
+  }
+
+  function dialHtml(vm, G, size, phone) {
+    var d = vm.dial;
+    var k = size / 360;
+    var left = G.cx - size / 2, top = G.cy - size / 2;
+    var needleW = phone ? 5 : 6, needleH = Math.round(140 * k), hub = phone ? 10 : 12;
+    return '<div class="dial' + (phone ? " dial--phone" : "") + '" style="left:' + left + "px;top:" + top + "px;width:" + size + "px;height:" + size + 'px">'
+      + '<svg viewBox="0 0 360 360" aria-hidden="true"><circle class="ring-glow" cx="180" cy="180" r="160"/>'
+      + '<circle class="ring-face" cx="180" cy="180" r="140"/><path class="ring-ticks" d="' + ticksPath() + '"/></svg>'
+      + '<span class="needle" style="left:' + f1(size / 2 - needleW / 2) + "px;top:" + Math.round(40 * k) + "px;width:" + needleW + "px;height:" + needleH + 'px" data-rest="-90"></span>'
+      + '<span class="needle-glow" style="left:' + f1(size / 2 - needleW / 2) + "px;top:" + Math.round(40 * k) + "px;width:" + needleW + "px;height:" + needleH + 'px"></span>'
+      + '<span class="hub" style="left:' + f1(size / 2 - hub / 2) + "px;top:" + f1(size / 2 - hub / 2) + "px;width:" + hub + "px;height:" + hub + 'px"></span>'
+      + '<span class="letters" aria-hidden="true">' + lettersHtml(phone ? 118 : 180, "letter") + "</span>"
+      + '<div class="dial-centre">'
+      + '<span class="dial-eyebrow">Money in the system</span>'
+      + '<span class="dial-row"><span class="dial-money ' + esc(d.money_tone) + '">' + (d.money_tone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(d.money)
+      + '</span><span class="dial-delta ' + esc(d.delta_tone) + '">' + (d.delta_tone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(d.delta) + "</span></span>"
+      + '<button class="dial-open" type="button" aria-expanded="false" aria-controls="' + (phone ? "sheet" : "brk") + '" aria-label="Where the money is">▾</button>'
+      + '<span class="dial-stamp">' + esc(phone ? "ledger · " + d.asof_short : "accounts + ledger · as of " + d.asof_short) + "</span>"
+      + "</div></div>";
+  }
+
+  function scoreChips(b) {
+    return b.filters.map(function (f, i) {
       var key = f === "All" ? "all" : (/^D\d$/.test(f) ? "district" : "book");
       var val = f === "All" ? "" : (key === "book" ? f.toLowerCase() : f);
       return '<button class="filter" type="button" aria-pressed="' + (i === 0 ? "true" : "false")
-        + '" data-key="' + key + '" data-val="' + esc(val) + '">' + esc(f)
-        + ' <span class="count">' + esc(VM.count(b.counts[f] || 0)) + "</span></button>";
+        + '" data-key="' + key + '" data-val="' + esc(val) + '">' + esc(f) + "</button>";
     }).join("");
-    var rows = b.rows.map(function (r, i) {
+  }
+  function scoreRows(b, prefix, sheet) {
+    return b.rows.map(function (r, i) {
+      var head = '<div class="sb-head"><div class="left"><span class="name">' + esc(r.name) + "</span>"
+        + '<div class="chips">' + r.chips.map(function (c) { return '<span class="sbchip">' + esc(c) + "</span>"; }).join("") + "</div></div>"
+        + '<div class="right"><span class="rec">' + esc(r.record) + '</span><span class="rstamp">ledger · as of '
+        + esc(b.asof_short) + (sheet ? "" : ' <span class="chev">▾</span>') + "</span></div></div>";
+      if (sheet) { return '<div class="sb-row" data-book="' + esc(r.book) + '" data-district="' + esc(r.district) + '">' + head + "</div>"; }
       return '<div class="sb-row" data-book="' + esc(r.book) + '" data-district="' + esc(r.district) + '">'
-        + '<button class="row-expand" type="button" aria-expanded="false" aria-controls="sb-body-' + i + '">'
-        + '<div class="sb-head"><div class="left"><span class="name">' + esc(r.name) + "</span>"
-        + '<div class="chips">' + r.chips.map(function (c) { return chip("ink", c); }).join("") + "</div></div>"
-        + '<div class="right"><span class="rec">' + esc(r.record) + "</span>"
-        + stamp(r.book === "draft" ? "draft · no book" : r.book + " book", true) + "</div></div></button>"
-        + '<div class="row-body" id="sb-body-' + i + '" hidden>'
-        + kvline("positions", r.positions) + kvline("shadow book", r.shadow)
-        + kvline("transactions", VM.count(r.tx))
-        + '<a class="btn-dashed" href="research.html#' + esc(r.id) + '">dossier →</a>'
+        + '<button class="row-expand" type="button" aria-expanded="false" aria-controls="' + prefix + i + '">' + head + "</button>"
+        + '<div class="row-body" id="' + prefix + i + '" hidden>'
+        + '<div class="kvline"><span class="k">Open positions</span><span class="v">' + esc(r.positions) + "</span></div>"
+        + '<div class="kvline"><span class="k">Shadow book</span><span class="v">' + esc(r.shadow) + "</span></div>"
+        + '<a class="btn-dashed" href="trading.html">All transactions · ' + esc(VM.count(r.tx)) + "</a>"
         + "</div></div>";
     }).join("");
-    var empty = b.rows.length ? ""
-      : (b.state === "unavailable" || b.state === "unknown"
-        ? stateBlock(b.state, b.note, "")
-        : '<p class="sb-empty">No tribute is registered yet — the board fills at the first '
-          + "registered tribute.</p>");
-    return '<aside class="card card--glass score" id="scoreboard" aria-label="Scoreboard">'
-      + '<button class="sb-toggle" type="button" aria-expanded="false" aria-controls="sb-body">'
-      + '<span><span class="t">Scoreboard</span><span class="s">' + esc(VM.count(b.rows.length))
-      + " strategies · " + esc(VM.count(b.active)) + ' active</span></span><span class="chev">▾</span></button>'
-      + '<header class="card-head"><h2>Scoreboard</h2><span class="grow"></span>' + stamp(b.stamp, true) + "</header>"
-      + '<div class="sb-body" id="sb-body">'
-      + '<div class="filters" data-list="sb-list" aria-label="Filter strategies">' + filters + "</div>"
-      + '<div class="sb-list" id="sb-list">' + rows + empty + liveButEmpty(b.state, b.rows.length, "tributes") + "</div>"
+  }
+  function scoreEmpty(b) {
+    if (b.rows.length) { return ""; }
+    if (b.state === "unavailable" || b.state === "unknown") { return stateBlock(b.state, b.note, ""); }
+    return '<p class="sb-empty" data-empty="all">No tribute is registered yet · the board fills at the first registered tribute</p>';
+  }
+  var FILTER_EMPTY = {live: "No live strategies · awaits first deployment", paper: "No paper strategies · awaits first shadow run"};
+
+  function scoreboardHtml(b) {
+    return '<aside class="score" id="scoreboard" aria-label="Scoreboard">'
+      + '<div class="sb-top"><span class="sb-title">Scoreboard</span><span class="stamp">' + esc(b.stamp) + "</span></div>"
+      + '<div class="filters" data-list="sb-list" aria-label="Filter strategies">' + scoreChips(b) + "</div>"
+      + '<div class="sb-list" id="sb-list">' + scoreRows(b, "sb-body-", false) + scoreEmpty(b)
+      + '<p class="sb-empty sb-empty--filter" hidden></p>' + liveButEmpty(b.state, b.rows.length, "tributes") + "</div>"
       + '<p class="sb-foot">' + esc(b.foot) + "</p>"
-      + "</div></aside>";
+      + "</aside>";
   }
 
-  function breakdownHtml(d) {
-    var rows = d.rows.map(function (r) {
-      return '<div class="brk-row"><div><div class="l">' + esc(r.label) + '</div><div class="n">'
-        + esc(r.note) + '</div></div><span class="v ' + esc(r.tone) + '">'
-        + (r.tone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(r.value) + "</span></div>";
+  var BREAK_NOTES = {
+    "Deposited": "cash moved into trading accounts",
+    "Trading P&L": "live, after fees & slippage · awaits first fill",
+    "Running costs": "VPS, data, operations API",
+    "All-time up/down": "deposited + P&L − costs"
+  };
+  function breakRows(d, big) {
+    return d.rows.map(function (r) {
+      return '<div class="brk-row"><div><span class="l">' + esc(r.label) + '</span><span class="n">' + esc(BREAK_NOTES[r.label] || r.note)
+        + '</span></div><span class="v ' + esc(r.tone) + '">' + (r.tone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(r.value) + "</span></div>";
     }).join("");
-    return '<div class="card card--glass brk" id="brk" hidden>'
-      + '<div class="brk-head"><span class="eyebrow">All-time, in pieces</span>' + stamp(d.stamp, true) + "</div>"
-      + rows
-      + (d.spend_state === "unavailable" || d.spend_state === "unknown"
-        ? stateBlock(d.spend_state, d.spend_note, "") : "")
+  }
+  function breakdownHtml(d) {
+    return '<div class="brk" id="brk" hidden>'
+      + '<div class="brk-head"><span class="brk-title">Where the money is</span><span class="stamp">ledger · ' + esc(d.asof_short) + "</span></div>"
+      + breakRows(d)
+      + ((d.spend_state === "unavailable" || d.spend_state === "unknown") ? stateBlock(d.spend_state, d.spend_note, "") : "")
       + "</div>";
+  }
+
+  var QB_COPY = "Quantbot is not connected yet (Track CB is not built). When it is: ask about a strategy, a gate or a ledger line — every answer carries its source · as of stamp.";
+  function quantbotBody(phone) {
+    return '<div class="qb-log" id="qb-log' + (phone ? "-p" : "") + '" aria-live="polite">'
+      + '<span class="qb-dot"></span><p>' + QB_COPY + "</p>"
+      + '<span class="qb-ro">read-only · cannot place or change orders · nothing here can move capital</span></div>'
+      + '<form class="qb-in" data-log="qb-log' + (phone ? "-p" : "") + '"><label class="sr-only" for="qb-input' + (phone ? "-p" : "") + '">Ask Quantbot</label>'
+      + '<input id="qb-input' + (phone ? "-p" : "") + '" type="text" autocomplete="off" placeholder="Ask Quantbot"></form>';
+  }
+  function quantbot() {
+    return '<div class="qb" id="qb">'
+      + '<section class="qb-panel" id="qb-panel" role="dialog" aria-label="Quantbot" hidden>'
+      + '<header class="qb-head"><span class="qb-lit"></span><b>Quantbot</b>'
+      + '<button class="qb-close" type="button">close</button></header>'
+      + quantbotBody(false) + "</section>"
+      + '<button class="qb-pill" id="qb-pill" type="button" aria-expanded="false" aria-controls="qb-panel"><span class="qb-lit qb-lit--sm"></span>Quantbot</button>'
+      + "</div>";
+  }
+
+  function sheetHtml(b, d) {
+    return '<div class="scrim" id="sheet-scrim" hidden></div>'
+      + '<section class="sheet" id="sheet" role="dialog" aria-label="Scoreboard" hidden data-sheet="">'
+      + '<header class="sheet-head"><span class="sheet-title" id="sheet-title">Scoreboard</span>'
+      + '<button class="sheet-close" type="button">close</button></header>'
+      + '<div class="sheet-body" data-sheet="score">'
+      + '<div class="filters filters--scroll" data-list="sheet-list">' + scoreChips(b) + "</div>"
+      + '<div class="sheet-list" id="sheet-list">' + scoreRows(b, "sheet-body-", true) + scoreEmpty(b)
+      + '<p class="sb-empty sb-empty--filter" hidden></p></div>'
+      + '<p class="sb-foot">' + esc(b.foot) + "</p></div>"
+      + '<div class="sheet-body sheet-body--brk" data-sheet="break" hidden>' + breakRows(d) + '<span class="stamp">ledger · as of ' + esc(d.asof_short) + "</span></div>"
+      + '<div class="sheet-body sheet-body--bot" data-sheet="bot" hidden>' + quantbotBody(true) + "</div>"
+      + "</section>";
   }
 
   function atlasLegend(vm) {
@@ -796,21 +805,46 @@
     }).join("");
     return '<nav class="atlas-legend" aria-label="The map, in words">'
       + '<h2 class="eyebrow">The map, in words</h2><ul>' + items + "</ul>"
-      + '<p class="footnote">The dial reads ' + esc(vm.dial.delta) + " all-time: " + esc(vm.dial.money)
-      + " deposited (RULES §6: nothing is funded before Phase 4 acceptance), no trades, and the running "
+      + '<p class="footnote">The dial reads ' + esc(vm.dial.money) + " in the system and " + esc(vm.dial.delta)
+      + " all-time: nothing is deposited before Phase 4 acceptance (RULES §6), no trades, and the running "
       + "costs the ledger records. A faint door is a season about to start, not a broken page.</p>"
       + "</nav>";
   }
 
   function atlasPage(vm) {
-    return '<div class="atlas" id="atlas">'
-      + atlasSvg(vm, ATLAS_DESKTOP, "desktop")
-      + atlasSvg(vm, ATLAS_PHONE, "phone")
-      + '<div class="atlas-brand"><span class="name">THE CAPITOL · THE TRADING GAMES · read-only</span>'
-      + freshnessBanner(vm.fresh) + "</div>"
-      + scoreboardHtml(vm.board)
+    var stars = atlasStars();
+    var G = ATLAS_DESK, P = ATLAS_PHONE;
+    var desk = atlasLayout(vm, G, false), ph = atlasLayout(vm, P, true);
+    var b = vm.board;
+    b.asof_short = vm.dial.asof_short;
+    var deskStage = '<div class="atlas-stage atlas-stage--desktop" id="atlas-desk" data-w="' + G.w + '" data-h="' + G.h + '" data-cx="' + G.cx + '" data-cy="' + G.cy + '">'
+      + starsHtml(stars.desk)
+      + '<i class="haze" style="left:' + G.cx + "px;top:" + G.cy + 'px;width:760px;height:760px"></i>'
+      + '<svg class="spokes" viewBox="0 0 ' + G.w + " " + G.h + '" aria-hidden="true"><path d="' + desk.lines + '"/></svg>'
+      + '<div class="wordmark"><span class="wm-name">The Commonwealth</span>' + freshnessBanner(vm.fresh) + "</div>"
+      + scoreboardHtml(b)
+      + dialHtml(vm, G, 360, false)
+      + doorsHtml(desk, false)
       + breakdownHtml(vm.dial)
-      + '<div class="toast" id="toast" role="status" aria-live="polite"></div>'
+      + quantbot()
+      + "</div>";
+    var phoneStage = '<div class="atlas-stage atlas-stage--phone" id="atlas-phone" data-w="' + P.w + '" data-h="' + P.h + '" data-cx="' + P.cx + '" data-cy="' + P.cy + '">'
+      + starsHtml(stars.phone)
+      + '<i class="haze" style="left:' + P.cx + "px;top:" + P.cy + 'px;width:460px;height:460px"></i>'
+      + '<svg class="spokes" viewBox="0 0 ' + P.w + " " + P.h + '" aria-hidden="true"><path d="' + ph.lines + '"/></svg>'
+      // one freshness banner per page (the desktop wordmark carries it); the
+      // phone bar repeats the same facts in the canvas's compact form
+      + '<div class="ptop"><span class="wm-name">The Commonwealth</span><span class="freshness-mini freshness-mini--' + esc(vm.fresh.tone) + '">'
+      + (vm.fresh.tone === "ok" ? "" : esc(vm.fresh.label) + " · ") + "snapshot " + esc(vm.fresh.age_text) + "</span></div>"
+      + '<button class="sb-bar" type="button" aria-controls="sheet" aria-expanded="false"><span><span class="t">Scoreboard</span><span class="s">'
+      + esc(VM.count(b.rows.length)) + (b.rows.length === 1 ? " draft" : " drafts") + " · " + (b.active ? esc(VM.count(b.active)) + " active" : "no record") + '</span></span><span class="chev">▾</span></button>'
+      + dialHtml(vm, P, 230, true)
+      + doorsHtml(ph, true)
+      + '<button class="qb-pill qb-pill--phone" type="button" data-sheet="bot"><span class="qb-lit qb-lit--sm"></span>Quantbot</button>'
+      + "</div>";
+    return '<div class="atlas" id="atlas">' + deskStage + phoneStage
+      + '<div class="sr-only" id="toast" role="status" aria-live="polite"></div>'
+      + sheetHtml(b, vm.dial)
       + "</div>"
       + atlasLegend(vm);
   }
@@ -1331,7 +1365,6 @@
     absent: absent,
     card: card,
     atlasPage: atlasPage,
-    atlasSvg: atlasSvg,
     scoreboardHtml: scoreboardHtml,
     ledgerPage: ledgerPage,
     researchPage: researchPage,

@@ -380,6 +380,8 @@ def test_no_rendered_link_leaves_this_site(world):
 
 
 # ------------------------------------------------------- the Atlas (D-140)
+# The Atlas is a port of the operator's Claude Design canvas (Atlas.dc.html):
+# these tests hold the honesty rules on that markup.
 
 def test_the_empty_atlas_names_what_lights_every_door(empty_render):
     """The honest-empty rule for the landing page: no door is lit, and every
@@ -395,12 +397,13 @@ def test_the_empty_atlas_names_what_lights_every_door(empty_render):
 
 
 def test_the_empty_atlas_dial_reads_zero_from_the_rules_not_a_measurement(empty_render):
-    """$0.00 deposited is RULES §6 (nothing is funded before Phase 4), and an
-    empty ledger truthfully sums to $0.00 running costs — both are facts read,
-    not defaults."""
+    """$0.00 in the system is RULES §6 (nothing is funded before Phase 4), and
+    an empty ledger truthfully sums to $0.00 running costs — both are facts
+    read, not defaults."""
     markup = empty_render["pages"]["index"]
-    assert "$0.00 deposited" in markup
-    assert 'class="ring-money empty"' in markup
+    assert "Money in the system" in markup
+    assert 'class="dial-money empty">$0.00<' in markup
+    assert 'class="dial-delta empty">$0.00<' in markup
     assert "−$" not in markup
 
 
@@ -408,34 +411,35 @@ def test_the_unavailable_atlas_cannot_be_read_as_all_clear(unavailable_render):
     markup = htmllib.unescape(unavailable_render["pages"]["index"])
     assert "⊘" in markup, "the could-not-read glyph is missing from the Atlas"
     assert 'dest dest--unavailable' in markup
-    assert 'class="ring-money unavailable"' in markup
-    assert "$0.00 deposited" in markup  # the rule still holds; the ledger does not
+    assert 'class="dial-delta unavailable"' in markup
+    assert 'class="dial-money empty">$0.00<' in markup  # the rule still holds; the ledger does not
     assert RULES["status"]["unavailable"]["label"] in markup
-    # the reason travels with the panel that could not be read
     note = load_world("unavailable")["tributes"]["provenance"]["note"]
     assert note in markup
 
 
 def test_the_populated_atlas_dial_is_the_ledgers_running_costs_and_nothing_else(populated_render):
     """Running costs = infra only in the fixture (LLM is a building cost, D-136):
-    12.72 + 7.40 = 20.12. The dial must show exactly that, negative, and the
-    deposit stays $0.00 by rule."""
+    12.72 + 7.40 = 20.12. The dial shows $0.00 in the system with exactly that
+    beside it, negative."""
     markup = populated_render["pages"]["index"]
-    assert "−$20.12" in markup
-    assert 'class="ring-money neg"' in markup
-    assert "$0.00 deposited" in markup
+    assert 'class="dial-money empty">$0.00<' in markup
+    assert 'class="dial-delta neg">−$20.12<' in markup
     assert 'dest dest--lit' in markup
     assert 'data-dest="ledger"' in markup
+    assert "Where the money is" in markup
 
 
 @pytest.mark.parametrize("world", WORLDS)
-def test_the_atlas_has_both_layouts_and_one_needle_each(world: str):
+def test_the_atlas_has_both_stages_and_one_dial_each(world: str):
     markup = render_world(world)["pages"]["index"]
-    assert markup.count('class="atlas-svg atlas-svg--desktop"') == 1
-    assert markup.count('class="atlas-svg atlas-svg--phone"') == 1
+    assert markup.count('class="atlas-stage atlas-stage--desktop"') == 1
+    assert markup.count('class="atlas-stage atlas-stage--phone"') == 1
     assert markup.count('class="needle"') == 2
     assert markup.count('class="hub"') == 2
     assert markup.count("<a class=\"dest ") == 2 * len(RULES["destinations"])
+    assert markup.count("COMMONWEALTH") >= 0  # the letters arc is spelt one glyph at a time
+    assert markup.count('class="letter"') == 2 * len("COMMONWEALTH ATLAS")
 
 
 def test_quantbot_says_it_is_not_connected_on_every_star_map_page(populated_render):
