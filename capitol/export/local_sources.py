@@ -501,3 +501,212 @@ def _markdown_rows(block: str) -> "list[list[str]]":
         cells = [cell.strip() for cell in line.strip("|").split("|")]
         rows.append(cells)
     return rows
+
+
+# --------------------------------------------------------------------------
+# The rulebook (RULES.md) — the pre-registered slate, amendments, holdout
+# --------------------------------------------------------------------------
+
+_SLATE_HEADER = re.compile(r"^##\s+4\.\s+Pre-registered hypothesis slate", re.MULTILINE)
+_HOLDOUT_HEADER = re.compile(r"^##\s+1\.\s+Locked final holdout", re.MULTILINE)
+#: Two spellings exist in RULES.md: the first two amendments are bold
+#: paragraphs (``**Amendment 1 · 2026-07-26 · title**``), the later ones are
+#: headings (``## Amendment 3 — 2026-08-05 — title``). Both are amendments.
+_AMENDMENT_HEADER = re.compile(
+    r"^(?:##\s+|\*\*)Amendment\s+(\d+)\s+[—·]\s+(\d{4}-\d{2}-\d{2})\s+[—·]\s+(.+?)\s*$",
+    re.MULTILINE,
+)
+_HYPOTHESIS_ID = re.compile(r"^H\d+$")
+
+
+def read_rules_registry(repo_root: "Path", filename: str = "RULES.md") -> "dict":
+    """The pre-registration document, as data: slate, amendments, holdout table.
+
+    Read, never interpreted. Every hypothesis row is carried with its text
+    verbatim (mechanism sketch and predicted sign are the pre-registered
+    claims — summarising them would be a second registration). Hypotheses
+    added under an ``## Amendment N`` heading are attributed to that
+    amendment; the original slate's rows to "original slate".
+    """
+    path = repo_root / filename
+    if not path.is_file():
+        raise SourceUnavailable(f"no {filename} in this checkout")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise SourceUnavailable(f"{filename} could not be read ({type(exc).__name__})")
+
+    amendments = []
+    for match in _AMENDMENT_HEADER.finditer(text):
+        number = int(match.group(1))
+        title = match.group(3).strip()
+        heading = match.group(0).startswith("##")
+        if heading:
+            body = _section_body(text, match.group(0)[3:].strip())
+        else:
+            # a bold paragraph: the title runs to the closing ** (possibly on
+            # the next line); the summary is the paragraph that follows it
+            rest = text[match.end():]
+            close = rest.find("**")
+            if not title.endswith("**") and close != -1:
+                title = (title + " " + " ".join(rest[:close].split())).strip()
+            title = title.rstrip("*").strip()
+            after = rest[close + 2:] if close != -1 else rest
+            paragraphs = [b.strip() for b in after.split("\n\n") if b.strip()]
+            body = " ".join(paragraphs[0].split()) if paragraphs else ""
+            if body.startswith(("|", "#")):
+                body = ""
+        amendments.append(
+            {
+                "number": number,
+                "date": match.group(2),
+                "title": title,
+                "summary": body or "",
+                "_start": match.start(),
+            }
+        )
+
+    hypotheses = []
+    for table_start, rows in _hypothesis_tables(text):
+        header = [cell.lower() for cell in rows[0]]
+        try:
+            id_col = next(i for i, h in enumerate(header) if h in ("#", "id"))
+            title_col = next(i for i, h in enumerate(header) if h.startswith("hypothesis"))
+            district_col = next(i for i, h in enumerate(header) if h.startswith("district"))
+            mech_col = next(i for i, h in enumerate(header) if h.startswith("mechanism"))
+            sign_col = next(i for i, h in enumerate(header) if h.startswith("predicted"))
+        except StopIteration:
+            continue
+        owner = "original slate"
+        registered = ""
+        for amendment in amendments:
+            if amendment["_start"] < table_start:
+                owner = f"Amendment {amendment['number']}"
+                registered = amendment["date"]
+        for cells in rows[1:]:
+            if len(cells) <= max(id_col, title_col, district_col, mech_col, sign_col):
+                continue
+            hid = cells[id_col].strip("* ")
+            if not _HYPOTHESIS_ID.match(hid):
+                continue
+            hypotheses.append(
+                {
+                    "id": hid,
+                    "title": cells[title_col],
+                    "district": cells[district_col],
+                    "mechanism": cells[mech_col],
+                    "predicted_sign": cells[sign_col],
+                    "added_by": owner,
+                    "registered": registered,
+                }
+            )
+
+    holdout = []
+    hmatch = _HOLDOUT_HEADER.search(text)
+    if hmatch is not None:
+        section = text[hmatch.end():]
+        nxt = re.search(r"^##\s", section, re.MULTILINE)
+        block = section[: nxt.start()] if nxt else section
+        rows = _markdown_rows(block)
+        for cells in rows[1:]:
+            if len(cells) < 2 or set(cells[0]) <= {"-", ":"}:
+                continue
+            holdout.append({"district": cells[0], "period": cells[1]})
+
+    for amendment in amendments:
+        amendment.pop("_start", None)
+
+    registered_at = _registered_at(text)
+    out = {"hypotheses": hypotheses, "amendments": amendments, "holdout": holdout}
+    if registered_at:
+        out["registered_at"] = registered_at
+    return out
+
+
+def _hypothesis_tables(text: str) -> "list[tuple[int, list[list[str]]]]":
+    """Every markdown table whose header names a hypothesis column, with its offset."""
+    tables = []
+    for match in re.finditer(r"(?:^\|.*\n)+", text, re.MULTILINE):
+        rows = _markdown_rows(match.group(0))
+        if not rows:
+            continue
+        header = " ".join(rows[0]).lower()
+        if "hypothesis" in header and ("mechanism" in header or "predicted" in header):
+            rows = [cells for cells in rows if not all(set(c) <= {"-", ":"} for c in cells)]
+            tables.append((match.start(), rows))
+    return tables
+
+
+def _registered_at(text: str) -> "Optional[str]":
+    """The date RULES.md says it was committed, if it says one near the top."""
+    head = text[:1200]
+    match = re.search(r"(\d{4}-\d{2}-\d{2})", head)
+    return match.group(1) if match else None
+
+
+# --------------------------------------------------------------------------
+# Ledger extras — the standing subscriptions table and the raw line items
+# --------------------------------------------------------------------------
+
+_SUBSCRIPTIONS_HEADER = re.compile(r"^##\s+Standing subscriptions", re.MULTILINE)
+_MONEY = re.compile(r"\$\s*(\d+(?:\.\d+)?)")
+
+
+def read_ledger_extras(repo_root: "Path", ledger_dir: str = "ledger") -> "dict":
+    """Two things bursar's summary does not carry: the subscriptions table in
+    ``ledger/README.md`` and the individual rows, newest first.
+
+    Rows come from ``bursar.parser`` (one parser, one set of rules) so a row
+    the summary counts is exactly a row shown here. A subscription's monthly
+    amount is the first ``$n`` in its plan cell; a plan with no dollar figure
+    (``free``, ``existing subscription``) carries no amount rather than a zero.
+    """
+    root = repo_root / ledger_dir
+    if not root.is_dir():
+        raise SourceUnavailable(f"no {ledger_dir}/ directory in this checkout")
+    from bursar.parser import parse_ledger_dir  # lazy: see module docstring
+
+    try:
+        rows, _errors = parse_ledger_dir(root)
+    except Exception as exc:
+        raise SourceUnavailable(f"the Ledger rows could not be parsed ({type(exc).__name__})")
+    lines = [
+        {
+            "date": row.date,
+            "category": row.category,
+            "amount_usd": float(row.amount_usd),
+            "estimate": bool(row.is_estimate),
+            "note": row.notes,
+            "file": f"{ledger_dir}/{Path(row.source_file).name}",
+        }
+        for row in sorted(rows, key=lambda r: (r.date, r.source_file, r.line_no), reverse=True)
+    ]
+
+    subscriptions = []
+    readme = root / "README.md"
+    if readme.is_file():
+        text = readme.read_text(encoding="utf-8")
+        match = _SUBSCRIPTIONS_HEADER.search(text)
+        if match is not None:
+            section = text[match.end():]
+            nxt = re.search(r"^##\s", section, re.MULTILINE)
+            block = section[: nxt.start()] if nxt else section
+            table = _markdown_rows(block)
+            for cells in table[1:]:
+                if len(cells) < 4 or all(set(c) <= {"-", ":"} for c in cells):
+                    continue
+                status_word = re.match(r"\**\s*([A-Za-z]+)", cells[2])
+                entry = {
+                    "name": cells[0].replace("`", ""),
+                    "plan": cells[1],
+                    "status": status_word.group(1).upper() if status_word else cells[2],
+                    "note": cells[3],
+                }
+                money = _MONEY.search(cells[1])
+                if money:
+                    entry["amount_usd"] = float(money.group(1))
+                since = re.search(r"(\d{4}-\d{2}-\d{2})", cells[2])
+                if since:
+                    entry["since"] = since.group(1)
+                subscriptions.append(entry)
+    return {"subscriptions": subscriptions, "lines": lines}

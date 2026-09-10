@@ -1,0 +1,206 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/registry.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "RULES.md as data: the pre-registered hypothesis slate (verbatim cells), the dated amendments, and the locked holdout table. Never summarised \u2014 a re-worded mechanism sketch would be a second registration.",
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "amendments": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "title": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "number",
+              "date",
+              "title",
+              "summary"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "holdout": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "district": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "period": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "district",
+              "period"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "hypotheses": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "added_by": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "district": {
+                "type": "string"
+              },
+              "id": {
+                "pattern": "^H[0-9]+$",
+                "type": "string"
+              },
+              "mechanism": {
+                "type": "string"
+              },
+              "predicted_sign": {
+                "type": "string"
+              },
+              "registered": {
+                "type": "string"
+              },
+              "title": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "district",
+              "mechanism",
+              "predicted_sign",
+              "added_by",
+              "registered"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "registered_at": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "hypotheses",
+        "amendments",
+        "holdout"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "registry"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "The rulebook: slate, amendments, holdout",
+  "type": "object"
+}

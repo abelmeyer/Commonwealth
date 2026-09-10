@@ -438,3 +438,20 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   display stack; scoreboard rows = name + chips (family, district, state) + note; one staggered 600 ms reveal;
   reduced-motion respected; all v2.5 accessibility measurements re-verified (phone labels 14 px, discs 23 px,
   chips 28/36 px, keyboard rows). `capitol.css` still unchanged (D-140 scope).
+- **2026-09-10 (cont. 2)** — **The seven Capitol pages are BUILT (D-141)** from the operator's Claude Design
+  project ("The Commonwealth Atlas review"; MCP connected after `/design-consent`), on real snapshots, inside
+  the tested five-script architecture: `index.html` = the Atlas (dial + seven doors + scoreboard + breakdown +
+  toast; the old Arena Map moves whole to `arenamap.html`), `ledger.html`, `research.html`, `data.html`
+  (folds cockpit/calibration/fill-sim/safeguards), `testing.html`, `graveyard.html` (+ `#cryochamber` tab),
+  `trading.html` (honest-empty). `capitol.css` now carries the D-140 palette; every number is a snapshot
+  value or a RULE (dial = −running costs, $0.00 deposited by RULES §6; unavailable = red ⊘, never a figure).
+  Behaviour in `boot.js` (event delegation, no new globals): unwrapped needle, miss/hit flashes + toast,
+  breakdown, filters, row expand, tabs from hash, Quantbot pill/panel that says "not connected", phone
+  layout with its own SVG and a collapsed scoreboard — all verified in Chromium (desktop 1440 + phone 390,
+  touch). Skills pass applied (review-animations: 220 ms rise/pop, 160 ms press feedback, reduced-motion keeps
+  opacity; accessibility: SVG `role=group`, visible focus on doors, no text < 11 px; slop audit: no invented
+  metric). Exporter: new **`registry.json`** (RULES.md slate verbatim incl. both amendment spellings, holdout;
+  CONTRACT v1.1) and `spend.json` + `subscriptions` + `lines`; VPS ledger rows added (est., Aug prorated +
+  Sep). Fixtures regenerated (11 files × 3 worlds). **Tests: `tests/capitol` + `tests/capitol_site` = 794
+  passed**, incl. new Atlas honesty tests and registry/ledger-extras tests. Next: operator reviews the pages
+  on the VPS after merge (runbook block in the reply); strategy-detail page is the next design.

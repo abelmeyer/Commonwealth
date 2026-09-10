@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 SHA = "cc32648a0c86d0e4fc87c7b00b8fad469b06e629"
 NAMES = [
     "meta", "arena_map", "cornucopia", "tributes", "verdicts",
-    "calibration", "fillsim", "safeguards", "spend", "trials",
+    "calibration", "fillsim", "safeguards", "spend", "trials", "registry",
 ]
 
 ZONES = [
@@ -96,6 +96,9 @@ def empty_world():
         {"gate_tripped": False, "malformed_lines": [], "months": [], "streak_months": 0})
     add("trials", "the trial counter is reachable and has counted nothing yet",
         {"by_scope": [], "counter_of_record": "MLflow", "global_n": 0})
+    add("registry", "RULES.md was read and carries no hypothesis slate, amendment or "
+        "holdout table yet",
+        {"hypotheses": [], "amendments": [], "holdout": []})
 
     out["meta"] = envelope("meta", "empty",
                            "every source was read successfully and every one is empty",
@@ -116,6 +119,7 @@ def unavailable_world():
         "safeguards": "docs/redteam-report.md could not be read",
         "spend": "ledger/ is not readable from this machine",
         "trials": "no Supabase mirror and no credentials configured",
+        "registry": "RULES.md could not be read from this machine",
     }
     files = []
     out = {}
@@ -130,6 +134,7 @@ def unavailable_world():
             "safeguards": {"findings": [], "suites": []},
             "spend": {"malformed_lines": [], "months": []},
             "trials": {"by_scope": [], "counter_of_record": "MLflow"},
+            "registry": {"hypotheses": [], "amendments": [], "holdout": []},
         }[name]
         out[name] = envelope(name, "unavailable", why, empty_data)
         files.append({"name": name, "status": "unavailable", "rows": 0, "note": why})
@@ -339,7 +344,54 @@ def populated_world():
         ],
         "run_rate_usd": 82.0,
         "streak_months": 0,
+        "subscriptions": [
+            {"name": "VPS — recorder", "amount_usd": 6.0, "since": "2026-08-05",
+             "status": "ON", "note": "1 vCPU / 1 GB; the primary recorder under systemd"},
+            {"name": "Supabase", "amount_usd": 0.0, "since": "2026-08-03",
+             "status": "PENDING", "note": "free tier"},
+        ],
+        "lines": [
+            {"date": "2026-08-05", "category": "infra", "amount_usd": 7.4,
+             "note": "VPS, prorated", "file": "ledger/2026-08.md"},
+            {"date": "2026-08-03", "category": "llm", "amount_usd": 31.5,
+             "note": "Claude Code sessions, estimate", "file": "ledger/2026-08.md"},
+            {"date": "2026-07-28", "category": "infra", "amount_usd": 12.72,
+             "note": "VPS", "file": "ledger/2026-07.md"},
+            {"date": "2026-07-14", "category": "llm", "amount_usd": 61.4,
+             "note": "Claude Code sessions, estimate", "file": "ledger/2026-07.md"},
+        ],
     }, 2)
+
+    add("registry", "live", "", {
+        "registered_at": "2026-08-03",
+        "hypotheses": [
+            {"id": "H1", "title": "Cross-sectional funding carry", "district": "D1",
+             "mechanism": "Leveraged retail longs pay financing; we are the counterparty",
+             "predicted_sign": "Short crowded-funding side earns carry",
+             "added_by": "original slate", "registered": "2026-08-03"},
+            {"id": "H2", "title": "Order-flow imbalance (Cont-Kukanov-Stoikov)", "district": "D1",
+             "mechanism": "Mechanical price impact of net aggressive flow",
+             "predicted_sign": "OFI positively predicts short-horizon returns",
+             "added_by": "original slate", "registered": "2026-08-03"},
+            {"id": "H11", "title": "Passive liquidity provision on Kraken spot", "district": "D1",
+             "mechanism": "Impatient takers pay the half-spread for immediacy",
+             "predicted_sign": "net NEGATIVE at the entry fee tier; destination Cryochamber",
+             "added_by": "Amendment 6", "registered": "2026-09-06"},
+        ],
+        "amendments": [
+            {"number": 3, "date": "2026-08-05",
+             "title": "Plateau test: the neighbourhood median must be positive",
+             "summary": "The sensitivity gate now requires a positive median across neighbours."},
+            {"number": 6, "date": "2026-09-06",
+             "title": "Add H11 and H12 to the pre-registered slate",
+             "summary": "Two market-making hypotheses join the slate with their kill criteria."},
+        ],
+        "holdout": [
+            {"district": "D1", "period": "forward from each tribute's registration; historical 20% locked"},
+            {"district": "D2", "period": "2024-07-01 → 2026-06-30"},
+            {"district": "D3", "period": "natively out-of-sample (contracts resolving after registration)"},
+        ],
+    }, 3)
 
     add("trials", "live", "", {
         "by_scope": [{"family": "carry", "district": "D1", "n": 12}],

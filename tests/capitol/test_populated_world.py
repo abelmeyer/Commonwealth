@@ -109,6 +109,7 @@ def _write_world(root, repo_root, qc_reports):
         (root / "data" / "qc" / name).write_text(text, encoding="utf-8")
     shutil.copytree(repo_root / "tributes", root / "tributes")
     shutil.copytree(repo_root / "ledger", root / "ledger")
+    shutil.copy(repo_root / "RULES.md", root / "RULES.md")
     shutil.copytree(repo_root / "tests" / "lookahead", root / "tests" / "lookahead")
     (root / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy(repo_root / "docs" / "redteam-report.md", root / "docs" / "redteam-report.md")

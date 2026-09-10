@@ -36,6 +36,7 @@ SNAPSHOT_NAMES: "Tuple[str, ...]" = (
     "fillsim",
     "safeguards",
     "spend",
+    "registry",
     "arena_map",
     "meta",
 )

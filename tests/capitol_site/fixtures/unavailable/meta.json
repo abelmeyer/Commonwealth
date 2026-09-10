@@ -57,6 +57,12 @@
         "note": "no Supabase mirror and no credentials configured",
         "rows": 0,
         "status": "unavailable"
+      },
+      {
+        "name": "registry",
+        "note": "RULES.md could not be read from this machine",
+        "rows": 0,
+        "status": "unavailable"
       }
     ]
   },

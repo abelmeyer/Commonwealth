@@ -1,0 +1,72 @@
+{
+  "data": {
+    "amendments": [
+      {
+        "date": "2026-08-05",
+        "number": 3,
+        "summary": "The sensitivity gate now requires a positive median across neighbours.",
+        "title": "Plateau test: the neighbourhood median must be positive"
+      },
+      {
+        "date": "2026-09-06",
+        "number": 6,
+        "summary": "Two market-making hypotheses join the slate with their kill criteria.",
+        "title": "Add H11 and H12 to the pre-registered slate"
+      }
+    ],
+    "holdout": [
+      {
+        "district": "D1",
+        "period": "forward from each tribute's registration; historical 20% locked"
+      },
+      {
+        "district": "D2",
+        "period": "2024-07-01 \u2192 2026-06-30"
+      },
+      {
+        "district": "D3",
+        "period": "natively out-of-sample (contracts resolving after registration)"
+      }
+    ],
+    "hypotheses": [
+      {
+        "added_by": "original slate",
+        "district": "D1",
+        "id": "H1",
+        "mechanism": "Leveraged retail longs pay financing; we are the counterparty",
+        "predicted_sign": "Short crowded-funding side earns carry",
+        "registered": "2026-08-03",
+        "title": "Cross-sectional funding carry"
+      },
+      {
+        "added_by": "original slate",
+        "district": "D1",
+        "id": "H2",
+        "mechanism": "Mechanical price impact of net aggressive flow",
+        "predicted_sign": "OFI positively predicts short-horizon returns",
+        "registered": "2026-08-03",
+        "title": "Order-flow imbalance (Cont-Kukanov-Stoikov)"
+      },
+      {
+        "added_by": "Amendment 6",
+        "district": "D1",
+        "id": "H11",
+        "mechanism": "Impatient takers pay the half-spread for immediacy",
+        "predicted_sign": "net NEGATIVE at the entry fee tier; destination Cryochamber",
+        "registered": "2026-09-06",
+        "title": "Passive liquidity provision on Kraken spot"
+      }
+    ],
+    "registered_at": "2026-08-03"
+  },
+  "name": "registry",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}

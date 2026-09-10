@@ -149,6 +149,21 @@ var CAPITOL_RULES = {
     "snapshot age": "how long ago the exporter read the sources. Every number on this site is exactly that old."
   },
   "empty_frames": {
+    "trading": {
+      "title": "Trading",
+      "sub": "Victors' Village & the Bench",
+      "milestone": "the first pod arms after Phase 4 acceptance (human-approved)."
+    },
+    "graveyard": {
+      "title": "Graveyard",
+      "sub": "the kill wall",
+      "milestone": "the first verdict lands with trial #1."
+    },
+    "cryochamber": {
+      "title": "Cryochamber",
+      "sub": "frozen, not dead",
+      "milestone": "the first conditional death; H11 is pre-registered to arrive here."
+    },
     "gauntlet": {
       "title": "The Gauntlet Walk",
       "sub": "eight gates, one verdict",
@@ -163,6 +178,13 @@ var CAPITOL_RULES = {
   "href_pattern": "^([A-Za-z0-9_-]+\\.html(#[A-Za-z0-9_-]+)?|#[A-Za-z0-9_-]+)$",
   "pages": [
     "index.html",
+    "trading.html",
+    "testing.html",
+    "research.html",
+    "graveyard.html",
+    "data.html",
+    "ledger.html",
+    "arenamap.html",
     "cockpit.html",
     "tributes.html",
     "calibration.html",
@@ -172,6 +194,55 @@ var CAPITOL_RULES = {
     "killwall.html",
     "glossary.html"
   ],
+  "destinations": [
+    {"id": "data", "label": "DATA", "sub": "recorder, QC, costs & calibration", "href": "data.html", "source": "cornucopia", "lights": "with the first clean QC report on the tape"},
+    {"id": "cryochamber", "label": "CRYOCHAMBER", "sub": "frozen, with revival predicates", "href": "graveyard.html#cryochamber", "source": "verdicts", "lights": "when a strategy is frozen"},
+    {"id": "graveyard", "label": "GRAVEYARD", "sub": "the kill wall", "href": "graveyard.html", "source": "verdicts", "lights": "at the first kill"},
+    {"id": "research", "label": "RESEARCH", "sub": "tributes, hypotheses, rules", "href": "research.html", "source": "tributes", "lights": "at the first registered tribute"},
+    {"id": "testing", "label": "TESTING", "sub": "Arena & Gauntlet", "href": "testing.html", "source": "verdicts", "lights": "at trial #1"},
+    {"id": "trading", "label": "TRADING", "sub": "Village & Bench", "href": "trading.html", "source": "", "lights": "at the first live position, after Phase 4 acceptance"},
+    {"id": "ledger", "label": "LEDGER", "sub": "spend & the hardware gate", "href": "ledger.html", "source": "spend", "lights": "at the first ledger line"}
+  ],
+  "gate_names": {
+    "llm_audit": "LLM audit",
+    "purged_cv": "Purged CV",
+    "dsr": "Deflated Sharpe",
+    "pbo": "PBO",
+    "regime_splits": "Regime splits",
+    "sensitivity": "Plateau",
+    "prosecutor": "Prosecutor",
+    "holdout": "Holdout"
+  },
+  "gate_short": {
+    "llm_audit": "code and logic review",
+    "purged_cv": "leak-free cross-validation",
+    "dsr": "raw Sharpe corrected for N",
+    "pbo": "probability of backtest overfit",
+    "regime_splits": "survives each regime",
+    "sensitivity": "stable across neighbours",
+    "prosecutor": "adversarial memo",
+    "holdout": "run once, at graduation"
+  },
+  "gate_verdicts": {
+    "pass": {"tone": "verdict-pass", "label": "PASS"},
+    "fail": {"tone": "verdict-fail", "label": "FAIL"},
+    "conditional": {"tone": "verdict-cond", "label": "COND"},
+    "not_run": {"tone": "empty", "label": "not run"},
+    "unknown": {"tone": "empty", "label": "—"}
+  },
+  "death_causes": ["lookahead", "no mechanism", "failed holdout", "PBO", "leakage", "shadow_refuted", "other"],
+  "running_cost_categories": ["infra", "market_data", "fees", "llm_run"],
+  "spend_category_labels": {
+    "llm_run": "LLM-run",
+    "llm_build": "LLM-build",
+    "llm_api": "LLM-build (legacy label)",
+    "llm": "LLM",
+    "infra": "Infra",
+    "market_data": "Data",
+    "fees": "Fees",
+    "other": "Other"
+  },
+  "phase4_sentence": "No pod is live. The first pod arms after Phase 4 acceptance (human-approved).",
   "no_page_yet": "no page for this yet — it arrives in a later round"
 };
 /* CAPITOL-RULES-JSON-END */

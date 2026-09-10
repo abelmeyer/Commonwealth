@@ -49,6 +49,11 @@
         "status": "live"
       },
       {
+        "name": "registry",
+        "rows": 3,
+        "status": "live"
+      },
+      {
         "name": "trials",
         "rows": 1,
         "status": "live"

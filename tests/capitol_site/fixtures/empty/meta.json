@@ -57,6 +57,12 @@
         "note": "the trial counter is reachable and has counted nothing yet",
         "rows": 0,
         "status": "empty"
+      },
+      {
+        "name": "registry",
+        "note": "RULES.md was read and carries no hypothesis slate, amendment or holdout table yet",
+        "rows": 0,
+        "status": "empty"
       }
     ]
   },

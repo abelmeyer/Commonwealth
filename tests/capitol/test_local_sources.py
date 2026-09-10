@@ -280,3 +280,60 @@ def test_a_missing_fixtures_directory_makes_calibration_unavailable(tmp_path):
     read 'unavailable', never 'no decisions were made'."""
     with pytest.raises(SourceUnavailable, match="fixtures"):
         local_sources.read_calibration_report(tmp_path)
+
+
+# --------------------------------------------------------------------------
+# The rulebook and the ledger extras (D-140 pages)
+# --------------------------------------------------------------------------
+
+
+def test_a_missing_rulebook_is_unavailable(tmp_path):
+    with pytest.raises(SourceUnavailable):
+        local_sources.read_rules_registry(tmp_path)
+
+
+def test_the_real_rulebook_reads_as_a_slate(repo_root):
+    registry = local_sources.read_rules_registry(repo_root)
+    assert [h["id"] for h in registry["hypotheses"]][:4] == ["H1", "H2", "H3", "H4"]
+    assert registry["amendments"][0]["number"] == 1
+    assert registry["amendments"][0]["date"] == "2026-07-26"
+    assert registry["amendments"][-1]["title"].startswith("Add H11")
+    assert len(registry["holdout"]) == 3
+
+
+def test_an_amendment_table_attributes_its_hypotheses(tmp_path):
+    (tmp_path / "RULES.md").write_text(
+        "# RULES\n\n**Status: BINDING — holdout locked 2026-01-01.**\n\n"
+        "## 4. Pre-registered hypothesis slate\n\n"
+        "| # | Hypothesis | District | Mechanism sketch | Predicted sign |\n|---|---|---|---|---|\n"
+        "| H1 | One | D1 | because | up |\n\n"
+        "## Amendment 2 — 2026-02-02 — Add H2\n\nA second idea.\n\n"
+        "| id | hypothesis | district | mechanism (who pays) | predicted sign / kill |\n"
+        "|---|---|---|---|---|\n| H2 | Two | D2 | someone | down |\n",
+        encoding="utf-8",
+    )
+    registry = local_sources.read_rules_registry(tmp_path)
+    assert [(h["id"], h["added_by"], h["registered"]) for h in registry["hypotheses"]] == [
+        ("H1", "original slate", ""),
+        ("H2", "Amendment 2", "2026-02-02"),
+    ]
+    assert registry["amendments"] == [
+        {"number": 2, "date": "2026-02-02", "title": "Add H2", "summary": "A second idea."}
+    ]
+    assert registry["registered_at"] == "2026-01-01"
+
+
+def test_a_missing_ledger_has_no_extras(tmp_path):
+    with pytest.raises(SourceUnavailable):
+        local_sources.read_ledger_extras(tmp_path)
+
+
+def test_the_real_ledger_lists_its_rows_newest_first(repo_root):
+    extras = local_sources.read_ledger_extras(repo_root)
+    dates = [line["date"] for line in extras["lines"]]
+    assert dates == sorted(dates, reverse=True)
+    assert all(line["file"].startswith("ledger/") for line in extras["lines"])
+    names = [s["name"] for s in extras["subscriptions"]]
+    assert any(n.startswith("VPS") for n in names)
+    free = [s for s in extras["subscriptions"] if s["name"] == "GitHub"][0]
+    assert "amount_usd" not in free, "a free plan carries no amount, never a zero"

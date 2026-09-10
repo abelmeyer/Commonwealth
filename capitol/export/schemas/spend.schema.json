@@ -2,13 +2,51 @@
   "$id": "https://the-trading-games.invalid/capitol/schemas/spend.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Category/month totals from bursar over ledger/*.md. Malformed ledger lines are reported, never dropped — an under-counted total makes the hardware gate look further away than it is, and the gate is a decision the operator makes with money.",
+  "description": "Category/month totals from bursar over ledger/*.md. Malformed ledger lines are reported, never dropped \u2014 an under-counted total makes the hardware gate look further away than it is, and the gate is a decision the operator makes with money. 'subscriptions' is the standing-services table from ledger/README.md and 'lines' the individual rows newest first, both from the same parser the totals use.",
   "properties": {
     "data": {
       "additionalProperties": false,
       "properties": {
         "gate_tripped": {
           "type": "boolean"
+        },
+        "lines": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "amount_usd": {
+                "type": "number"
+              },
+              "category": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "date": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "estimate": {
+                "type": "boolean"
+              },
+              "file": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "date",
+              "category",
+              "amount_usd",
+              "estimate",
+              "note",
+              "file"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "malformed_lines": {
           "items": {
@@ -48,6 +86,41 @@
         },
         "streak_months": {
           "type": "integer"
+        },
+        "subscriptions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "amount_usd": {
+                "type": "number"
+              },
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "plan": {
+                "type": "string"
+              },
+              "since": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "plan",
+              "status",
+              "note"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "threshold_usd": {
           "type": "number"

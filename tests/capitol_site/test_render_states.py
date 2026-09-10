@@ -26,7 +26,8 @@ from tests.capitol_site.conftest import (
 RULES = mirror.RULES
 MISSING = mirror.MISSING
 
-PAGES = ("index", "tributes", "calibration", "fillsim", "safeguards",
+PAGES = ("index", "trading", "testing", "research", "graveyard", "data", "ledger",
+         "arenamap", "cockpit", "tributes", "calibration", "fillsim", "safeguards",
          "gauntlet", "killwall", "glossary")
 
 pytestmark = requires_node
@@ -63,7 +64,7 @@ def test_the_all_empty_world_names_every_zones_milestone(empty_render):
     """THE honest-empty test. On day one the map is almost entirely hollow;
     the page is only complete if every unlit constellation says, in words,
     what will light it."""
-    markup = empty_render["pages"]["index"]
+    markup = empty_render["pages"]["arenamap"]
     zones = load_world("empty")["arena_map"]["data"]["zones"]
     assert len(zones) == 9
     for zone in zones:
@@ -77,7 +78,7 @@ def test_the_all_empty_world_names_every_zones_milestone(empty_render):
 
 
 def test_the_all_empty_world_is_a_complete_page_not_a_blank_one(empty_render):
-    markup = empty_render["pages"]["index"]
+    markup = empty_render["pages"]["arenamap"]
     # The map is drawn, not withheld: an empty season still gets its picture.
     assert 'class="arena-map"' in markup
     assert markup.count('class="dot') == 0, "an empty world has no dots to draw"
@@ -129,7 +130,7 @@ def test_empty_and_unavailable_render_differently(page: str, empty_render, unava
 
 
 def test_the_empty_page_uses_the_awaiting_language_only(empty_render):
-    markup = empty_render["pages"]["index"]
+    markup = empty_render["pages"]["arenamap"]
     assert RULES["status"]["empty"]["label"] in markup
     assert RULES["status"]["unavailable"]["label"] not in markup
     assert RULES["status"]["empty"]["glyph"] in markup
@@ -137,7 +138,7 @@ def test_the_empty_page_uses_the_awaiting_language_only(empty_render):
 
 
 def test_the_unavailable_page_uses_the_could_not_read_language_only(unavailable_render):
-    markup = unavailable_render["pages"]["index"]
+    markup = unavailable_render["pages"]["arenamap"]
     assert RULES["status"]["unavailable"]["label"] in markup
     assert RULES["status"]["empty"]["label"] not in markup
     assert "state--unavailable" in markup
@@ -145,7 +146,7 @@ def test_the_unavailable_page_uses_the_could_not_read_language_only(unavailable_
 
 
 def test_the_unavailable_page_says_in_words_that_it_is_not_an_all_clear(unavailable_render):
-    plain = htmllib.unescape(unavailable_render["pages"]["index"]
+    plain = htmllib.unescape(unavailable_render["pages"]["arenamap"]
                               + unavailable_render["pages"]["cockpit"])
     assert "not an all-clear" in plain.lower() or "NOT an all-clear" in plain
     assert "nothing has happened yet" in plain
@@ -185,7 +186,7 @@ def test_a_single_unreadable_source_does_not_blank_the_page(tmp_path):
     # ...and the tiles fed by files that ARE readable are untouched.
     assert tiles["qc"]["headline"] == "PASS"
     assert tiles["clock"]["headline"] == "39.3h / 72h"
-    assert 'class="arena-map"' in result["pages"]["index"]
+    assert 'class="arena-map"' in result["pages"]["arenamap"]
 
 
 def test_a_hostile_snapshot_cannot_inject_markup(tmp_path):
@@ -376,3 +377,70 @@ def test_no_rendered_link_leaves_this_site(world):
     for page, markup in render_world(world)["pages"].items():
         for href in attrs_of(markup, "a", "href"):
             assert mirror.safe_href(href) == href, f"{world}/{page} links to {href}"
+
+
+# ------------------------------------------------------- the Atlas (D-140)
+
+def test_the_empty_atlas_names_what_lights_every_door(empty_render):
+    """The honest-empty rule for the landing page: no door is lit, and every
+    unlit door says in words what will light it."""
+    markup = htmllib.unescape(empty_render["pages"]["index"])
+    for dest in RULES["destinations"]:
+        assert dest["label"] in markup
+        assert dest["lights"] in markup, f"{dest['id']} does not say what lights it"
+    assert 'dest dest--lit' not in markup, "an empty world has no lit door"
+    assert 'dest dest--faint' in markup
+    assert RULES["status"]["unavailable"]["label"] not in markup
+    assert "⊘" not in markup
+
+
+def test_the_empty_atlas_dial_reads_zero_from_the_rules_not_a_measurement(empty_render):
+    """$0.00 deposited is RULES §6 (nothing is funded before Phase 4), and an
+    empty ledger truthfully sums to $0.00 running costs — both are facts read,
+    not defaults."""
+    markup = empty_render["pages"]["index"]
+    assert "$0.00 deposited" in markup
+    assert 'class="ring-money empty"' in markup
+    assert "−$" not in markup
+
+
+def test_the_unavailable_atlas_cannot_be_read_as_all_clear(unavailable_render):
+    markup = htmllib.unescape(unavailable_render["pages"]["index"])
+    assert "⊘" in markup, "the could-not-read glyph is missing from the Atlas"
+    assert 'dest dest--unavailable' in markup
+    assert 'class="ring-money unavailable"' in markup
+    assert "$0.00 deposited" in markup  # the rule still holds; the ledger does not
+    assert RULES["status"]["unavailable"]["label"] in markup
+    # the reason travels with the panel that could not be read
+    note = load_world("unavailable")["tributes"]["provenance"]["note"]
+    assert note in markup
+
+
+def test_the_populated_atlas_dial_is_the_ledgers_running_costs_and_nothing_else(populated_render):
+    """Running costs = infra only in the fixture (LLM is a building cost, D-136):
+    12.72 + 7.40 = 20.12. The dial must show exactly that, negative, and the
+    deposit stays $0.00 by rule."""
+    markup = populated_render["pages"]["index"]
+    assert "−$20.12" in markup
+    assert 'class="ring-money neg"' in markup
+    assert "$0.00 deposited" in markup
+    assert 'dest dest--lit' in markup
+    assert 'data-dest="ledger"' in markup
+
+
+@pytest.mark.parametrize("world", WORLDS)
+def test_the_atlas_has_both_layouts_and_one_needle_each(world: str):
+    markup = render_world(world)["pages"]["index"]
+    assert markup.count('class="atlas-svg atlas-svg--desktop"') == 1
+    assert markup.count('class="atlas-svg atlas-svg--phone"') == 1
+    assert markup.count('class="needle"') == 2
+    assert markup.count('class="hub"') == 2
+    assert markup.count("<a class=\"dest ") == 2 * len(RULES["destinations"])
+
+
+def test_quantbot_says_it_is_not_connected_on_every_star_map_page(populated_render):
+    for page in ("index", "trading", "testing", "research", "graveyard", "data", "ledger"):
+        markup = populated_render["pages"][page]
+        assert 'id="qb-pill"' in markup, page
+        assert "not connected" in markup, page
+        assert "nothing here can move capital" in markup, page

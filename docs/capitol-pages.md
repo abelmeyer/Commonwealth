@@ -14,6 +14,13 @@ design that starts from this brief ships. Every section below is a contract: wha
 the few things it must show, how it behaves, what it shows when the data does not exist yet, and
 where each number comes from.
 
+## Status (2026-09-10)
+
+All seven pages are built (D-141) from the Claude Design project "The Commonwealth Atlas review",
+on real snapshots, inside the tested five-script architecture. The design files stay the visual
+reference; this document is now the record of what each page shows and where its numbers come
+from. To see them: run the exporter, then serve `capitol/site/` (docs/runbook.md § "The Capitol").
+
 ## How the hand-off works
 
 1. **Brief** (this file): the integrator and operator agree the section for a page.
@@ -55,7 +62,7 @@ where each number comes from.
   phones.
 - **Health chip**: green/amber/red from `VM.incidents()` (D-125), links to Data → Incidents.
 
-## 1. The Atlas (landing page) — `index.html`
+## 1. The Atlas (landing page) — `index.html` (BUILT 2026-09-10, D-141; the old Arena Map lives on at `arenamap.html`)
 
 **Purpose**: orient in three seconds, then go somewhere. **Must show**:
 1. **The dial** at the centre of the page, with the words **"COMMONWEALTH ATLAS" together along the top of its ring** (operator, 2026-09-07). Needle follows the cursor (red glow at rest);
@@ -84,7 +91,7 @@ where each number comes from.
 **Phone**: scoreboard collapses to its header line; ring fills the width; dial reading stays
 readable at 30px.
 
-## 2. Trading — Victors' Village & the Bench — `trading.html` (new)
+## 2. Trading — Victors' Village & the Bench — `trading.html` (BUILT 2026-09-10, D-141)
 
 **Purpose**: what is at risk, what it is making, why the gap. **Must show**:
 1. Positions table per strategy: instrument, side, size, entry, mark, unrealized, age. Live and
@@ -98,7 +105,7 @@ readable at 30px.
 5. Equity curve, live vs paper as two charts (one axis each; never dual-axis).
 **Empty**: "No pod is live. First pod arms after Phase 4 acceptance (human-approved, D-016)."
 
-## 3. Testing — the Arena & the Gauntlet — `gauntlet.html` (exists; extend)
+## 3. Testing — the Arena & the Gauntlet — `testing.html` (BUILT 2026-09-10, D-141; `gauntlet.html` kept as a legacy view)
 
 **Must show**: each judged tribute's eight gates with PASS/FAIL/COND; **raw Sharpe next to
 deflated Sharpe with N**; PBO; plateau; regime table; Prosecutor/defence memo links; sweep cell
@@ -107,7 +114,7 @@ count; the holdout status ("not run" until graduation). Global trial counter pro
 rises for everyone as N grows, and an early pass is not permanent; show it, never hide it.
 **Empty**: "Awaits trial #1 (T-0002)." Never show a synthetic run as a result.
 
-## 4. Research — tributes, hypotheses, rules — `tributes.html` (exists; absorbs Rules)
+## 4. Research — tributes, hypotheses, rules — `research.html` (BUILT 2026-09-10, D-141; reads `registry.json`)
 
 **Must show**: the slate of twelve hypotheses with district, predicted sign and status (registered ·
 in arena · judged · cryo · graveyard); the tribute roster with mechanism paragraphs verbatim; the
@@ -117,27 +124,27 @@ rubric, each showing what promoting it would cost (N → N+1 and the bar that im
 promotion itself happens through intake. **Empty**: the waiting room is empty until the Mentors run;
 the rest of the page has real content today (twelve hypotheses, five drafts, six amendments).
 
-## 5. Graveyard — `killwall.html` (exists)
+## 5. Graveyard — `graveyard.html` (BUILT 2026-09-10, D-141; `killwall.html` kept as a legacy view)
 
 **Must show**: every dead tribute as a stone: cause of death (lookahead · no mechanism · failed
 holdout · PBO · leakage · shadow_refuted · other), date, N at death, link to the Prosecutor memo.
 Filter by cause. **Empty**: "No deaths yet. The first verdict lands with trial #1."
 
-## 6. Cryochamber — new section or page
+## 6. Cryochamber — `graveyard.html#cryochamber` (BUILT 2026-09-10, D-141; a tab on the Graveyard page)
 
 **Must show**: frozen tributes with their machine-checkable revival predicates and a **gauge of
 distance to revival** per predicate (e.g. maker fee 25 bps vs the 2 bps threshold); the Warden's
 last evaluation time. **Empty**: "Nothing frozen. H11 is pre-registered to arrive here (RULES
 Amendment 6)."
 
-## 7. Data — Cornucopia, QC, costs & calibration — `cockpit.html` + `calibration.html` + `fillsim.html` (exist; fold)
+## 7. Data — Cornucopia, QC, costs & calibration — `data.html` (BUILT 2026-09-10, D-141; folds the cockpit, calibration, fill-sim and safeguard views)
 
 **Must show**: recorder heartbeat and the continuity clock; coverage per feed (rows, first/last,
 gaps); QC verdict with the incident list and each incident's fix (D-125); the calibration decision
 trail (Amendment 4 → 5) and fill-sim validation scores — the costs content folded in (operator).
 **Empty**: never — the recorder has content; when it is down the page says so, red.
 
-## 8. Ledger — new page
+## 8. Ledger — `ledger.html` (BUILT 2026-09-10, D-141; reads the extended `spend.json`)
 
 **Must show**: spend by month and category (LLM, infra, data, fees); the standing subscriptions
 table; the **D-012 gauge** (LLM spend vs the $100/month × 3 hardware gate); the operating-cost
