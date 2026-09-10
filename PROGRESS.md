@@ -426,3 +426,9 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   3 taste calls for the operator (breathe glow, purple miss = unavailable tone, caps/dot chrome). Operator asked
   what Claude Design is for → answered in `docs/design-prompts.md` (optional; a click-to-edit canvas, not the
   design system; skills give the lift). Operator's WRDS/district/LSE items still paused by request.
+- **2026-09-10** — Operator wants their preferences in the design prompts ("I want to choose the colors"): four
+  questionnaire rounds, twelve answers → **D-140** design direction (space ground + starfield/haze, glowing
+  baby-blue accent, lit/faint stars = has content/not yet, purple/red/green needle, Avenir Next + SF Mono, soft,
+  balanced, twinkle + one reveal, two independent layouts, rows as name + chips, unavailable = red + ⊘). Prompt 0,
+  Prompt 1 and the design-system paste block rewritten; preferences table in `docs/design-prompts.md`. Next:
+  prototype **v3** re-skin at the same URL (operator asked for it right after the prompts).

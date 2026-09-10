@@ -1,6 +1,6 @@
 ---
 title: "Claude Design prompts — copy, paste, refine"
-date: 2026-09-07
+date: 2026-09-10
 type: how-to
 status: living
 related: [docs/capitol-pages.md, docs/visual-layer.md, D-136]
@@ -24,55 +24,100 @@ here. One page per prompt. Start with the first two.*
 5. Share the canvas link (or export PNG/PDF) in this chat. I build it in the Capitol and you review
    it on your phone over Tailscale.
 
+## Your preferences, recorded (2026-09-10)
+
+Twelve answers, gathered by questionnaire; every prompt below carries them. Change any line here
+and say so; the prompts and the prototype follow.
+
+| Question | Your answer | How it appears in the prompts |
+|---|---|---|
+| Ground | "Like space: mostly dark, nodes glowing like stars to light up the platform" | page #04050a, panels #0a0d14; faint static starfield + soft baby-blue haze behind the dial |
+| Accent | "Light, but glowing, baby blue" | #9fd3ff with a soft halo, for titles, ring, medallions, chrome; gold retired |
+| Profit / loss | green up / red down (current) | #57c98a / #e2635f |
+| Needle | purple at rest, red on a missed click, green on a successful click | #b48cff / #e2635f / #57c98a |
+| Space texture | starfield + haze | both, kept subtle and static |
+| Which nodes glow | lit = has content, faint = not yet | Research, Data, Ledger bright today; the rest faint until their milestone |
+| Type | "clean and professional, sleek but not too cliché" → my recommendation, may change | Avenir Next titles, system sans UI, SF Mono numbers (all ship without a font download) |
+| Density | balanced (current) | one card, one dial, seven stars, one pill |
+| Shapes | soft (current) | 10px corners, hairlines, halo only on lit things |
+| Motion | slow twinkle on lit nodes (70%) + a little lively (30%) | twinkle 6–8 s on lit stars; one 600 ms page-load reveal; hover brightens; nothing else loops |
+| References | spacecraft HUD / mission control; Linear / Vercel; Bloomberg | named in Prompt 0 |
+| Device | equal: two independent layouts | every prompt asks for both artboards designed separately |
+| Labels | caps on the map only; strategy rows restructured | place names capitalised; rows = name + chips; sentence case elsewhere; no arrows |
+| "Unavailable" tone | red | red shares its hue with "loss", so unavailable always carries a ⊘ glyph or the word (accessibility needs a non-colour cue anyway) |
+| Re-skin now | yes, right after the prompts | prototype v3 at the same URL (in progress) |
+
+What this changes for the shipped site: nothing yet. `capitol/site/css/capitol.css` still holds
+the gold/serif palette (D-118). The first page built from these prompts carries the palette
+change into `capitol.css` as a dated decision (D-140 records the direction).
+
 ## Prompt 0 — the rules (paste before every page prompt)
 
 ```
-You are designing pages for "The Commonwealth", a dark, serious research-and-trading platform
-that runs in a browser on desktop and phone. Rules that must hold in every design:
-- Dark-first palette: background #07090e, panels #0d111a, raised panels #121826, hairlines
-  #1e2532, text #e9edf5 (dim #98a3b9, faint #616d85), gold #d9b46a for titles and chrome,
-  green #57c98a = profitable/ok, red #e2635f = losing/bad, orange #e08a4c = accent/prototype.
-- Type: serif small-caps with wide letter-spacing (Palatino/Iowan Old Style) for titles and
-  labels; system sans for UI text; monospace for numbers and "source · as of" stamps.
+You are designing pages for "The Commonwealth", a serious research-and-trading platform that
+runs in a browser on desktop and phone. Feel: a star map crossed with a mission-control console.
+References: spacecraft HUDs and mission-control panels, Linear/Vercel restraint, Bloomberg's
+information-first screens. Rules that must hold in every design:
+- Ground like deep space: page #04050a, panels #0a0d14, raised panels #10141d, hairlines #1b2130.
+  A faint static starfield (a few dozen tiny dots at 20% brightness or less, never moving) and a
+  soft baby-blue haze behind the central element only. Nothing else decorates the background.
+- One accent: light, glowing baby blue #9fd3ff with a soft halo (rgba(159,211,255,.35)) for
+  titles, the dial ring, medallions and chrome. No gold, no gradient text.
+- Things that have real content glow like stars (core #dff1ff, baby-blue halo); things that do
+  not yet have content are faint stars (#3b4658, dashed outline) that brighten when their
+  milestone arrives. Lit versus faint is meaning, not decoration.
+- Text #e9edf5, secondary #9aa6bd, faint #7d8aa2 (never below 4.5:1 contrast on the panel).
+- Meaning colours, each with one meaning: green #57c98a = profitable / ok / live; red #e2635f =
+  losing / bad and also "unavailable" (we could not look; always paired with a ⊘ glyph or the
+  word, never colour alone); grey #7f8da8 = empty (the source works but holds nothing yet).
+- Type: Avenir Next for titles and labels (medium weight, slight tracking, sentence case
+  everywhere except the map's place names, which are capitalised); the system sans for UI
+  text; SF Mono / Menlo with tabular figures for every number and for "source · as of" stamps.
+- Shapes: soft. 10px corners, 1px hairlines, halo glow only on lit things. Balanced density.
+- Motion: lit stars twinkle very slowly (6–8 s); one restrained page-load reveal (stars brighten
+  in about 600 ms); hover only brightens. Nothing else loops. Respect reduced-motion.
 - Every number shows a tiny stamp beneath or beside it: "source · as of <time>".
-- Never show a backtest number next to a live number; paper (shadow) results are labelled
-  "paper" and never summed with live money.
+- Never show a backtest number next to a live number; paper results are labelled "paper" and
+  never summed with live money.
 - Empty states are honest and specific: say what milestone fills them ("awaits trial #1"),
-  never fake data.
-- Read-only: no button changes anything in the system.
+  never fake data. Read-only: no button changes anything in the system.
+- Strategy rows: the name on line one; small chips on line two (family, district, state) instead
+  of dot-joined text. No arrow on buttons.
 - A small chat pill "Quantbot" sits bottom-right on every page; it opens to a ~340×400 panel
   (a bottom sheet on phone).
-- Phone-first: everything works at 390px wide.
-Produce two artboards: desktop 1440×900 and phone 390×844. Show the empty state of every data
-element, and one "populated" variant only where I explicitly ask for it.
+Produce two artboards designed independently: desktop 1440×900 and phone 390×844. Show the
+empty state of every data element, and one "populated" variant only where I explicitly ask.
 ```
 
 ## Prompt 1 — the Atlas (landing page)
 
 ```
-Design the landing page, called the Atlas.
-CENTRE: a circular dial with 72 tick marks; the words "COMMONWEALTH ATLAS" run together along
-the top of the ring in gold serif caps. Inside the dial: a large number = "money in the system"
-(total equity of the trading accounts), green if the system is up all-time, red if down, neutral
-grey at $0.00; to its right, smaller, the all-time up/down (e.g. "+$0.00"). A red glowing needle
-points from the dial's centre toward the mouse cursor. Clicking the number opens a small
-breakdown panel beside the dial: Deposited · Trading P&L (live, after fees & slippage) · Running
-costs (VPS, data, operations API) · All-time up/down. Today: $0.00 deposited, no trades, running
-costs −$6.
-AROUND THE DIAL: seven destinations on a ring, each a small gold medallion with a serif-caps label
-and a one-line subtitle: TRADING (Village & Bench · positions, attribution), TESTING (Arena &
-Gauntlet · eight gates, verdicts), RESEARCH (tributes, hypotheses, rules), GRAVEYARD (the kill
-wall · causes of death), CRYOCHAMBER (frozen, with revival predicates), DATA (recorder, QC, costs
-& calibration), LEDGER (spend & the hardware gate). Destinations with real content today
-(Research, Data, Ledger) are filled discs; the rest are dashed hollow rings whose subtitle names
-what lights them.
-TOP-LEFT: a "Scoreboard" card: filter chips (All · Live · Paper · D1 · D3); rows with the strategy
-name and a one-line description on the left and its PnL on the right, green if profitable, red if
-losing; a row expands to show open positions and an "All transactions →" button. Today: five
-draft strategies with "no record" on the right and a footer that says no strategy is trading or
-shadow-trading yet.
+Design the landing page, called the Atlas: a star map.
+CENTRE: a circular dial with 72 tick marks, ring and ticks in glowing baby blue; the words
+"COMMONWEALTH ATLAS" run together along the top of the ring, capitalised, in Avenir Next. A soft
+baby-blue haze sits behind the dial. Inside: a large number = "money in the system" (total equity
+of the trading accounts), green if the system is up all-time, red if down, neutral grey at $0.00;
+to its right, smaller, the all-time up/down (e.g. "+$0.00"); a small ▾ under the number, because
+tapping it opens a breakdown panel beside the dial: Deposited · Trading P&L (live, after fees &
+slippage) · Running costs (VPS, data, operations API) · All-time up/down. Today: $0.00
+deposited, no trades, running costs −$6.
+THE NEEDLE: from the dial's centre toward the cursor; purple #b48cff with a soft glow at rest;
+flashes red #e2635f when you click empty space and green #57c98a when you open a destination.
+AROUND THE DIAL: seven destinations placed like stars on a ring, joined to the dial by hairline
+constellation lines. Each is a star with a capitalised label and a one-line subtitle: TRADING
+(Village & Bench · positions, attribution), TESTING (Arena & Gauntlet · eight gates, verdicts),
+RESEARCH (tributes, hypotheses, rules), GRAVEYARD (the kill wall · causes of death), CRYOCHAMBER
+(frozen, with revival predicates), DATA (recorder, QC, costs & calibration), LEDGER (spend & the
+hardware gate). Research, Data and Ledger have real content today: bright stars with a baby-blue
+halo, twinkling slowly. The other four are faint stars whose subtitle names what lights them.
+TOP-LEFT: a "Scoreboard" card: filter chips (All · Live · Paper · D1 · D3); rows with the
+strategy name on line one and chips on line two (family, district, state), PnL on the right,
+green if profitable, red if losing; a row expands to show open positions and an "All
+transactions" button. Today: five draft strategies with "no record" and a footer saying no
+strategy is trading or shadow-trading yet.
 BOTTOM-RIGHT: the Quantbot pill.
-Phone: the scoreboard collapses to its header line; the ring fills the width.
+Phone (its own layout): the scoreboard collapses to its header line; the star map fills the width,
+labels above the upper stars and below the lower ones; subtitles appear on tap.
 ```
 
 ## Prompt 2 — Trading
@@ -277,19 +322,23 @@ that is there for a reason:
    self-hosted `.woff2` served from our own origin** — that keeps the no-CDN spirit and would be a
    one-line decision. Say which and it is recorded.
 
-Paste this into Claude Design when creating the system (it is the current Capitol; edit freely):
+Paste this into Claude Design when creating the system (your 2026-09-10 answers; edit freely):
 
 ```
-Design system: Commonwealth. Dark-first, committed (no light mode).
-Background #07090e · panel #0d111a · raised #121826 · line #1e2532 · soft line #161c28.
-Text #e9edf5 · secondary text #98a3b9 · faint text #616d85. Accent gold #d9b46a; warm accent #e08a4c.
-Tones, one meaning each: ok #57c98a · warn #e2a83f · bad #e2635f · live #57c98a · empty #7f8da8 ·
-unavailable #a97ee0 · neutral #8d99b0 · filled #cfd8ea · hollow #55617a.
-Needle: rest #ff5a5a · miss #a97ee0 · hit #5aa9ff.
-Type: display/headings Iowan Old Style → Palatino → Georgia (weight 500, headline clamp 28–44px);
-body system sans 16px; numbers monospace with tabular figures. Radius 10px; gap 20px.
-Empty is a state, not a blank: hollow dashed outline + "no record" label. Every number shows its
-source and as-of time in small mono text.
+Design system: Commonwealth. Deep-space dark, committed (no light mode).
+Ground: page #04050a · panels #0a0d14 · raised #10141d · hairline #1b2130. A faint static
+starfield (≤20% brightness) and a soft baby-blue haze behind the central element only.
+Text #e9edf5 · secondary #9aa6bd · faint #7d8aa2. Accent: glowing baby blue #9fd3ff, halo
+rgba(159,211,255,.35). Lit star core #dff1ff; faint (not-yet) star #3b4658 dashed.
+Meaning colours, one meaning each: green #57c98a = ok / live / profit · red #e2635f = bad / loss
+and "unavailable" (with a ⊘ glyph, never colour alone) · grey #7f8da8 = empty (holds nothing yet).
+Needle: rest purple #b48cff · miss red #e2635f · hit green #57c98a.
+Type: titles and labels Avenir Next (medium, slight tracking; capitalised place names on the map,
+sentence case elsewhere); UI text system sans 16px; numbers SF Mono / Menlo, tabular figures.
+Shapes: 10px radius, 1px hairlines, halo only on lit things. Motion: slow twinkle on lit stars
+(6–8 s), one 600 ms page-load reveal, hover brightens; nothing else loops.
+Empty is a state, not a blank: faint dashed outline + "no record". Every number shows its source
+and as-of time in small mono text. Strategy rows: name, then chips (family, district, state).
 ```
 
 ## Do you need Claude Design at all? (operator question, 2026-09-08)
