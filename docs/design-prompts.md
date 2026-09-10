@@ -359,6 +359,16 @@ because both need a human at the prompt:
 2. **Authenticate** — `/mcp` → `claude_design` → Authenticate, or `/design-login` if the server
    asks for the dedicated design authorization instead.
 
+**Why this does not work in a cloud session (measured 2026-09-10).** The remote container sets
+`CLAUDE_CODE_DISABLE_BUILTIN_ANTMCP=1`, which switches off Anthropic's built-in MCP servers — so
+`claude_design` never appears in `/mcp`'s directory and there is no `/design-login` command in the
+CLI. A running session also cannot pick up a newly written `.mcp.json`: that file is read at
+startup, and this project still shows `hasTrustDialogAccepted: false` with an empty
+`enabledMcpjsonServers`. The endpoint itself is fine — an unauthenticated POST to
+`https://api.anthropic.com/v1/design/mcp` returns **401 unauthorized**, not 404, so the address is
+right and only the authorization is missing. The config above is therefore kept for a local machine
+or a future session where the built-in servers are not disabled, and is not a route to rely on here.
+
 Until both are done, the MCP tools are absent and `DesignSync` refuses with an authorization
 error; fetching a `claude.ai/design/p/<id>` URL directly returns 403. The fallbacks, in order:
 Claude Design's **"Send to Claude Code Web"** (seeds the project files into a Code workspace), or
