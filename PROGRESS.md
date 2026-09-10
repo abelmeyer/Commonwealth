@@ -432,3 +432,9 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   balanced, twinkle + one reveal, two independent layouts, rows as name + chips, unavailable = red + ⊘). Prompt 0,
   Prompt 1 and the design-system paste block rewritten; preferences table in `docs/design-prompts.md`. Next:
   prototype **v3** re-skin at the same URL (operator asked for it right after the prompts).
+- **2026-09-10 (cont.)** — Prototype **v3** published at the same URL (D-140 re-skin): space ground + 66-dot static
+  starfield + haze behind the dial; baby-blue ring/ticks/title with halo; lit stars (Research, Data, Ledger)
+  twinkle at 7 s, faint dashed stars for the rest; needle purple/red/green verified in-browser; Avenir Next
+  display stack; scoreboard rows = name + chips (family, district, state) + note; one staggered 600 ms reveal;
+  reduced-motion respected; all v2.5 accessibility measurements re-verified (phone labels 14 px, discs 23 px,
+  chips 28/36 px, keyboard rows). `capitol.css` still unchanged (D-140 scope).
