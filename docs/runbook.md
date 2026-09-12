@@ -475,6 +475,56 @@ not the log, and the next step is `tools/archive_store.py --cutoff <date>
 round), **not** `tools/rebuild_store.py`, which copies the store and needs
 room for a second copy that does not exist.
 
+## The droplet's disk: what is actually on it, and how to get it back
+
+Measured 2026-09-12, after the fix block freed six megabytes and settled
+what is *not* filling the box:
+
+```
+book_l2         3 symbols   70,576,648 rows   16.09 GB   228.0 B/row
+kalshi_book   320 symbols   33,490,974 rows    5.04 GB   150.4 B/row
+trades          3 symbols      549,523 rows    0.46 GB   845.8 B/row
+kalshi_trades 319 symbols      124,444 rows    0.02 GB   190.7 B/row
+TOTAL                      104,741,589 rows   21.62 GB
+```
+
+This is **not** August's picture. D-094 found 8.8M book rows at 2,063 B/row —
+pathological retained-version bloat, since fixed. Today's 228 B/row is the
+writer behaving: 104.7 million rows is genuinely a lot of tape for a 24 GB
+disk. There is still real overhead (a book row's payload is about 34 bytes,
+and well-encoded columnar storage lands at 15–40 B/row), so a rebuild would
+shrink 21.6 GB to roughly 3 GB — but **a rebuild writes its output before it
+can free anything, and there are 255 MB free.** That is the whole problem in
+one sentence.
+
+Three ways out, cheapest first:
+
+1. **Copy the store to the home node, delete it on the droplet, rebuild it
+   there, copy the compacted store back.** No purchase, no data lost: the
+   home node has the room the droplet does not. Two transfers of 21 GB and
+   ~3 GB over the tailnet.
+2. **Attach a DigitalOcean block-storage volume** (about $1/mo per 10 GB,
+   detachable), rebuild onto it, delete the old store, move the compacted
+   store back, detach the volume. One small charge, one evening.
+3. **Give up the `book_l2` tape** — 16 GB of the 21 GB, and the one channel
+   our own QC refuses (depth-capped without removals; it reconstructs a
+   crossed book in 120 of 120 sampled states, D-114/D-128) and that D-144
+   switched off. Deleting it is the fastest fix and the only irreversible
+   one: recorded tape cannot be bought back (D-011). It is the operator's
+   call, never an agent's, and option 1 keeps the tape *and* fixes the disk.
+
+Whichever is chosen, the ordering rules do not change: the recorder is
+stopped for the copy (a store being appended to while it is copied loses
+whatever lands during the copy), `tools/rebuild_store.py` verifies before
+anything is deleted, and the delete is a separate deliberate act with the
+verification line in hand.
+
+Measure again any time, read-only, on the **home node**:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; df -h / | tail -1; du -sh data/* 2>/dev/null | sort -h | tail -8; .venv/bin/python tools/store_stats.py'
+```
+
 ## ⚠️ Did the OOM kill the recorder? (D-071)
 
 Run this FIRST after any OOM event. `ActiveEnterTimestamp` is when the recorder

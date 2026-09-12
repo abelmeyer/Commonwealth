@@ -33,6 +33,18 @@ the integrator resolves the append-conflict at merge.
 | **W3 · the Warden's real dependencies** — `PredicateEvaluator` and `CryochamberRegistry` exist nowhere, so `flows.warden.default_dependencies()` cannot be built and no frozen tribute can revive for real. Fail-closed is the rule: a predicate whose reading is missing does not hold | `claude/warden-predicate-evaluator` | `lifecycle/`, `flows/warden.py`, `deploy/commonwealth-warden.*` | D-155 |
 | **W4 · trial #1 rehearsal** — walk `intake.register --dry-run` and `funnel.run --dry-run`, fix what they surface, complete `tools/preflight_first_trial.py`, and exercise the funnel's shape in CI on a fixture tribute so the real run spends its trial on the first try | `claude/trial-one-rehearsal` | `tools/preflight_first_trial.py`, `funnel/`, `intake/`, `tests/funnel|tools|intake` | D-156 |
 
+**Launching cloud workers, the two things that bit on day one (2026-09-12).** Worker sessions
+created from the integrator session inherit an environment where every `mcp__…` tool raises a
+permission prompt, and **nobody is at the keyboard to answer it** — three of the four workers
+stalled within a minute on `list_repos` and `get_session`, having already read the repository they
+were asking about. So a worker's brief must say, in the brief itself: *call no `mcp__` tool at all;
+the checkout is in your container and plain `git` reaches the remote*. The second consequence is
+that a worker cannot open its own pull request (that is a GitHub MCP tool), so the contract is:
+**the worker pushes its branch and writes its summary in its final message; the integrator opens
+the PR.** Unsticking a stalled worker does not need the operator: `create_trigger` with
+`persistent_session_id` pointed at that session, then `fire_trigger`, delivers a message into it as
+a user turn. The prompt of such a trigger cannot be edited afterwards — create a new one per poke.
+
 Boundaries that matter this round: W1 owns `boot.js` **except** the `SNAPSHOTS` and `PAGE_NEEDS`
 lists, which W2 edits to admit its new snapshot; W4 may not touch anything under `tributes/` (a
 registered manifest is a pre-registration artefact) and may not add a fake-LLM path into the
