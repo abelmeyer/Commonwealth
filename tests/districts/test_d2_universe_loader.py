@@ -95,7 +95,8 @@ def test_the_writer_refuses_any_in_repo_path_outside_data():
 def test_the_summary_reports_counts_and_spans_and_never_a_row(table):
     _, frame = table
     text = UL.summarize(frame)
-    assert "2 listing intervals" in text and "1 with a delisting date" in text
+    assert "2 listing intervals" in text
+    assert "1 ended, 1 still open at the end of the data" in text
     assert "AAPL" not in text and "LEH" not in text
 
 
