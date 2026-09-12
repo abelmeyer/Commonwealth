@@ -96,12 +96,18 @@ def no_modules(*blocked):
 
 
 def _warden_deps():
-    """The Warden's real ``default_dependencies()`` cannot be built at all
-    today — it imports ``lifecycle.predicates.PredicateEvaluator``, which the
-    merged ``lifecycle/`` package does not define (it exports
-    ``evaluate_predicate``). That drift is pre-existing and outside this
-    track; it is faked here so this test measures what it claims to measure
-    (heavy deps), not that unrelated breakage.
+    """A FAKE Warden bundle, used only where a test needs one it fully
+    controls.
+
+    The Warden's real ``default_dependencies()`` is no longer faked around:
+    it builds (``lifecycle.predicates.PredicateEvaluator``,
+    ``lifecycle.warden.CryochamberRegistry`` and
+    ``lifecycle.revival.CryochamberReviver`` are real, D-155), and
+    :func:`test_the_real_warden_bundle_builds_with_no_service_dependencies`
+    below exercises it directly under the blocker — which is the stronger
+    statement, and the one this file exists to make. This fake stays for the
+    deployment-shape tests, where the point is the seven deployment names and
+    the untouched filesystem rather than which objects the Warden got.
     """
     registry = FakeRegistry([FakeTribute("T-0001", [])])
     return {
@@ -201,3 +207,33 @@ def test_the_unbuilt_dependencies_still_raise_on_first_use_not_at_definition():
         counter = mentor_flow.default_dependencies()["trial_counter"]
         with pytest.raises(ImportError):
             counter.current()
+
+
+def test_the_real_warden_bundle_builds_with_no_service_dependencies(tmp_path, monkeypatch):
+    """The Warden's own ``default_dependencies()`` — no fakes (D-155).
+
+    The drift this file used to document is gone: ``PredicateEvaluator``,
+    ``CryochamberRegistry`` and ``CryochamberReviver`` exist, so the real
+    bundle is built here under the blocker. Every piece must be inert at
+    construction — no MLflow client, no journal opened, no manifest read, no
+    file created — which is the same claim D-112 made about the other loops,
+    now made about this one.
+    """
+    monkeypatch.chdir(tmp_path)
+
+    with no_modules(*SERVICE_ONLY_MODULES):
+        warden = importlib.import_module("flows.warden")
+        deps = warden.default_dependencies()
+
+        assert set(deps) == {"registry", "predicate_checker", "reviver", "alerter"}
+        assert type(deps["registry"]).__name__ == "CryochamberRegistry"
+        assert type(deps["predicate_checker"]).__name__ == "PredicateEvaluator"
+        assert type(deps["reviver"]).__name__ == "CryochamberReviver"
+
+        # Inert: the evaluator has not read a source, so it has no as-of yet.
+        assert deps["predicate_checker"].as_of is None
+
+        deploy = importlib.import_module("flows.deploy")
+        deploy.build_deployments(prefect_module=FakePrefect(), warden_dependencies=deps)
+
+    assert list(tmp_path.iterdir()) == []
