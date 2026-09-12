@@ -3,8 +3,8 @@
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
-**Last updated:** 2026-08-11, post-fleet (**PRs #1–#118; the gauntlet has RUN end to end on real data**; four operator decisions block trial #1 — see the handoff) — **SESSION HANDOFF at the end of this file, read it first**
-**Current phase:** **Phase 0 ACCEPTED 2026-09-01 (D-127)** → Station 1 of `docs/turning-point.md`: T-0002 registration + the first gauntlet run (operator-gated, Lane B5); slate now twelve hypotheses (RULES Amendment 6, D-130)
+**Last updated:** 2026-09-12 — **PR #129 merged** (D-133 … D-147: the Capitol's visual layer final, D3/D2 district order, WRDS research path). The next phase is the WIRING phase — see **Road to running** below for exactly what is done and what is left.
+**Current phase:** **Wiring** (approved by the operator 2026-09-12): plug every built part together on real data until one pre-registered strategy runs Arena → gauntlet → MLflow → Capitol end to end, on paper. Live trading stays locked behind the three human acts listed in the Road to running.
 **Overall status:** 🟢 Recorder running; clock from 2026-08-09 04:54:47 UTC. Red-team H1 and H2 both CLOSED (D-115/D-120); the holdout is now crystallized at registration and enforced at the read. `python -m intake.register` and `python -m funnel.run` exist and work; a full gauntlet walked eight stages on the real fixture without touching the holdout. The Capitol (visual layer) has both halves — exporter and site — with seven of ten snapshots already carrying real content. Adversarial work this session (red-team pass II, a 73-property suite, a schema audit that ran intake instead of reading it) found **two blockers that would have failed T-0002's registration outright** (both fixed, D-121) and a ranked defect queue in the handoff.
 **Test suite:** grown by ~1,900 tests this session (holdout, redteam_ii, property II, capitol export + site, reconcile, observatory, flows, funnel, preflight). CI sees all but the dependency-gated suites (D-088); those are hand-run at review.
 **Live capital at risk:** $0 (locked until Phase 4 acceptance)
@@ -35,6 +35,41 @@
 - **Victors' Village** four safety primitives — mandate, filesystem kill switch, fail-closed pre-trade gate, audit ledger (D-030; SPEC §12); Vibe-Trading + AutoHedge platforms rejected.
 - **RESEARCH_QUEUE.md** created — phase-boundary triage log (adopt/reference/reject) for mid-build discoveries.
 - Idea-integrity audit run first: confirmed D-001..D-027 intact (no gaps/dupes) and the above were genuinely absent before being added (not fabricated).
+
+---
+
+## Road to running (operator view, updated 2026-09-12)
+
+*Plain English: "running" means the machine works end to end on one real strategy with nothing faked —
+recorded data in, an honest verdict out, every number visible on the Capitol — first on paper, then live.
+Everything below is either DONE (with the decision or PR that proves it) or LEFT (with who unblocks it).*
+
+**Done — the parts exist and are tested**
+- ✅ Data in: VPS recorder (Kraken trades, D-144 trades-only after the merge), Kalshi poller (D3), 72h zero-gap acceptance banked (D-127); WRDS/CRSP licensed and reachable for D2 research (D-142, preflight READY).
+- ✅ Honesty rails: RULES.md binding with the holdout locked (D-027), holdout refused at the source for D2 (D-142), lookahead audit suite blocking in CI (Phase 1 acceptance), two-timestamp loaders.
+- ✅ Arena + cost stack (Phase 2): event backtester, taker/maker/impact/fees/adverse-selection models, sweep harness registering every cell as a trial in MLflow (global N live since D-039).
+- ✅ Gamemakers (Phase 4): purged CV, DSR, PBO, plateau, regime split, prosecutor — the gauntlet has run end to end on real data and killed a planted overfit (D-089/#61).
+- ✅ Lifecycle: Cryochamber states, revival predicates, Warden (Phase 6 partial); Mentors draft-only (#64); allocator (#60).
+- ✅ Records: Supabase system-of-record, Slack alerts, MLflow trial counter, manifest linter.
+- ✅ The Capitol: seven pages faithful to the operator's canvases, fluid on every screen, layout screen in CI, motion done (D-141/D-146/D-147, PR #129). Reads only; nothing on it can move capital.
+- ✅ Decisions that were blocking: district order D3 → D2 → D1 (D-143); equities data source (WRDS, closes D-007); crypto recorder disposition (D-144).
+
+**Left before "running on paper" — the wiring phase, in order**
+1. **VPS trades-only recorder** — operator runs the D-144 block (runbook § "Crypto on the VPS") now that main carries it. *Operator, 1 minute.*
+2. **D2 universe from CRSP** — loader writes the real membership table from `crsp.dsenames` into `data/` (never committed), replacing the `config/d2_universe.yaml` fixture. *Integrator.*
+3. **C25 — paused feed is expected** — QC/Health treat the deliberately-off book channel as `expected: false`, so the Data page does not alarm for a decision. *Integrator.*
+4. **Exporter ⊘ fields wired** — trial counter, gate results, calibration, fills flow into the snapshots so the pages fill as things happen. *Integrator.*
+5. **Supabase migrations (B1) + deploy units (B2)** — the prepared operator blocks (runbook § migrations / § deploy): nightly QC, Warden, flows on the droplet. *Operator, two blocks.*
+6. **Trial #1 — T-0002 registers and the first gauntlet runs** (B5): the trial counter goes to 1, the verdict lands in Supabase, the Testing and Research pages light. Needs the cheap-tier LLM audit key in `.env` (operator) and the operator's "go". *Both.*
+7. **Bench shadow-trading** producing daily paper P&L (Phase 6 acceptance): the Trading page shows a paper book. *Integrator.*
+At the end of 7 the system is **running on paper**.
+
+**Left before live — three human acts, then Phase 5**
+- 🔒 **Kalshi trading key** (withdrawal-disabled; D3 is the live district per D-143) — *operator creates it; the integrator never asks for more than trading scope.*
+- 🔒 **risk.yaml limits approved** and **the live flag set** — *operator, in a session, recorded in DECISIONS.md; never by an agent.*
+- Phase 5 build: execution shell sharing the Arena feature package, risk limits enforced with an induced-feed-drop kill test, hourly reconciliation, live attribution — then **first pod at minimum capital**, then 2 weeks live with zero breaks (acceptance).
+
+**Not on the path to running** (later phases): Barra-lite factors, pod optimizer, regime engine, Options Lab vol surface, Mission Control Tier 2, the write-up.
 
 ---
 

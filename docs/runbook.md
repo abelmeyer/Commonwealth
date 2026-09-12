@@ -586,10 +586,14 @@ straight into `capitol/site/data/` (`--out`), the directory the pages fetch
 from; that directory's own `.gitignore` keeps every snapshot out of git. The
 earlier `ln -sfn` route is gone: `capitol/site/data/` is a real tracked
 directory, so the link landed *inside* it and every page fetched a 404 and
-showed "could not read" everywhere (2026-09-12). Ctrl-C stops it.
+showed "could not read" everywhere (2026-09-12). The server is
+`tools/serve_capitol.py`, not `python3 -m http.server`: it answers every
+request with `Cache-Control: no-store`, because Safari kept running a cached
+`boot.js` across reloads and showed the old scaled-frame Atlas an hour after
+the fluid one had been pulled (2026-09-12, D-147). Ctrl-C stops it.
 
 ```
-cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export --out capitol/site/data && cd capitol/site && python3 -m http.server 8765
+cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export --out capitol/site/data && python tools/serve_capitol.py 8765
 ```
 
 ## Run the Capitol's layout screen (D-147)
