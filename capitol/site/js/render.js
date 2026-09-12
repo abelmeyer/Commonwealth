@@ -514,14 +514,69 @@
       + '<div class="haze" aria-hidden="true"></div>';
   }
 
-  function topbar(fresh, here) {
+  // ------------------------------------------------------- the alert chip
+  //
+  // The operator's ask: know that something needs fixing without opening the
+  // repository or a terminal. So the chip is on EVERY page, desktop and phone,
+  // in the chrome rather than in a card — a card can be scrolled past. It says
+  // the worst thing currently true in three words and carries the count; the
+  // Data page holds the detail, one tap away, and the chip links straight to
+  // it. `unknown` is its own tone and its own word: a board that could not be
+  // read must never read as all clear.
+
+  function alertChip(a, compact) {
+    if (!a) { return ""; }
+    var count = a.state === "blocking" ? a.blocking : (a.state === "warn" ? a.warn : 0);
+    var label = a.word + (count > 0 ? " · " + count : "");
+    var title = a.state === "clear" ? a.sentence
+      : (a.state === "unknown" ? a.sentence
+        : count + (count === 1 ? " thing needs" : " things need") + " your attention — open the Data page for what and where");
+    return '<a class="alertchip alertchip--' + esc(a.tone) + (compact ? " alertchip--sm" : "")
+      + '" href="data.html#alerts" title="' + esc(title) + '" aria-label="Alerts: ' + esc(label) + '">'
+      + '<span class="alertchip-dot" aria-hidden="true"></span>'
+      + '<span class="alertchip-word">' + esc(label) + "</span></a>";
+  }
+
+  /** The full board: every alert, what it means, and what to do about it. */
+  function alertBoard(a) {
+    if (!a) { return ""; }
+    if (!a.readable) {
+      return section("alerts", "Alerts", "",
+        stateBlock("unavailable", a.note || a.sentence, a.stamp));
+    }
+    if (!a.items.length) {
+      return section("alerts", "Alerts", "",
+        '<div class="alert-clear">' + stardot("ok") + "<p>" + esc(a.sentence) + "</p>"
+        + stamp(a.stamp, true) + "</div>");
+    }
+    var rows = a.items.map(function (it) {
+      var tone = RULES.alert_tones[it.severity] || "warn";
+      return '<li class="alert alert--' + esc(tone) + '">'
+        + '<div class="alert-head">' + stardot(tone)
+        + '<span class="alert-title">' + esc(it.title) + "</span>"
+        + '<span class="alert-where">' + esc(it.where) + "</span></div>"
+        + '<p class="alert-means">' + esc(it.means) + "</p>"
+        + '<p class="alert-do"><span class="alert-do-label">Do:</span> ' + esc(it.do) + "</p>"
+        + (it.detail && it.detail.length
+          ? '<ul class="alert-detail">' + it.detail.map(function (d) {
+            return "<li>" + esc(d) + "</li>";
+          }).join("") + "</ul>"
+          : "")
+        + "</li>";
+    }).join("");
+    var sub = a.blocking + (a.blocking === 1 ? " blocking" : " blocking") + " · " + a.warn + " to watch";
+    return section("alerts", "Alerts", sub,
+      '<ul class="alerts">' + rows + "</ul>" + stamp(a.stamp, true));
+  }
+
+  function topbar(fresh, here, alertVm) {
     return '<header class="topbar">'
       + '<nav class="crumbs" aria-label="You are here">'
       + '<a href="index.html">Atlas</a>'
       + '<span class="crumb-sep" aria-hidden="true"></span>'
       + '<span class="crumb-here" aria-current="page">' + esc(here) + "</span>"
       + "</nav>"
-      + freshnessBanner(fresh)
+      + '<div class="topbar-right">' + alertChip(alertVm, true) + freshnessBanner(fresh) + "</div>"
       + "</header>";
   }
 
@@ -856,7 +911,8 @@
       + starsHtml(stars.desk)
       + '<i class="haze" style="left:var(--cx);top:var(--cy);width:calc(var(--k) * ' + G.haze + "px);height:calc(var(--k) * " + G.haze + 'px)"></i>'
       + desk.spokes
-      + '<div class="wordmark"><span class="wm-name">The Commonwealth</span>' + freshnessBanner(vm.fresh) + "</div>"
+      + '<div class="wordmark"><span class="wm-name">The Commonwealth</span>' + freshnessBanner(vm.fresh)
+      + alertChip(vm.alerts) + "</div>"
       + scoreboardHtml(b)
       + dialHtml(vm, G, false)
       + doorsHtml(desk, false)
@@ -870,7 +926,8 @@
       // one freshness banner per page (the desktop wordmark carries it); the
       // phone bar repeats the same facts in the canvas's compact form
       + '<div class="ptop"><span class="wm-name">The Commonwealth</span><span class="freshness-mini freshness-mini--' + esc(vm.fresh.tone) + '">'
-      + (vm.fresh.tone === "ok" ? "" : esc(vm.fresh.label) + " · ") + "snapshot " + esc(vm.fresh.age_text) + "</span></div>"
+      + (vm.fresh.tone === "ok" ? "" : esc(vm.fresh.label) + " · ") + "snapshot " + esc(vm.fresh.age_text) + "</span>"
+      + alertChip(vm.alerts, true) + "</div>"
       + '<button class="sb-bar" type="button" aria-controls="sheet" aria-expanded="false"><span><span class="t">Scoreboard</span><span class="s">'
       + esc(VM.count(b.rows.length)) + (b.rows.length === 1 ? " draft" : " drafts") + " · " + (b.active ? esc(VM.count(b.active)) + " active" : "no record") + '</span></span><span class="chev">▾</span></button>'
       + dialHtml(vm, P, true)
@@ -1315,6 +1372,9 @@
       right: ["Recorder, QC, costs and calibration. Read-only."],
       stamp: vm.rstamp
     }));
+
+    // --- 0 · what needs a human, before anything that needs interpreting
+    parts.push(alertBoard(vm.alerts));
 
     // --- 1 · heartbeat + clock beside the feeds, one bar per asset class
     var beats = vm.beats.map(function (b) {
@@ -1791,6 +1851,8 @@
     stamp: stamp,
     sky: sky,
     topbar: topbar,
+    alertChip: alertChip,
+    alertBoard: alertBoard,
     titlebar: titlebar,
     quantbot: quantbot,
     absent: absent,

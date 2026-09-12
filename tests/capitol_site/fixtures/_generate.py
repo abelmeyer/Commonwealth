@@ -33,7 +33,7 @@ DS_HOLDOUT = {"district": "D2", "start": "2024-07-01", "end": "2026-06-30",
 NAMES = [
     "meta", "arena_map", "cornucopia", "recorder", "tributes", "verdicts",
     "calibration", "fillsim", "safeguards", "spend", "trials", "registry",
-    "datasets",
+    "datasets", "alerts",
 ]
 
 ZONES = [
@@ -87,6 +87,30 @@ def empty_world():
         "when `python tools/check_wrds_access.py` has run on the machine with the account "
         "and its Present/Absent verdict is written into docs/wrds.md.",
         {"datasets": [], "access": DS_ACCESS, "sentence": DS_SENTENCE})
+
+    out["alerts"] = envelope(
+        "alerts", "empty",
+        "nothing has run here yet, so the board's two lines are both about absence",
+        {"state": "warn",
+         "counts": {"blocking": 0, "warn": 2},
+         "alerts": [
+             {"id": "qc.never", "severity": "warn", "title": "No audit has ever run",
+              "means": "Nothing has checked the recorded data for gaps. The 72-hour "
+                       "acceptance is evidenced by these audits, not by the recorder "
+                       "being switched on.",
+              "do": "Install the QC timer: runbook § \"Install the standing units on the "
+                    "droplet\".",
+              "where": "the droplet"},
+             {"id": "recorder.stopped", "severity": "warn",
+              "title": "The store holds no feed at all",
+              "means": "The recorder has never written here. Nothing is lost yet, and "
+                       "nothing is being captured either.",
+              "do": "Start the recorder: runbook § \"Restart the recorder\".",
+              "where": "the droplet"}],
+         "clear_sentence": ""})
+    files.append({"name": "alerts", "status": "empty", "rows": 2,
+                  "note": "nothing has run here yet, so the board's two lines are both "
+                          "about absence"})
 
     add("arena_map", "no records anywhere yet — the season has not started", {
         "center": {"label": "Cornucopia", "sublabel": "the recorded tape",
@@ -148,6 +172,34 @@ def unavailable_world():
     }
     files = []
     out = {}
+    out["alerts"] = envelope(
+        "alerts", "unavailable",
+        "the snapshots this board is derived from could not be read on this machine, so it "
+        "cannot say whether anything needs you — which is NOT the same as all clear",
+        {"state": "warn",
+         "counts": {"blocking": 0, "warn": 2},
+         "alerts": [
+             {"id": "qc.unreadable", "severity": "warn",
+              "title": "Could not read the nightly audit",
+              "means": "The audit's reports are not on this machine, so nothing here has "
+                       "checked the recorded data for gaps. Not a verdict — an absence "
+                       "of one.",
+              "do": "Run the export where data/qc/ lives, or install the QC timer.",
+              "where": "the droplet"},
+             {"id": "recorder.unreadable", "severity": "warn",
+              "title": "Could not read the recorder",
+              "means": "This machine cannot see the store, so it cannot say whether "
+                       "anything is being recorded. It does NOT mean the recorder has "
+                       "stopped.",
+              "do": "Run the export on the recorder node, or point it at the droplet "
+                    "with --recorder-url.",
+              "where": "the recorder node"}],
+         "clear_sentence": ""})
+    files.append({"name": "alerts", "status": "unavailable", "rows": 0,
+                  "note": "the snapshots this board is derived from could not be read on "
+                          "this machine, so it cannot say whether anything needs you — "
+                          "which is NOT the same as all clear"})
+
     for name, why in reasons.items():
         empty_data = {
             "arena_map": {"center": {}, "zones": []},
@@ -510,6 +562,29 @@ def populated_world():
                   "accepted": False},
         "files": files,
     })
+    # the populated world is the one where something IS wrong: one feed silent
+    # while the rest record, which is how a hole opens with nothing looking
+    # broken. The chip reads "needs you · 1" on every page of this world.
+    add("alerts", "live", "",
+        {"state": "blocking",
+         "counts": {"blocking": 1, "warn": 1},
+         "alerts": [
+             {"id": "recorder.feed_silent", "severity": "blocking",
+              "title": "1 expected feed has gone quiet",
+              "means": "Part of the tape is missing while the rest keeps recording, which "
+                       "is how a hole opens up without anything looking broken.",
+              "do": "Check the recorder's log on the droplet and the feed's own venue: "
+                    "runbook § \"Restart the recorder\".",
+              "where": "the droplet",
+              "detail": ["kraken SOL-USD trades"]},
+             {"id": "qc.stale", "severity": "warn", "title": "The newest audit is 61h old",
+              "means": "The nightly audit has not run recently, so nobody has looked at "
+                       "the recorded data. A stale report is not a passing one.",
+              "do": "Install or check the QC timer: runbook § \"Install the standing "
+                    "units on the droplet\".",
+              "where": "the droplet"}],
+         "clear_sentence": ""}, 2)
+
     return out
 
 

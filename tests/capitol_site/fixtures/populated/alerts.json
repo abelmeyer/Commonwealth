@@ -1,0 +1,41 @@
+{
+  "data": {
+    "alerts": [
+      {
+        "detail": [
+          "kraken SOL-USD trades"
+        ],
+        "do": "Check the recorder's log on the droplet and the feed's own venue: runbook \u00a7 \"Restart the recorder\".",
+        "id": "recorder.feed_silent",
+        "means": "Part of the tape is missing while the rest keeps recording, which is how a hole opens up without anything looking broken.",
+        "severity": "blocking",
+        "title": "1 expected feed has gone quiet",
+        "where": "the droplet"
+      },
+      {
+        "do": "Install or check the QC timer: runbook \u00a7 \"Install the standing units on the droplet\".",
+        "id": "qc.stale",
+        "means": "The nightly audit has not run recently, so nobody has looked at the recorded data. A stale report is not a passing one.",
+        "severity": "warn",
+        "title": "The newest audit is 61h old",
+        "where": "the droplet"
+      }
+    ],
+    "clear_sentence": "",
+    "counts": {
+      "blocking": 1,
+      "warn": 1
+    },
+    "state": "blocking"
+  },
+  "name": "alerts",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}

@@ -268,6 +268,14 @@ var CAPITOL_RULES = {
   "dataset_state_tones": {
     "ready": "ok", "licensed": "research", "unavailable": "unavailable"
   },
+  "alert_words": {
+    "blocking": "needs you", "warn": "worth a look", "clear": "all clear", "unknown": "could not read"
+  },
+  "alert_tones": {
+    "blocking": "bad", "warn": "warn", "clear": "ok", "unknown": "unavailable"
+  },
+  "alert_clear_sentence": "Nothing needs you. Every check that could be made was made, and passed.",
+  "alert_unknown_sentence": "The alert board could not be read, so this page cannot say whether anything needs you. That is not the same as all clear.",
   "phase4_sentence": "No pod is live. The first pod arms after Phase 4 acceptance (human-approved).",
   "no_page_yet": "no page for this yet — it arrives in a later round"
 };
