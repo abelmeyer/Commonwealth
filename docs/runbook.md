@@ -21,6 +21,9 @@ to log files under `data/` so terminals stay clean.
 | **the recorder** | `run_recorder.py` — the cryptofeed → ArcticDB process. Must be running for D1 data to exist. |
 | **72h clock** | The Phase 0 acceptance window: 72 hours of continuous recording, zero unexplained gaps. Any recorder death restarts it. |
 | **the store** | ArcticDB at `data/arctic` — the irreplaceable tape. |
+| **`activating`** | For the recorder and the Kalshi poller this never means "starting up": it is the pause between a death and the next restart attempt — a crash loop (D-150). |
+| **asset class** | How the Capitol's Data page groups feeds: prediction markets (Kalshi, D3), crypto (Kraken, D1), equities (WRDS/CRSP, D2). One bar each, opening on every feed it records (D-149). |
+| **the droplet** | The VPS at 64.225.31.215 — `commonwealth-recorder` on DigitalOcean. Runs the recorder, the Kalshi poller and the Capitol's own export. |
 
 ## Is everything running?
 
@@ -179,33 +182,28 @@ Expect `OK kraken reachable`.
 
 ## Run under systemd (survives reboots, restarts on crash)
 
+The unit is a file in the repo — `deploy/commonwealth-recorder.service` — so
+it can be diffed and reviewed. It was a heredoc here until 2026-09-12, which
+meant the one unit the whole data clock depends on lived in prose (D-150).
+Copy it, do not retype it:
+
 ```bash
-cat > /etc/systemd/system/commonwealth-recorder.service <<'UNITEOF'
-[Unit]
-Description=Commonwealth D1 recorder
-After=network-online.target
-
-[Service]
-WorkingDirectory=/opt/commonwealth
-ExecStart=/opt/commonwealth/.venv/bin/python run_recorder.py
-Restart=always
-RestartSec=10
-StandardOutput=append:/opt/commonwealth/data/recorder.log
-StandardError=append:/opt/commonwealth/data/recorder.log
-
-[Install]
-WantedBy=multi-user.target
-UNITEOF
+cd /opt/commonwealth
+cp deploy/commonwealth-recorder.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now commonwealth-recorder
-sleep 8
+sleep 15
 systemctl is-active commonwealth-recorder
 tail -5 /opt/commonwealth/data/recorder.log
 ```
 
-Expect `active` and `added kraken: 3 symbols`. **This is the 72h clock's real
-start** — systemd restarts the process on crash and on reboot, so the clock
-survives everything short of the droplet being destroyed.
+Expect `active` and `added kraken: 3 symbols`. `sleep 15` clears the unit's
+10-second restart hold-off, so `activating` here means a crash loop, not a
+slow start — see that section below. **This is the 72h clock's real start** —
+systemd restarts the process on crash and on reboot, so the clock survives
+everything short of the droplet being destroyed. Install
+`commonwealth-recorder-health.timer` with it (the §deploy block): nothing
+else on the box notices a recorder that is dying.
 
 ## Day-to-day (VPS)
 
@@ -417,6 +415,44 @@ To force a publish now, ignoring the fingerprint:
 ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && set -a && . ./.env && set +a && bash tools/vps_status.sh --publish --force'
 ```
 
+## `activating` means a crash loop, not a slow start (D-150)
+
+`systemctl is-active commonwealth-recorder` printing **`activating`** is not
+"still starting up". The unit is `Type=simple` with no readiness signal, so
+systemd calls it `active` the instant the process is spawned — before the
+config loads, before the store opens, before Kraken answers. The only
+`activating` it can ever show is the 10-second hold-off *after a death*. It
+also exits non-zero, which is why an `&&`-joined block stops there and you
+never see the lines that would explain it.
+
+Diagnose first, read-only, `;`-joined so no step can swallow another. It
+prints the two `RECORDER_BOOK*` lines from `.env` — depth numbers, nothing
+secret — because those decide the most likely cause. Run on the **home node**:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl show commonwealth-recorder -p ActiveState -p SubState -p NRestarts -p ExecMainStatus -p ExecMainCode; systemctl is-active commonwealth-kalshi; journalctl -u commonwealth-recorder -n 12 --no-pager; tail -25 data/recorder.log; grep -E "^RECORDER_BOOK" .env; grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels; git log --oneline -1; free -m | head -2; df -h / | tail -1'
+```
+
+How to read it:
+
+| what the paste shows | cause |
+|---|---|
+| `ValidationError … book_record_depth=10 exceeds book_max_depth=3`, and **no** `starting recorder` line | the `.env` still has `RECORDER_BOOK_MAX_DEPTH=3` from 2026-08-06. The D-114 code deployed on 08-31 refuses it, and `channels: [trades]` does **not** switch that guard off (`cornucopia/recorder/MIGRATION-D114-book-depth.md`). Fix: delete that one line |
+| `starting recorder`, then `No space left on device` | the disk, again (D-078/D-079) |
+| `code=killed, status=9/KILL` + a kernel line naming the process | OOM on the 1 GB box (D-071) |
+| `another recorder (pid N) already holds` | a stale `data/recorder.pid` |
+
+The fix for the first case — the only one that is a single line — deletes the
+dead setting, restarts both units, waits past the 10-second hold-off, and
+prints what happened:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && sed -i "/^RECORDER_BOOK_MAX_DEPTH=/d" .env && systemctl restart commonwealth-recorder && systemctl enable --now commonwealth-kalshi && sleep 15; systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; systemctl show commonwealth-recorder -p NRestarts --value; tail -8 data/recorder.log; tail -4 data/kalshi.log'
+```
+
+Expected: `active`, `active`, a restart count that stops climbing, and
+`added kraken: 3 symbols, channels=['trades']` in the recorder log.
+
 ## ⚠️ Did the OOM kill the recorder? (D-071)
 
 Run this FIRST after any OOM event. `ActiveEnterTimestamp` is when the recorder
@@ -503,6 +539,59 @@ ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull 
 Paste the whole output. It ends with a READING line naming (A), (B), or
 INCONCLUSIVE; the parser stays unchanged until it does.
 
+## Install the standing units on the droplet — the "§deploy" block (B2)
+
+Two timers watch what the recorder and the poller are doing. Neither exists on
+the droplet yet, which is why a crash loop ran 52,000 times in August with
+nobody to notice (D-150), and why no nightly QC report has been written since.
+They are `oneshot` units: the timer *is* the schedule, and nothing here ever
+touches the recorder process (that invariant is enforced by a test in
+`tests/flows/`).
+
+| unit | what it does | cadence |
+|---|---|---|
+| `commonwealth-recorder-health.timer` | reads the **store** and alerts when a feed has gone quiet — the check the recorder's own process cannot make about itself | every 15 min |
+| `commonwealth-qc.timer` | the nightly audit: gaps, schema, missing feeds → `data/qc/YYYY-MM-DD.{md,json}` (and from there, the Capitol's Data page) | 03:30 UTC |
+
+Run on the **home node**. Expected: two `active (waiting)` lines and the next
+fire times.
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now commonwealth-qc.timer commonwealth-recorder-health.timer; systemctl is-active commonwealth-qc.timer; systemctl is-active commonwealth-recorder-health.timer; systemctl list-timers --no-pager | head -5'
+```
+
+To see the first health pass without waiting 15 minutes:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl start commonwealth-recorder-health.service; sleep 5; tail -12 data/recorder_health.log'
+```
+
+## The pending Supabase migrations — the "§migrations" block (B1)
+
+Nine migrations are drafted in `supabase/migrations/`; **three are applied**
+(`system_of_record_v1`, `mechanism_floor_and_sign`, `verdict_evidence`). The
+other six are listed below with what each one buys. **None of them blocks
+trial #1** — a tribute registers and a verdict is written today — so they are
+applied one at a time, on the operator's item-by-item approval (the standing
+instruction from 2026-08-12), not as a batch.
+
+| migration | what it adds | needed for |
+|---|---|---|
+| `lifecycle_integrity` | state-transition constraints on the lifecycle columns | Phase 6 hardening |
+| `holdout_crystallization` | database-side guard on the crystallized holdout dates | belt-and-braces over the Python guard (D-120) |
+| `manifest_parity` | constraint that a row's manifest fields match the committed manifest | intake hardening |
+| `realtime_publication` | Supabase realtime on the roster tables | Mission Control push |
+| `regime_readings` | the Observatory's regime table | Phase 7 |
+| `village_persistence` | Victors' Village positions and mandates | Phase 5 |
+
+To see which the database itself thinks are applied (read-only):
+
+```
+cd ~/Commonwealth && source .venv/bin/activate && python -c "import os,json,urllib.request;print(sorted(p.name for p in __import__('pathlib').Path('supabase/migrations').glob('*.sql')))"
+```
+
+Then say which one to apply, and a block is issued for exactly that file.
+
 ## The Capitol on your phone (Tailscale, launched 2026-09-06)
 
 **The URL — bookmark this one:**
@@ -556,6 +645,37 @@ ssh -i ~/.ssh/commonwealth root@64.225.31.215 'tailscale serve --http=80 off'
 The two setup blocks, the licence rules and the per-dataset two-timestamp mapping live in
 `docs/wrds.md`. Preflight: `python tools/check_wrds_access.py` on the home node.
 
+## Pull District 2's real universe from CRSP (D-152)
+
+Until this runs, District 2's universe is the five-name illustrative fixture in
+`config/d2_universe.yaml` — two survivors and three famous failures, there to
+prove the survivorship machinery works, not to be traded on. This block
+replaces it with the real thing: every common-share listing interval CRSP
+knows about on NYSE, AMEX and Nasdaq, **delisted names included**, which is
+the whole point — a universe built from today's survivors would make every
+backtest look better than the world was.
+
+It runs on the **home node**, because that is where the WRDS credentials live
+(`WRDS_USERNAME` in `.env`, the password only in `~/.pgpass`). The table it
+writes is licensed academic data: it goes to `data/d2/universe.csv.gz`, which
+is gitignored, and the writer refuses outright to write anywhere inside the
+repository that is not `data/`. It is this machine's copy, never committed and
+never shared — a second machine re-runs this block. The query takes a few
+minutes; nothing it prints is a data row, only counts and date spans.
+
+```
+cd ~/Commonwealth && git pull --ff-only && source .venv/bin/activate && python -m districts.d2.universe_loader
+```
+
+Expected: one `wrote data/d2/universe.csv.gz` line, then a summary reading
+roughly `N listing intervals · N distinct tickers · N with a delisting date ·
+first listed 1925-12-31 · last listed <recent>`. A count in the tens of
+thousands with a large delisted share is right; a few hundred means the query
+came back thin and is worth reporting back. If it fails with `the wrds package
+is not installed`, run `pip install -r requirements-wrds.txt` first; if it
+fails on credentials, `python tools/check_wrds_access.py` is the preflight that
+says which half is missing. Add `--dry-run` to count without writing.
+
 ## Update the home node to a branch (D-145) — `checkout` is not `pull`
 
 `git checkout <branch>` on a branch that **already exists locally** leaves it at
@@ -586,10 +706,22 @@ straight into `capitol/site/data/` (`--out`), the directory the pages fetch
 from; that directory's own `.gitignore` keeps every snapshot out of git. The
 earlier `ln -sfn` route is gone: `capitol/site/data/` is a real tracked
 directory, so the link landed *inside* it and every page fetched a 404 and
-showed "could not read" everywhere (2026-09-12). Ctrl-C stops it.
+showed "could not read" everywhere (2026-09-12). The server is
+`tools/serve_capitol.py`, not `python3 -m http.server`: it answers every
+request with `Cache-Control: no-store`, because Safari kept running a cached
+`boot.js` across reloads and showed the old scaled-frame Atlas an hour after
+the fluid one had been pulled (2026-09-12, D-147). Ctrl-C stops it.
+
+`--recorder-url` is what makes the Data page truthful on this machine
+(D-149). The recorder's tape and the nightly reports live on the droplet;
+without the flag your laptop can only report its own empty store and its own
+August reports. With it, the droplet's `recorder.json` and `cornucopia.json`
+are fetched over the tailnet and shown as they are there — and if the droplet
+cannot be reached, the local files stand and say so in words. Drop the flag
+if you are off the tailnet.
 
 ```
-cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export --out capitol/site/data && cd capitol/site && python3 -m http.server 8765
+cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export --out capitol/site/data --recorder-url http://commonwealth-recorder.tail9df440.ts.net/data && python tools/serve_capitol.py 8765
 ```
 
 ## Run the Capitol's layout screen (D-147)
@@ -658,8 +790,15 @@ overwrite them (that refusal is what the 2026-09-12 run hit). They go to
 files.
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && mkdir -p /root/untracked && for f in tools/stream_window.py tools/qc_clock_audit.py; do if [ -f "$f" ] && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then mv "$f" /root/untracked/; fi; done; git pull --ff-only --quiet && systemctl enable --now commonwealth-recorder && systemctl restart commonwealth-recorder && sleep 5 && systemctl is-active commonwealth-recorder && grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels && free -m | head -2 && df -h / | tail -1'
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && mkdir -p /root/untracked && for f in tools/stream_window.py tools/qc_clock_audit.py; do if [ -f "$f" ] && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then mv "$f" /root/untracked/; fi; done; git pull --ff-only --quiet && systemctl enable --now commonwealth-recorder && systemctl restart commonwealth-recorder && sleep 15; systemctl is-active commonwealth-recorder; grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels; tail -6 data/recorder.log; free -m | head -2; df -h / | tail -1'
 ```
+
+Note the shape (D-150): the **action** half is `&&`-joined so a failed step
+stops the change, and the **verification** half is `;`-joined so every fact
+prints even when one of them is bad news. `sleep 15` clears the unit's
+10-second restart hold-off, so `activating` in the output means a crash loop
+rather than an ambiguous "maybe still starting" — read it with the
+`activating` section above.
 
 If it prints `error: Your local changes to the following files would be
 overwritten` instead, a tracked file was edited by hand on the droplet; paste

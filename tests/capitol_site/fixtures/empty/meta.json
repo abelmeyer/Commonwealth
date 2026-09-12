@@ -17,6 +17,12 @@
         "status": "empty"
       },
       {
+        "name": "recorder",
+        "note": "the store opened and holds no feed at all \u2014 the recorder has never written here. Fills at the recorder's first row.",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
         "name": "tributes",
         "note": "no tribute has been registered yet \u2014 intake opens when the 72h acceptance clock completes",
         "rows": 0,

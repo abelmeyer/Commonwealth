@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 
 SHA = "cc32648a0c86d0e4fc87c7b00b8fad469b06e629"
 NAMES = [
-    "meta", "arena_map", "cornucopia", "tributes", "verdicts",
+    "meta", "arena_map", "cornucopia", "recorder", "tributes", "verdicts",
     "calibration", "fillsim", "safeguards", "spend", "trials", "registry",
 ]
 
@@ -83,6 +83,9 @@ def empty_world():
     add("cornucopia", "no nightly QC report has been written yet — the first one lands after "
         "a full night of recording",
         {"latest_report": {}, "recent_reports": [], "feeds": []})
+    add("recorder", "the store opened and holds no feed at all — the recorder has never "
+        "written here. Fills at the recorder's first row.",
+        {"feeds": []})
     add("tributes", "no tribute has been registered yet — intake opens when the 72h "
         "acceptance clock completes", {"tributes": []})
     add("verdicts", "no verdict yet — the first gauntlet run happens after the 72h acceptance",
@@ -112,6 +115,8 @@ def unavailable_world():
     reasons = {
         "arena_map": "no snapshot could be assembled: every upstream source failed to read",
         "cornucopia": "data/qc/2026-08-10.md could not be parsed (unexpected front-matter)",
+        "recorder": "no data/arctic/ store on this machine — the recorder writes on the "
+                    "droplet, and this snapshot is only truthful where the store is",
         "tributes": "tributes/ is not readable from this machine",
         "verdicts": "no Supabase credentials configured",
         "calibration": "fixtures/real/ is absent, so build_calibration_report() cannot run",
@@ -127,6 +132,7 @@ def unavailable_world():
         empty_data = {
             "arena_map": {"center": {}, "zones": []},
             "cornucopia": {"latest_report": {}, "recent_reports": [], "feeds": []},
+            "recorder": {"feeds": []},
             "tributes": {"tributes": []},
             "verdicts": {"verdicts": []},
             "calibration": {"symbols": []},
@@ -216,6 +222,30 @@ def populated_world():
              "last_seen_utc": "2026-08-11T00:12:00Z"},
         ],
     }, 2)
+
+    # --- the recorder, right now: two crypto feeds live, the book paused, one
+    # Kraken feed silent, a few Kalshi markets across two series, one late ----
+    def feed(venue, channel, symbol, state, expected, tol, last=None, age=None):
+        entry = {"venue": venue, "channel": channel, "symbol": symbol, "expected": expected,
+                 "state": state, "tolerance_seconds": tol}
+        if last is not None:
+            entry["last_known_utc"] = last
+            entry["age_seconds"] = age
+        return entry
+    add("recorder", "live", "", {
+        "as_of": "2026-08-11T00:19:58Z",
+        "feeds": [
+            feed("KRAKEN", "trades", "BTC-USD", "live", True, 900.0, "2026-08-11T00:19:41Z", 17.0),
+            feed("KRAKEN", "trades", "ETH-USD", "live", True, 900.0, "2026-08-11T00:19:12Z", 46.0),
+            feed("KRAKEN", "trades", "SOL-USD", "silent", True, 900.0, "2026-08-10T21:03:55Z", 11763.0),
+            feed("KRAKEN", "book_l2", "BTC-USD", "off", False, 60.0, "2026-08-06T05:48:22Z", 412296.0),
+            feed("kalshi", "kalshi_book", "KXFED-26SEP-T4.00", "live", False, 600.0, "2026-08-11T00:18:30Z", 88.0),
+            feed("kalshi", "kalshi_book", "KXFED-26SEP-T4.25", "live", False, 600.0, "2026-08-11T00:18:30Z", 88.0),
+            feed("kalshi", "kalshi_trades", "KXFED-26SEP-T4.00", "late", False, 600.0, "2026-08-10T23:31:02Z", 2936.0),
+            feed("kalshi", "kalshi_book", "KXCPIYOY-26NOV-T4.1", "live", False, 600.0, "2026-08-11T00:18:31Z", 87.0),
+            feed("kalshi", "kalshi_resolutions", "KXFED-26JUL-T4.00", "final", False, 7200.0, "2026-07-31T18:00:04Z", 973194.0),
+        ],
+    }, 9)
 
     add("tributes", "live", "", {"tributes": [{
         "id": "TG-001",

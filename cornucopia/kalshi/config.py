@@ -40,6 +40,13 @@ class KalshiPollerConfig(BaseSettings):
     # Consecutive fully-failed cycles before a warn alert fires.
     alert_after_failed_cycles: int = Field(default=3, ge=1)
 
+    # How far back the FIRST cycle after a restart looks for markets that have
+    # settled (D-151). A resolution is recorded once and never changes, so the
+    # only risk is missing one that settled while the poller was down — and
+    # this poller has been down for weeks at a time. Seven days is the
+    # backfill; subsequent cycles only ask for what closed since the last one.
+    resolution_lookback_seconds: float = Field(default=7 * 24 * 3600.0, ge=0)
+
     universe_path: Path = Field(default=DEFAULT_UNIVERSE_PATH)
 
     slack_webhook_url: Optional[str] = Field(default=None)

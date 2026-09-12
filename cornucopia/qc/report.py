@@ -89,6 +89,9 @@ class FeedQC:
     # that excuses what it cannot verify is not fail-closed.
     expected: bool = True
     existed_before_window: Optional[bool] = None
+    # The newest known_ts seen inside the window — the per-feed "last bar" the
+    # Capitol's Data page shows (D-149). None when the audit saw no row.
+    last_known_ts: Optional[pd.Timestamp] = None
 
     def _counts(self, gap: Gap) -> bool:
         if gap.kind == "interior":
@@ -160,6 +163,7 @@ class QCReport:
                 # observed-only D3 feeds (which need not exist at all).
                 "expected": f.expected,
                 "existed_before_window": f.existed_before_window,
+                "last_known_ts": f.last_known_ts,
                 "ok": f.ok,
                 "schema_ok": f.schema_ok,
                 "schema_error": f.schema_error,
@@ -212,6 +216,7 @@ class QCReport:
         facts["window_start"] = _iso(facts["window_start"])
         facts["window_end"] = _iso(facts["window_end"])
         for feed in facts["feeds"]:
+            feed["last_known_ts"] = _iso(feed["last_known_ts"])
             for key in ("findings", "edge_notes"):
                 feed[key] = [
                     {**gap, "start": _iso(gap["start"]), "end": _iso(gap["end"])}
@@ -543,6 +548,7 @@ def _audit_feed(
 
     if not seen_any:
         return None
+    feed.last_known_ts = boundary_last
     feed.gaps = scanner.finish()
     return feed
 

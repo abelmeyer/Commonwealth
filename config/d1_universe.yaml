@@ -31,6 +31,10 @@
 venues:
   kraken:
     channels: [trades]
+    # Switched off on purpose (D-144). The recorder ignores this key; the QC
+    # audit and the Capitol's recorder snapshot read it so a paused channel
+    # reports "off" — a decision — never "silent" (C25, D-149).
+    paused_channels: [l2_book]
     symbols:
       - BTC-USD
       - ETH-USD

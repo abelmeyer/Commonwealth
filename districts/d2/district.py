@@ -52,6 +52,38 @@ class D2District:
         self._holdout = holdout
 
     @classmethod
+    def from_wrds(
+        cls,
+        universe_path: "Optional[Any]" = None,
+        connection: "Optional[Any]" = None,
+        username: "Optional[str]" = None,
+        venue: str = "ALPACA",
+        **kwargs: Any,
+    ) -> "D2District":
+        """The real District 2: CRSP membership on disk, CRSP prices on WRDS.
+
+        The default ``D2District()`` pairs the five-name illustrative fixture
+        with ``FixtureEquityDataSource`` — machinery, not data. This pairs the
+        membership table ``districts.d2.universe_loader`` wrote (every
+        common-share listing interval, delisted names included) with
+        :class:`~districts.d2.wrds_source.WRDSEquityDataSource`, so
+        ``universe(asof)`` and ``bars()`` both answer from CRSP.
+
+        ``connection`` is injectable so the tests drive the whole path with a
+        fake; the default opens a real WRDS session, which is the only thing
+        in District 2 that touches a network. The D2 holdout stays refused at
+        the source either way (RULES §1, enforced in ``wrds_source``).
+        """
+        from .wrds_source import WRDSEquityDataSource
+
+        universe = D2Universe.from_store(universe_path)
+        if connection is None:
+            source = WRDSEquityDataSource.connect(username=username, venue=venue)
+        else:
+            source = WRDSEquityDataSource(connection, venue=venue)
+        return cls(universe=universe, source=source, **kwargs)
+
+    @classmethod
     def for_tribute(cls, frontmatter: "Mapping[str, Any]", **kwargs: Any) -> "D2District":
         """A district clamped to one registered tribute's crystallized holdout.
 

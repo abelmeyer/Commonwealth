@@ -945,6 +945,37 @@ body[data-page="index"] .wrap { max-width: none; padding: 0; }
 .fstate.ok { color: var(--tone-ok); } .fstate.warn { color: var(--tone-warn); }
 .fstate.unavailable { color: var(--tone-unavailable); }
 
+/* one bar per asset class (D-149): a collapsed head with the health word,
+   opening on every feed the class records */
+.classes { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.acard { overflow: hidden; }
+.acard .row-expand:hover .ac-head { background: var(--bg-raise); }
+.ac-head { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, auto) 92px 124px 14px; gap: 14px; padding: 14px 18px; align-items: center; }
+.ac-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.ac-title { font-family: var(--display); font-weight: 500; letter-spacing: 0.04em; font-size: 15px; color: var(--ink); }
+.ac-sub { font-size: 11.5px; color: var(--ink-faint); flex-basis: 100%; }
+.ac-counts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.sbchip.ok { color: var(--tone-ok); border-color: var(--tone-ok); }
+.sbchip.warn { color: var(--tone-warn); border-color: var(--tone-warn); }
+.sbchip.bad { color: var(--tone-bad); border-color: var(--tone-bad); }
+.sbchip.faint { color: var(--tone-empty); border-style: dashed; }
+.ac-newest { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
+.ac-health { justify-content: flex-end; font-size: 12px; white-space: nowrap; flex-wrap: nowrap; }
+.ac-health i { flex-shrink: 0; }
+.fstate.bad { color: var(--tone-bad); } .fstate.faint { color: var(--tone-empty); }
+.ac-head .chev { font-size: 12px; color: var(--accent); transition: transform 160ms var(--ease-out); }
+.row-expand[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.acard--bad { border-color: rgba(226, 99, 95, 0.35); }
+.acard--unavailable { border-style: dotted; border-color: var(--tone-unavailable); }
+.ac-body { border-top: 1px solid var(--line); }
+.ac-body[hidden] { display: none; }
+.ac-body .frow--head { background: var(--bg-raise); }
+.frow--group { padding: 8px 18px; font-family: var(--display); font-weight: 500; letter-spacing: 0.06em; font-size: 11px; color: var(--ink-dim); background: var(--bg-raise); border-bottom: 1px solid var(--line); }
+.frow--group .gcount { color: var(--ink-faint); margin-left: 8px; font-weight: 400; letter-spacing: 0.02em; }
+.ac-body .empty--row { padding: 16px 18px; }
+.ac-body .state { margin: 12px 18px; }
+.classes-foot { font-family: var(--mono); font-size: 11px; color: var(--ink-faint); padding: 2px 4px; }
+
 .qgrid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
 .qcv { display: flex; align-items: center; gap: 10px; }
 .qdot { width: 10px; height: 10px; border-radius: 50%; background: var(--tone-empty); }
@@ -1279,10 +1310,11 @@ body[data-page="arenamap"] .page-sub { display: none; }
    sideways. Space is the scarce thing here, so paddings tighten and the
    eight-across rails become lists. */
 
-/* the Atlas: below 1160px the desktop orrery no longer fits beside the
-   scoreboard column, so the stage swaps to the phone composition, which
+/* the Atlas: below 1200px the desktop orrery no longer fits beside the
+   scoreboard column — at 1160 the TRADING label's box ends exactly where the
+   wordmark begins — so the stage swaps to the phone composition, which
    boot.js scales up to 1.6× on a tablet */
-@media (max-width: 1159px) {
+@media (max-width: 1199px) {
   .atlas-stage--desktop { display: none; }
   .atlas-stage--phone { display: block; }
 }
@@ -1290,7 +1322,7 @@ body[data-page="arenamap"] .page-sub { display: none; }
 /* the same "narrow screen" line as the Atlas: below it the multi-column
    grids go to one column (at 1024 the three-column Ledger and the gates rail
    overflow their cells; the layout screen caught both, D-147) */
-@media (max-width: 1159px) {
+@media (max-width: 1199px) {
   .dgrid, .qgrid, .cgrid, .sggrid, .rgrid, .cryogrid, .rulesgrid, .thero, .ledger-grid { grid-template-columns: minmax(0, 1fr); }
   .lcard--months, .lcard--subs, .lcard--gate, .lcard--run { grid-column: auto; grid-row: auto; }
   .lcard--run { grid-template-columns: minmax(0, 1fr); }
@@ -1319,6 +1351,12 @@ body[data-page="arenamap"] .page-sub { display: none; }
   .cryo-main { gap: 12px; }
 
   /* tables become stacks: the header row goes, each row is a two-column card */
+  .ac-head { grid-template-columns: minmax(0, 1fr) auto 14px; grid-template-areas: "left left left" "counts counts counts" "newest health chev"; gap: 10px 12px; }
+  .ac-left { grid-area: left; }
+  .ac-counts { grid-area: counts; justify-content: flex-start; }
+  .ac-newest { grid-area: newest; text-align: left; }
+  .ac-health { grid-area: health; }
+  .ac-head .chev { grid-area: chev; }
   .hrow--head, .frow--head, .calrow--head, .fsrow--head, .subrow--head, .lrow--head,
   .prow--head, .txrow--head, .arow--head, .lrow2--head, .gates { display: none; }
   .hrow, .frow, .calrow, .fsrow, .sgrow, .sgrow--f, .subrow, .lrow, .arow, .lrow2, .strow {

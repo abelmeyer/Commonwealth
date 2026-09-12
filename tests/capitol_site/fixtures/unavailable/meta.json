@@ -17,6 +17,12 @@
         "status": "unavailable"
       },
       {
+        "name": "recorder",
+        "note": "no data/arctic/ store on this machine \u2014 the recorder writes on the droplet, and this snapshot is only truthful where the store is",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
         "name": "tributes",
         "note": "tributes/ is not readable from this machine",
         "rows": 0,

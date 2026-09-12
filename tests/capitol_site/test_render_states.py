@@ -448,3 +448,49 @@ def test_quantbot_says_it_is_not_connected_on_every_star_map_page(populated_rend
         assert 'id="qb-pill"' in markup, page
         assert "not connected" in markup, page
         assert "nothing here can move capital" in markup, page
+
+
+# ---------------------------------------------------------------- the Data page (D-149)
+
+
+@requires_node
+def test_the_data_page_shows_one_bar_per_asset_class(populated_render):
+    """Recorded feeds are grouped by asset class — prediction markets, crypto,
+    equities — each a collapsed bar with a health word and every feed inside."""
+    markup = populated_render["pages"]["data"]
+    for cls in ("prediction", "crypto", "equities"):
+        assert f'data-class="{cls}"' in markup, cls
+        assert f'aria-controls="ac-{cls}"' in markup, cls
+        assert f'id="ac-{cls}" hidden' in markup, cls
+    # the populated fixture: 3 of 4 Kalshi feeds recording; crypto 2 recording, 1 silent, 1 off
+    assert markup.count('class="acard ') == 0  # class attribute order is lcard acard …
+    assert "Prediction markets" in markup and "Kraken spot" in markup and "WRDS / CRSP" in markup
+    assert "3 recording" in markup and "1 late" in markup
+    assert "2 recording" in markup and "1 silent" in markup and "1 off" in markup
+    # Kalshi markets are grouped by series inside their bar
+    assert "KXFED" in markup and "4 markets" in markup
+    # a resolved market reads "settled", not "silent": its row is the answer,
+    # not a pulse (D-151)
+    assert "1 settled" in markup and ">settled<" in markup
+    # a paused channel reads off, never an outage; states come from the store
+    assert ">off<" in markup
+    assert "aged against the QC tolerances" in markup  # states come from the store (apostrophes are escaped)
+
+
+@requires_node
+def test_the_data_page_equities_class_is_declared_honestly_empty(populated_render):
+    markup = populated_render["pages"]["data"]
+    assert "no feed" in markup
+    assert "there is no recorder for equities" in markup
+
+
+@requires_node
+def test_the_data_page_classes_say_no_feed_in_the_empty_world_and_could_not_read_in_the_unavailable_one(
+    empty_render, unavailable_render
+):
+    empty = empty_render["pages"]["data"]
+    unavailable = unavailable_render["pages"]["data"]
+    assert empty.count("no feed") >= 3 and "Nothing recorded for this class" in empty
+    assert "could not read" in unavailable
+    assert "data/arctic/" in unavailable or "could not be parsed" in unavailable
+    assert "could not read" not in empty

@@ -62,13 +62,20 @@ PAYLOADS = {
             {"trade_id": "t2", "taker_side": "no", "yes_price": 42, "count": 3,
              "created_time": "2026-08-02T23:59:30Z"},
         ]},
+    # settled markets, asked for under both spellings (D-151)
+    "/markets?series_ticker=GOODSERIES&status=settled": {
+        "markets": [{"ticker": "GOOD-M0", "result": "yes",
+                     "close_time": "2026-08-01T18:00:00Z"}], "cursor": None},
+    "/markets?series_ticker=GOODSERIES&status=finalized": {
+        "markets": [{"ticker": "GOOD-M0", "result": "yes",
+                     "close_time": "2026-08-01T18:00:00Z"}], "cursor": None},
 }
 
 
 def fake_fetch(url: str, timeout: float) -> dict:
     path = url.split("/trade-api/v2", 1)[1]
     # strip pagination/min_ts noise so canned keys stay readable
-    path = path.replace("&cursor=", "").split("&min_ts=")[0]
+    path = path.replace("&cursor=", "").split("&min_ts=")[0].split("&min_close_ts=")[0]
     if "BADSERIES" in path:
         raise RuntimeError("HTTP 404: series not found")
     if path not in PAYLOADS:
@@ -112,8 +119,10 @@ def test_cycle_polls_writes_and_validates(tmp_path):
     stats = poller.run_cycle()
     assert stats.ok and stats.markets_polled == 1
     channels = [c for c, _ in poller.writer.batches]
-    assert channels == [S.CHANNEL_KALSHI_BOOK, S.CHANNEL_KALSHI_TRADES]
+    assert channels == [S.CHANNEL_KALSHI_BOOK, S.CHANNEL_KALSHI_TRADES,
+                        S.CHANNEL_KALSHI_RESOLUTIONS]
     assert stats.book_rows == 2 and stats.trade_rows == 2
+    assert stats.resolution_rows == 1, "how a market ended is the D3 outcome (D-151)"
 
 
 def test_bad_series_degrades_cycle_instead_of_killing_it(tmp_path):
@@ -446,3 +455,85 @@ def test_live_orderbook_produces_no_diagnostic():
     assert not C._seen_envelopes, "a recognised envelope must not be reported"
     N.normalize_book("T", book, RECEIPT)
     assert not N._seen_shapes, "a recognised level shape must not be reported"
+
+
+# -- resolutions (D-151) ------------------------------------------------------
+
+
+def test_a_resolution_is_recorded_once_per_ticker(tmp_path):
+    """A settled market keeps answering the same way; a second row would
+    double-count a single outcome."""
+    poller = make_poller(tmp_path, ["GOODSERIES"])
+    first = poller.run_cycle()
+    second = poller.run_cycle()
+    assert first.resolution_rows == 1
+    assert second.resolution_rows == 0
+    rows = [df for channel, df in poller.writer.batches if channel == S.CHANNEL_KALSHI_RESOLUTIONS]
+    assert len(rows) == 1
+    row = rows[0].iloc[0]
+    assert row[S.SYMBOL] == "GOOD-M0"
+    assert row[S.RESULT] == "yes"
+    assert row[S.SETTLEMENT_PRICE] == 100, "a YES resolution pays the YES contract 100c"
+    assert row[S.KNOWN_TS] >= row[S.EVENT_TS], "the outcome is known no earlier than we polled"
+
+
+def test_a_resolution_failure_does_not_cost_the_books(tmp_path):
+    """The settled-markets call is made after the open-market loop and is
+    isolated: an outcome failure must not discard good book snapshots."""
+    poller = make_poller(tmp_path, ["GOODSERIES"])
+
+    def blow_up(series, min_close_ts=None):
+        raise RuntimeError("HTTP 500")
+
+    poller.client.settled_markets = blow_up
+    stats = poller.run_cycle()
+    assert stats.book_rows == 2 and stats.trade_rows == 2
+    assert stats.resolution_rows == 0
+    assert [name for name, _ in stats.failures] == ["GOODSERIES:resolutions"]
+    assert not stats.ok, "a missed outcome is a failed cycle, not a quiet one"
+
+
+def test_an_unreadable_resolution_is_retried_not_retired(tmp_path):
+    """Only tickers actually recorded are marked seen — a payload the
+    normalizer could not read must be tried again, not silently dropped."""
+    poller = make_poller(tmp_path, ["GOODSERIES"])
+    unreadable = [{"ticker": "GOOD-M9", "result": "perhaps"}]
+    poller.client.settled_markets = lambda series, min_close_ts=None: unreadable
+    assert poller.run_cycle().resolution_rows == 0
+    assert "GOOD-M9" not in poller._seen_resolutions
+    poller.client.settled_markets = lambda series, min_close_ts=None: [
+        {"ticker": "GOOD-M9", "result": "no", "close_time": "2026-08-02T12:00:00Z"}
+    ]
+    assert poller.run_cycle().resolution_rows == 1
+
+
+def test_the_first_cycle_looks_back_further_than_later_ones(tmp_path):
+    """A poller that was stopped for weeks must still catch what settled while
+    it was down; a running one only asks for what closed since last cycle."""
+    poller = make_poller(tmp_path, ["GOODSERIES"])
+    asked = []
+    poller.client.settled_markets = lambda series, min_close_ts=None: asked.append(min_close_ts) or []
+    poller.run_cycle()
+    poller.run_cycle()
+    assert len(asked) == 2
+    lookback = poller.config.resolution_lookback_seconds
+    assert asked[0] < asked[1], "the first cycle reaches back, the second does not"
+    assert asked[1] - asked[0] > lookback / 2
+
+
+def test_a_settlement_stamped_after_our_poll_is_clamped_not_stored_as_a_leak():
+    """known_ts < event_ts is what the lookahead audit refuses; a venue clock
+    ahead of ours must not write a row the loader would reject."""
+    rows = N.normalize_resolutions(
+        [{"ticker": "T", "result": "yes", "settlement_timestamp": RECEIPT + 3600}], RECEIPT
+    )
+    assert len(rows) == 1
+    assert rows[0][S.EVENT_TS] == rows[0][S.KNOWN_TS]
+    assert rows[0][S.EVENT_TS_IMPUTED] is True
+
+
+def test_a_void_market_carries_no_settlement_price():
+    """A refund is not a loss: 0 would make a voided market read as a NO."""
+    rows = N.normalize_resolutions([{"ticker": "T", "result": "", "close_time": "2026-08-02T12:00:00Z"}], RECEIPT)
+    assert rows[0][S.RESULT] == "void"
+    assert rows[0][S.SETTLEMENT_PRICE] is None

@@ -29,6 +29,16 @@ spec; this document is the record of what each page shows and where each number 
 them: run the exporter, then serve `capitol/site/` (docs/runbook.md § "Look at the Capitol on the
 home node").
 
+**The Data page, amended 2026-09-12 (D-149).** Recorded feeds are grouped by **asset class** — one
+collapsed bar per class (prediction markets · Kalshi · D3; crypto · Kraken · D1; equities · WRDS/CRSP ·
+D2), each carrying a health word read from the feeds themselves (recording / partial / late / silent /
+off / no feed / ⊘ could not read), its counts and its newest bar, and opening on every feed it records
+(Kalshi's grouped by series ticker). The states come from the new `recorder.json` snapshot, which reads
+the ArcticDB store directly and ages each feed against the QC audit's own tolerances; the nightly report
+remains the fallback on a machine that cannot see the store, and says so. **Equities is a declared class
+with no feed on purpose**: there is no recorder for D2 and there should not be one — WRDS is queried when
+a study runs — and the honest-empty rule says the class must still appear and state that.
+
 ## How the hand-off works
 
 1. **Brief** (this file): the integrator and operator agree the section for a page.

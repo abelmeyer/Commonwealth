@@ -1,0 +1,16 @@
+{
+  "data": {
+    "feeds": []
+  },
+  "name": "recorder",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "note": "the store opened and holds no feed at all \u2014 the recorder has never written here. Fills at the recorder's first row.",
+    "source": "fixture",
+    "status": "empty"
+  },
+  "schema_version": 1
+}

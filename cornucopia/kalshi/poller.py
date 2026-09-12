@@ -9,6 +9,13 @@ renamed/retired series ticker degrades the run instead of killing it.
 Trade dedup: trades are pulled with ``min_ts = last cycle start - overlap`` and
 deduplicated by ``trade_id`` against the ids seen in the previous window, so
 cycle boundaries neither drop nor double-count trades.
+
+Resolutions (D-151) are polled per series at the end of a cycle: which markets
+have SETTLED and how. That is the only channel carrying an outcome, and both
+D3 hypotheses are scored against outcomes, so without it a D3 tribute cannot
+be judged. A resolution is written once per ticker per process — re-polling a
+settled market returns the same answer, and a second row would double-count a
+single event.
 """
 from __future__ import annotations
 
@@ -36,6 +43,7 @@ class CycleStats:
         self.markets_polled = 0
         self.book_rows = 0
         self.trade_rows = 0
+        self.resolution_rows = 0
         self.dropped_no_trade_id = 0
         # Trades the normalizer could not read (unknown venue field shape).
         # Counted, never silent — see cornucopia/kalshi/normalize.py.
@@ -49,7 +57,8 @@ class CycleStats:
     def summary(self) -> str:
         return (
             f"markets={self.markets_polled} book_rows={self.book_rows} "
-            f"trade_rows={self.trade_rows} dropped_no_id={self.dropped_no_trade_id} "
+            f"trade_rows={self.trade_rows} resolutions={self.resolution_rows} "
+            f"dropped_no_id={self.dropped_no_trade_id} "
             f"dropped_unparseable={self.dropped_unparseable} failures={len(self.failures)}"
         )
 
@@ -70,6 +79,10 @@ class KalshiPoller:
         self.universe = config.load_universe()
         self._last_cycle_start: Optional[float] = None
         self._seen_trade_ids: "set[str]" = set()
+        # Tickers whose resolution this process has already written. A settled
+        # market keeps answering the same way, so without this every cycle
+        # would re-record the same outcome.
+        self._seen_resolutions: "set[str]" = set()
         self._consecutive_failed_cycles = 0
 
     # -- one cycle ------------------------------------------------------------
@@ -97,6 +110,13 @@ class KalshiPoller:
                 except Exception as exc:  # noqa: BLE001 - isolate markets
                     stats.failures.append((str(ticker), exc))
                     log.error("market %s: poll failed: %s", ticker, exc)
+            # Settled markets last: an open-market failure must not cost the
+            # outcomes, and an outcome failure must not cost the books.
+            try:
+                self._poll_resolutions(series, cycle_start, stats)
+            except Exception as exc:  # noqa: BLE001 - isolate series
+                stats.failures.append((f"{series}:resolutions", exc))
+                log.error("series %s: resolution poll failed: %s", series, exc)
 
         # Ids seen this window are the dedup set for the next overlapping pull.
         self._seen_trade_ids = fresh_ids
@@ -130,6 +150,33 @@ class KalshiPoller:
 
         self._write(S.CHANNEL_KALSHI_TRADES, trade_rows)
         stats.trade_rows += len(trade_rows)
+
+    def _poll_resolutions(self, series: str, cycle_start: float, stats: CycleStats) -> None:
+        """Record how markets in this series ended, once each.
+
+        The window asked for is bounded: from the previous cycle (minus the
+        same overlap trades use) on a running poller, or ``resolution_lookback_seconds``
+        on the first cycle after a restart — this poller has been stopped for
+        weeks at a time, and a resolution missed while it was down is an
+        outcome no later poll would ever mention.
+        """
+        if self._last_cycle_start is not None:
+            min_close_ts = int(self._last_cycle_start - _TRADE_OVERLAP_SECONDS)
+        else:
+            min_close_ts = int(cycle_start - self.config.resolution_lookback_seconds)
+        settled = self.client.settled_markets(series, min_close_ts=min_close_ts)
+        receipt = float(self.clock.time())
+        unseen = [
+            m for m in settled
+            if isinstance(m, dict) and str(m.get("ticker") or "") not in self._seen_resolutions
+        ]
+        rows = N.normalize_resolutions(unseen, receipt)
+        self._write(S.CHANNEL_KALSHI_RESOLUTIONS, rows)
+        stats.resolution_rows += len(rows)
+        # Only tickers we actually recorded are marked seen: a payload the
+        # normalizer could not read must be tried again next cycle, not
+        # silently retired.
+        self._seen_resolutions.update(str(row[S.SYMBOL]) for row in rows)
 
     def _write(self, channel: str, rows: "list[dict[str, Any]]") -> None:
         if rows and self.writer is not None:

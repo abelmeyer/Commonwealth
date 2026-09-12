@@ -25,7 +25,7 @@ from capitol.export.config import CapitolConfig
 from capitol.export.runner import export_all
 from capitol.export.snapshots import ExportContext
 from tests.capitol import _schema
-from tests.capitol.fakes import FakeSupabaseClient
+from tests.capitol.fakes import FakeArcticReader, FakeSupabaseClient
 
 CLEAN_QC = """# QC report — {date}
 
@@ -78,6 +78,17 @@ VERDICT_ROWS = [
     }
 ]
 
+NOW = datetime(2026, 9, 2, 8, 0, 0, tzinfo=timezone.utc)
+
+RECORDER_FEEDS = {
+    ("KRAKEN", "trades", "BTC-USD"): datetime(2026, 9, 2, 7, 59, 40, tzinfo=timezone.utc),
+    ("KRAKEN", "trades", "ETH-USD"): datetime(2026, 9, 2, 7, 58, 0, tzinfo=timezone.utc),
+    ("KRAKEN", "trades", "SOL-USD"): datetime(2026, 9, 1, 20, 0, 0, tzinfo=timezone.utc),
+    ("KRAKEN", "book_l2", "BTC-USD"): datetime(2026, 8, 6, 5, 48, 22, tzinfo=timezone.utc),
+    ("kalshi", "kalshi_book", "KXFED-26SEP-T4.00"): datetime(2026, 9, 2, 7, 58, 30, tzinfo=timezone.utc),
+    ("kalshi", "kalshi_trades", "KXFED-26SEP-T4.00"): datetime(2026, 9, 2, 6, 30, 0, tzinfo=timezone.utc),
+}
+
 TRIAL_ROWS = [
     {"id": 1, "family": "carry", "district": "D1", "created_at": "2026-08-30T00:00:00Z"},
     {"id": 2, "family": "carry", "district": "D1", "created_at": "2026-08-31T00:00:00Z"},
@@ -109,6 +120,8 @@ def _write_world(root, repo_root, qc_reports):
         (root / "data" / "qc" / name).write_text(text, encoding="utf-8")
     shutil.copytree(repo_root / "tributes", root / "tributes")
     shutil.copytree(repo_root / "ledger", root / "ledger")
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    shutil.copy(repo_root / "config" / "d1_universe.yaml", root / "config" / "d1_universe.yaml")
     shutil.copy(repo_root / "RULES.md", root / "RULES.md")
     shutil.copytree(repo_root / "tests" / "lookahead", root / "tests" / "lookahead")
     (root / "docs").mkdir(parents=True, exist_ok=True)
@@ -130,10 +143,12 @@ def _export(root, out_dir):
             {"verdicts": VERDICT_ROWS, "trials": TRIAL_ROWS}
         ),
         calibration_loader=_synthetic_calibration,
+        # the recorder node's store, faked: two live trades feeds, one
+        # silent, the paused book, a couple of Kalshi markets
+        recorder_reader_factory=lambda _root: FakeArcticReader(RECORDER_FEEDS),
+        now=NOW,
     )
-    return export_all(
-        root, out_dir, context=context, now=datetime(2026, 9, 2, 8, 0, 0, tzinfo=timezone.utc)
-    )
+    return export_all(root, out_dir, context=context, now=NOW)
 
 
 @pytest.fixture
@@ -290,3 +305,64 @@ def test_a_populated_world_leaks_no_secrets(populated_export):
 
     for path in populated_export.paths:
         assert _scan(path.read_text(encoding="utf-8")) == [], path.name
+
+
+SIDECAR_QC = {
+    "schema_version": 1,
+    "report_date": "2026-08-10",
+    "window_start": "2026-08-10T00:00:00+00:00",
+    "window_end": "2026-08-10T23:59:59+00:00",
+    "window_hours": 24.0,
+    "ok": False,
+    "verdict": "FAIL",
+    "summary": "QC FAIL: 2 feeds audited, 1 missing, 1 with findings",
+    "counts": {},
+    "missing": [{"venue": "KRAKEN", "channel": "trades", "symbol": "SOL-USD"}],
+    "feeds": [
+        {"venue": "KRAKEN", "channel": "trades", "symbol": "BTC-USD", "rows": 4021,
+         "expected": True, "existed_before_window": True,
+         "last_known_ts": "2026-08-10T23:58:41.250000+00:00", "ok": True, "schema_ok": True,
+         "schema_error": None, "findings": [], "edge_notes": []},
+        {"venue": "kalshi", "channel": "kalshi_book", "symbol": "KXFED-26SEP-T4.00", "rows": 720,
+         "expected": False, "existed_before_window": True,
+         "last_known_ts": "2026-08-10T21:04:00+00:00", "ok": False, "schema_ok": True,
+         "schema_error": None,
+         "findings": [{"start": "2026-08-10T10:00:00+00:00", "end": "2026-08-10T10:30:00+00:00",
+                       "seconds": 1800.0, "kind": "interior"}],
+         "edge_notes": [{"start": "2026-08-10T21:04:00+00:00", "end": "2026-08-10T23:59:59+00:00",
+                         "seconds": 10559.0, "kind": "trailing"}]},
+    ],
+    "continuity_clock": None,
+}
+
+
+def test_the_json_sidecar_is_preferred_and_carries_per_feed_truth(tmp_path, repo_root):
+    """D-149: the sidecar records which feeds the audit *expected* and when each
+    last wrote. Read from it, a feed is no longer stamped with the window end
+    and an observed-only D3 feed no longer looks like a missing D1 one."""
+    root = _write_world(tmp_path / "sidecar", repo_root, {"2026-08-10.md": FAILING_QC.format(date="2026-08-10")})
+    (root / "data" / "qc" / "2026-08-10.json").write_text(json.dumps(SIDECAR_QC), encoding="utf-8")
+    data = _document(_export(root, tmp_path / "out"), "cornucopia")["data"]
+
+    assert data["latest_report"]["ok"] is False
+    assert data["latest_report"]["gap_count"] == 1
+    assert data["latest_report"]["missing_feeds"] == ["KRAKEN trades SOL-USD"]
+    assert data["latest_report"]["edge_notes"] == [
+        "kalshi kalshi_book KXFED-26SEP-T4.00: 2026-08-10T21:04:00+00:00 → "
+        "2026-08-10T23:59:59+00:00 (10559s, trailing)"
+    ]
+    by = {f["symbol"]: f for f in data["feeds"]}
+    assert by["BTC-USD"]["expected"] is True
+    assert by["BTC-USD"]["last_seen_utc"] == "2026-08-10T23:58:41Z"
+    assert by["KXFED-26SEP-T4.00"]["expected"] is False
+    assert by["KXFED-26SEP-T4.00"]["last_seen_utc"] == "2026-08-10T21:04:00Z"
+    assert by["KXFED-26SEP-T4.00"]["gap_count"] == 1
+
+
+def test_an_unreadable_sidecar_falls_back_to_the_markdown_twin(tmp_path, repo_root):
+    root = _write_world(tmp_path / "broken-sidecar", repo_root, {"2026-08-10.md": CLEAN_QC.format(date="2026-08-10")})
+    (root / "data" / "qc" / "2026-08-10.json").write_text("{not json", encoding="utf-8")
+    document = _document(_export(root, tmp_path / "out"), "cornucopia")
+    assert document["provenance"]["status"] == "live"
+    assert document["data"]["latest_report"]["ok"] is True
+    assert all("expected" not in feed for feed in document["data"]["feeds"])

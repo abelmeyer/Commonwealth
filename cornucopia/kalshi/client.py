@@ -83,6 +83,42 @@ class KalshiClient:
             if not cursor:
                 return markets
 
+    def settled_markets(
+        self, series_ticker: str, min_close_ts: Optional[int] = None
+    ) -> "list[dict[str, Any]]":
+        """Markets under one series that have SETTLED, newest window first.
+
+        ``min_close_ts`` (epoch seconds) bounds the query to markets that
+        closed since then — without it the set grows without limit and every
+        two-minute cycle would re-page the whole history of the series.
+
+        Kalshi has two spellings for "this is over": `status=settled` and
+        `status=finalized` (settled markets move to finalized once payouts
+        complete). Both are asked for and the results merged by ticker, so a
+        resolution is recorded whichever side of that transition the poll
+        catches — the same defensiveness the trade parser needed when the
+        venue renamed its price fields under us (D-051).
+        """
+        by_ticker: "dict[str, dict[str, Any]]" = {}
+        for status in ("settled", "finalized"):
+            cursor: Optional[str] = None
+            while True:
+                page = self._get(
+                    "/markets",
+                    series_ticker=series_ticker,
+                    status=status,
+                    min_close_ts=min_close_ts,
+                    cursor=cursor,
+                )
+                for market in page.get("markets") or []:
+                    ticker = market.get("ticker")
+                    if ticker:
+                        by_ticker.setdefault(str(ticker), market)
+                cursor = page.get("cursor") or None
+                if not cursor:
+                    break
+        return list(by_ticker.values())
+
     def orderbook(self, market_ticker: str) -> "dict[str, Any]":
         """One market's current book: {'yes': [[price, count], ...], 'no': [...]}.
 

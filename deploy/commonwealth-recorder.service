@@ -1,0 +1,46 @@
+# The D1 recorder (SPEC §5) — the process that writes the tape.
+#
+# This file is the source of truth for the unit that runs on the droplet. It
+# was a heredoc inside docs/runbook.md until 2026-09-12 (D-150), which meant
+# the one unit whose configuration the whole data clock depends on lived in
+# prose and could not be diffed.
+#
+# Install (files only — nothing here runs itself):
+#   cp deploy/commonwealth-recorder.service /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now commonwealth-recorder
+#
+# Type=simple with no readiness protocol, so systemd reports `active` the
+# instant the process is spawned — before the config loads, before ArcticDB
+# opens, before Kraken answers. The ONLY state in which this unit can read
+# `activating` is the RestartSec hold-off after a death, so `activating` is
+# never slow start-up: it is proof of a crash loop (D-150). And because
+# RestartSec (10s) exceeds systemd's default start-rate window, the unit can
+# never reach `failed` on its own — in August it looped 52,000 times without
+# ever showing red.
+#
+# That is deliberate and it is why Restart=always stays: a recorder that stops
+# permanently loses tape, and the data clock is the one thing that cannot be
+# bought back (D-011). The crash loop is made VISIBLE instead, by
+# commonwealth-recorder-health.timer, which reads the STORE rather than the
+# process and alerts when a feed goes quiet. Install that timer with this one;
+# a recorder with no health timer is a recorder nobody is watching.
+#
+# Logs go to data/recorder.log, NOT to the journal: `journalctl -u
+# commonwealth-recorder` shows systemd's own lines and no Python output at
+# all, so any diagnosis reads the file.
+
+[Unit]
+Description=Commonwealth D1 recorder (SPEC §5)
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/commonwealth
+ExecStart=/opt/commonwealth/.venv/bin/python run_recorder.py
+Restart=always
+RestartSec=10
+StandardOutput=append:/opt/commonwealth/data/recorder.log
+StandardError=append:/opt/commonwealth/data/recorder.log
+
+[Install]
+WantedBy=multi-user.target

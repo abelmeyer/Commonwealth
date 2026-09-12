@@ -53,6 +53,17 @@ def build_parser() -> argparse.ArgumentParser:
             "snapshots are written as unavailable"
         ),
     )
+    parser.add_argument(
+        "--recorder-url",
+        default=None,
+        metavar="URL",
+        help=(
+            "base URL of the recorder node's own snapshot directory (its Capitol's /data/, "
+            "over the tailnet). recorder.json and cornucopia.json are fetched from there and "
+            "adopted in place of this machine's view; on any failure the local files stand "
+            "and say so. Off by default: without it the exporter contacts no network."
+        ),
+    )
     return parser
 
 
@@ -62,10 +73,12 @@ def main(argv: "Optional[Sequence[str]]" = None) -> int:
     out_dir = Path(args.out).resolve() if args.out else repo_root / DEFAULT_OUT_DIR
 
     context = ExportContext(repo_root=repo_root, offline=bool(args.offline))
-    result = export_all(repo_root, out_dir, context=context)
+    result = export_all(repo_root, out_dir, context=context, recorder_url=args.recorder_url)
 
     print(f"capitol export {EXPORTER_VERSION} → {out_dir}")
     print(f"generated_at_utc {result.generated_at_utc}")
+    if result.remote_note:
+        print(f"  {result.remote_note}")
     for snapshot in result.snapshots:
         print(f"  {snapshot.status:<12} {snapshot.filename}")
         if snapshot.note:

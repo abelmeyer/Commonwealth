@@ -48,6 +48,18 @@ _NO_DOLLAR_PRICE_KEYS = ("no_price_dollars",)
 _SIDE_KEYS = ("taker_side", "side", "taker", "taker_outcome_side")
 _COUNT_KEYS = ("count", "count_fp", "size", "quantity", "contracts")
 
+# Settlement (D-151). The outcome field is documented as `result`; the
+# settlement instant has three plausible spellings and we take the first that
+# parses, imputing the poll time only when the venue gives none — and saying
+# so in `event_ts_imputed`, because "we do not know when it settled" and "it
+# settled when we noticed" are different facts.
+_RESULT_KEYS = ("result", "settlement_result", "outcome")
+_SETTLED_TS_KEYS = ("settlement_timestamp", "settled_time", "close_time", "expiration_time")
+_SETTLEMENT_PRICE_KEYS = ("settlement_price", "settlement_value")
+_SETTLEMENT_DOLLAR_KEYS = ("settlement_price_dollars",)
+# What the venue calls a market that ended without resolving either way.
+_VOID_RESULT_SPELLINGS = ("void", "voided", "cancelled", "canceled", "no_result", "")
+
 # Diagnostic latches, one set PER PAYLOAD KIND. A single shared latch was a
 # real instrumentation bug: the first unreadable trade silenced the book
 # diagnostic, so a 2026-08-04 run reported book_rows=0 across 347 markets with
@@ -321,6 +333,118 @@ def normalize_trades(market_ticker: str, trades: "list[dict[str, Any]]", receipt
                 S.SIDE: side,
                 S.PRICE: price,
                 S.SIZE: size,
+            }
+        )
+    return rows
+
+
+def _settled_ts(market: "dict[str, Any]") -> "tuple[Optional[pd.Timestamp], bool]":
+    """(when it settled, was that imputed). Accepts epoch seconds or ISO-8601."""
+    for key in _SETTLED_TS_KEYS:
+        raw = market.get(key)
+        if raw in (None, "", 0):
+            continue
+        try:
+            if isinstance(raw, (int, float)):
+                return pd.Timestamp(float(raw), unit="s", tz="UTC"), False
+            stamp = pd.Timestamp(str(raw))
+        except (TypeError, ValueError):
+            continue
+        if stamp is pd.NaT:
+            continue
+        return (stamp.tz_localize("UTC") if stamp.tzinfo is None else stamp.tz_convert("UTC")), False
+    return None, True
+
+
+def _settlement_price(market: "dict[str, Any]", result: str) -> Optional[int]:
+    """The YES contract's settlement, in the same integer cents as prices.
+
+    Read from the venue when it says; otherwise derived from the result, which
+    is not a guess — a YES resolution pays the YES contract 100 cents and a NO
+    resolution pays it 0, by the contract's definition. A void has none, and
+    gets none: a refund is not a loss.
+    """
+    raw = _first(market, _SETTLEMENT_PRICE_KEYS)
+    if raw is None:
+        dollars = _first(market, _SETTLEMENT_DOLLAR_KEYS)
+        if dollars is not None:
+            try:
+                return int(round(float(dollars) * 100))
+            except (TypeError, ValueError):
+                return None
+    else:
+        try:
+            return int(round(float(raw)))
+        except (TypeError, ValueError):
+            return None
+    if result == "yes":
+        return 100
+    if result == "no":
+        return 0
+    return None
+
+
+def normalize_resolutions(
+    markets: "list[dict[str, Any]]", receipt_epoch: float
+) -> "list[dict[str, Any]]":
+    """Settled-market payloads -> one row each: how the market ended.
+
+    This is the only channel that records an OUTCOME. Books and trades say
+    what the market believed; H8 (calibration edges) and H12 (binary-market
+    making) are both scored against what actually happened, so a D3 tribute
+    cannot be judged without these rows (D-151).
+
+    Two-timestamp handling matches the rest of the polled venue:
+    ``event_ts`` is the venue's settlement instant when it gives one and
+    ``known_ts`` is our poll — so a feature computing on ``known_ts`` sees the
+    outcome no earlier than we could have, which for a resolution is the
+    difference between a backtest and a time machine. When the venue gives no
+    timestamp the poll time is imputed and ``event_ts_imputed`` says so.
+
+    A market whose result cannot be read is SKIPPED and COUNTED, never
+    guessed at — the same rule the trade parser follows.
+    """
+    known_ts = _receipt_utc(receipt_epoch)
+    rows: "list[dict[str, Any]]" = []
+    for market in markets:
+        if not isinstance(market, dict):
+            _note_shape("resolution", type(market).__name__,
+                        f"expected a market dict, got {type(market).__name__}")
+            continue
+        ticker = market.get("ticker")
+        if not ticker:
+            _note_shape("resolution", sorted(market), f"no ticker; observed keys={sorted(market)}")
+            continue
+        raw_result = _first(market, _RESULT_KEYS)
+        result = str(raw_result).strip().lower() if raw_result is not None else ""
+        if result in _VOID_RESULT_SPELLINGS:
+            result = "void"
+        if result not in S.KALSHI_RESULT_VALUES:
+            _note_shape("resolution", sorted(market),
+                        f"unreadable result {raw_result!r}; observed keys={sorted(market)} "
+                        f"(expected one of {_RESULT_KEYS})")
+            continue
+        event_ts, imputed = _settled_ts(market)
+        if event_ts is None:
+            event_ts = known_ts
+        elif event_ts > known_ts:
+            # A settlement stamped in our future is the venue's clock, not
+            # ours, and known_ts < event_ts is exactly what the lookahead
+            # audit refuses. Clamp to the poll and mark it imputed rather than
+            # writing a row the loader would reject.
+            _note_shape("resolution-clock", str(ticker),
+                        f"{ticker}: settlement {event_ts} is after our poll {known_ts}; "
+                        "recording the poll instant and marking it imputed")
+            event_ts, imputed = known_ts, True
+        rows.append(
+            {
+                S.VENUE: VENUE_NAME,
+                S.SYMBOL: str(ticker),
+                S.EVENT_TS: event_ts,
+                S.KNOWN_TS: known_ts,
+                S.EVENT_TS_IMPUTED: imputed,
+                S.RESULT: result,
+                S.SETTLEMENT_PRICE: _settlement_price(market, result),
             }
         )
     return rows
