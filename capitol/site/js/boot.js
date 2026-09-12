@@ -312,13 +312,16 @@
    * markup is written against (--cx, --cy, --k, --lw). Nothing re-renders
    * on resize and no type ever scales.
    *
-   * Desktop (≥ 1160px): the scoreboard column is 420px (40 + 380); the
+   * Desktop (≥ 1200px): the scoreboard column is 420px (40 + 380); the
    * orrery is centred in what is left — on a 1440 viewport that is the
    * canvas's own 930 — and scaled to fit both the free width and the
    * height, never below 0.6 (the type is fixed, a smaller ring would crowd
-   * it) nor above 1.25. On a 1440×900 viewport k is exactly 1.
+   * it) nor above 1.25. On a 1440×900 viewport k is exactly 1. The 1200px
+   * floor is measured, not chosen: at 1160 the TRADING label's box ends
+   * exactly where the wordmark begins (the layout screen caught it), and at
+   * 1200 they clear by 15px.
    *
-   * Phone (< 1160px): full width; the dial sits between the scoreboard bar
+   * Phone (< 1200px): full width; the dial sits between the scoreboard bar
    * and the pill's thumb zone; on a tablet the orrery grows to 1.6×. The
    * stage is one screen tall — the canvas's 844 on an 844 phone — and never
    * shorter than its doors plus the pill.

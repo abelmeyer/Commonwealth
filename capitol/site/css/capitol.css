@@ -1310,10 +1310,11 @@ body[data-page="arenamap"] .page-sub { display: none; }
    sideways. Space is the scarce thing here, so paddings tighten and the
    eight-across rails become lists. */
 
-/* the Atlas: below 1160px the desktop orrery no longer fits beside the
-   scoreboard column, so the stage swaps to the phone composition, which
+/* the Atlas: below 1200px the desktop orrery no longer fits beside the
+   scoreboard column — at 1160 the TRADING label's box ends exactly where the
+   wordmark begins — so the stage swaps to the phone composition, which
    boot.js scales up to 1.6× on a tablet */
-@media (max-width: 1159px) {
+@media (max-width: 1199px) {
   .atlas-stage--desktop { display: none; }
   .atlas-stage--phone { display: block; }
 }
@@ -1321,7 +1322,7 @@ body[data-page="arenamap"] .page-sub { display: none; }
 /* the same "narrow screen" line as the Atlas: below it the multi-column
    grids go to one column (at 1024 the three-column Ledger and the gates rail
    overflow their cells; the layout screen caught both, D-147) */
-@media (max-width: 1159px) {
+@media (max-width: 1199px) {
   .dgrid, .qgrid, .cgrid, .sggrid, .rgrid, .cryogrid, .rulesgrid, .thero, .ledger-grid { grid-template-columns: minmax(0, 1fr); }
   .lcard--months, .lcard--subs, .lcard--gate, .lcard--run { grid-column: auto; grid-row: auto; }
   .lcard--run { grid-template-columns: minmax(0, 1fr); }

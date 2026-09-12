@@ -1,0 +1,31 @@
+# The D3 Kalshi poller (SPEC §5; D-064) — books and trades every ~2 minutes
+# for the series in config/d3_universe.yaml.
+#
+# Source of truth for the unit on the droplet; it lived only as a heredoc in
+# docs/runbook.md until 2026-09-12 (D-150). D3 is the primary live district
+# (D-143), so this poller's tape is the one the first live trade will be
+# judged against.
+#
+# Install:
+#   cp deploy/commonwealth-kalshi.service /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now commonwealth-kalshi
+#
+# Same Type=simple / Restart=always shape as the recorder, and the same
+# reading of `activating`: a hold-off after a death, never a slow start
+# (D-150). Needs no credentials — the endpoints it reads are public.
+
+[Unit]
+Description=Commonwealth D3 Kalshi poller
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/commonwealth
+ExecStart=/opt/commonwealth/.venv/bin/python run_kalshi_poller.py
+Restart=always
+RestartSec=10
+StandardOutput=append:/opt/commonwealth/data/kalshi.log
+StandardError=append:/opt/commonwealth/data/kalshi.log
+
+[Install]
+WantedBy=multi-user.target
