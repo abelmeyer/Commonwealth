@@ -1019,191 +1019,371 @@
   }
 
   // ---------------------------------------------------------- Research
+  // Research.dc.html: three numbered sections — the slate (status path in the
+  // card head, then one row per hypothesis), the tribute roster (two-up cards
+  // with the mechanism verbatim and a dashed "next" slot), and the rules
+  // record (locked holdout beside the amendments).
 
-  function tcardHtml(c) {
-    var kills = c.kill_criteria.length
-      ? c.kill_criteria.map(function (k) {
-        return '<div class="kv"><span class="k">' + esc(k.k) + '</span><span class="v">' + esc(k.v) + "</span></div>";
-      }).join("")
-      : '<p class="none">' + esc(MISSING) + " no kill criteria present in the snapshot</p>";
-    var mech = c.mechanism_present
-      ? '<p class="mechanism">' + esc(c.mechanism) + "</p>"
-      : '<p class="mechanism mechanism--absent">' + GLYPH_UNAVAILABLE
-        + " no mechanism paragraph in the snapshot — a tribute cannot be admitted without one.</p>";
-    return '<article class="card tcard" id="' + esc(c.id) + '" data-tribute="' + esc(c.id) + '">'
-      + '<div class="tc-head"><div><span class="tc-id">' + esc(c.id) + "</span><h3>" + esc(VM.humanName(c.name)) + "</h3></div>"
-      + '<div class="chips">' + chip("ink", c.family) + " " + chip("ink", c.district) + " " + chip(stateTone(c.status), c.status) + "</div></div>"
-      + '<div class="tc-body"><span class="label">Mechanism — the reason the edge should exist, written before any backtest, verbatim</span>'
-      + mech
-      + '<span class="label">Kill criteria — ' + esc(RULES.glossary["kill criteria"]) + "</span>"
-      + '<div class="kvs">' + kills + "</div>"
-      + '<div class="kvs"><div class="kv"><span class="k">horizon</span><span class="v">' + esc(c.horizon) + "</span></div>"
-      + '<div class="kv"><span class="k">predicted sign</span><span class="v">' + esc(c.predicted_sign) + "</span></div></div>"
-      + "</div>"
-      + '<div class="tc-foot"><span>holdout ' + esc(c.holdout_period) + "</span><span>trials at entry "
-      + esc(c.trials_at_entry) + "</span><span>" + esc(c.manifest_path) + "</span></div>"
-      + "</article>";
+  function sectionHead(n, title, stamp) {
+    return '<div class="sectionhead"><span class="sh-title">' + esc(n ? n + " · " + title : title)
+      + '</span><span class="stamp">' + esc(stamp) + "</span></div>";
+  }
+
+  function pathChips(path) {
+    return path.map(function (s, i) {
+      return '<span class="pstep' + (s.lit ? " on" : "") + '">' + stardot(s.lit ? "lit" : "faint", "xs")
+        + esc(s.label) + ' <b>' + esc(VM.count(s.count)) + "</b></span>"
+        + (i < path.length - 1 ? '<i class="plink" aria-hidden="true"></i>' : "");
+    }).join("");
   }
 
   function researchPage(vm) {
     var tr = vm.tributes;
     var reg = vm.registry;
     var regUnav = (reg.state === "unavailable" || reg.state === "unknown");
+    var trUnav = (tr.state === "unavailable" || tr.state === "unknown");
     var parts = [];
+
     parts.push(titlebar({
-      title: "Research", state: tr.state === "unavailable" ? "unavailable" : (tr.cards.length ? "lit" : "faint"),
-      chips: [{tone: "ink", label: VM.count(tr.cards.length) + " tributes"},
-        {tone: "ink", label: VM.count(vm.hypotheses.length) + " hypotheses"},
-        {tone: "ink", label: VM.count(vm.amendments.length) + " amendments"}],
-      right: ["What we intend to test, written before any backtest — and the rules that bind the test."],
-      stamp: vm.tstamp
+      title: "Research",
+      state: trUnav ? "unavailable" : (tr.cards.length ? "lit" : "faint"),
+      chips: [{tone: "ink", label: VM.count(vm.counts.hypotheses) + " hypotheses"},
+        {tone: "ink", label: VM.count(vm.counts.tributes) + " tributes"},
+        {tone: "ink", label: VM.count(vm.counts.amendments) + " amendments"}],
+      right: ["Pre-registered before any test. Read-only."],
+      stamp: "holdout locked " + vm.registered_text + " · never run"
     }));
-    var path = vm.path.map(function (s, i) {
-      return (i ? '<span class="link" aria-hidden="true"></span>' : "")
-        + '<span class="pstep">' + stardot(s.lit ? "lit" : "faint", "sm") + esc(s.label)
-        + ' <span class="count">' + esc(VM.count(s.count)) + "</span></span>";
-    }).join("");
-    parts.push(card({title: "Where every idea stands", stamp: vm.tstamp,
-      body: '<div class="status-path">' + path + '<span class="grow"></span><p>registered → in arena → judged → cryo / graveyard</p></div>'}));
-    var cards = tr.cards.length
-      ? '<div class="grid grid--2">' + tr.cards.map(tcardHtml).join("") + "</div>"
-      : card({title: "Tribute dossiers", stamp: vm.tstamp,
-        body: absent(tr.state, tr.note, "No tribute is registered. The first manifest under tributes/ lights this shelf.", vm.tstamp)});
-    parts.push('<div class="section"><div class="sectionhead"><span class="eyebrow">Tribute dossiers</span>'
-      + stamp(vm.tstamp, true) + "</div>" + cards + liveButEmpty(tr.state, tr.cards.length, "tributes") + "</div>");
-    // hypotheses
-    var hypBody;
-    if (regUnav) { hypBody = stateBlock(reg.state, reg.note, ""); }
+
+    // --- 1 · the slate
+    var slateBody;
+    if (regUnav) { slateBody = stateBlock(reg.state, reg.note, ""); }
     else if (vm.hypotheses.length) {
-      hypBody = '<div class="table-scroll"><table><thead><tr><th>id</th><th>hypothesis</th><th>district</th><th>sign</th><th>mechanism</th><th>registered</th></tr></thead><tbody>'
+      slateBody = '<div class="hrow hrow--head"><div>Id</div><div>Hypothesis</div><div>District</div>'
+        + "<div>Predicted sign</div><div>Status</div><div class=\"r\">Registered</div></div>"
         + vm.hypotheses.map(function (h) {
-          return '<tr><th scope="row">' + esc(h.id) + "</th><td>" + esc(h.title) + "</td><td>" + esc(h.district) + "</td><td>"
-            + esc(h.sign) + '</td><td class="reason">' + esc(h.mechanism) + "</td><td>" + esc(h.registered)
-            + (h.added_by !== MISSING ? " · " + esc(h.added_by) : "") + "</td></tr>";
-        }).join("") + "</tbody></table></div>";
+          return '<div class="hrow"><div class="hid">' + esc(h.id) + "</div>"
+            + '<div class="htext">' + esc(h.title)
+            + (h.mechanism !== MISSING ? '<span class="hmech">' + esc(h.mechanism) + "</span>" : "") + "</div>"
+            + '<div><span class="sbchip">' + esc(h.district) + "</span></div>"
+            + '<div class="hsign">' + esc(h.sign) + "</div>"
+            + '<div class="hstat">' + stardot("lit", "xs") + "registered</div>"
+            + '<div class="r hdate">' + esc(h.added_by === "original slate" ? "original slate" : h.added_by)
+            + (h.registered !== MISSING && h.registered !== "" ? " · " + esc(h.registered) : "") + "</div></div>";
+        }).join("");
     } else {
-      hypBody = absent(reg.state, reg.note, "No hypothesis is on the slate. RULES §4 fills this table.", vm.stamp);
+      slateBody = absent(reg.state, reg.note, "No hypothesis is on the slate. RULES §4 fills this table.", vm.stamp);
     }
-    parts.push(card({title: "Pre-registered hypotheses", chips: [{tone: "ink", label: "RULES §4"}], stamp: vm.stamp, body: hypBody,
-      note: "Registered before any test. A hypothesis not on this slate cannot be judged; adding one needs a dated amendment."}));
-    // amendments + holdout
-    var amBody;
-    if (regUnav) { amBody = stateBlock(reg.state, reg.note, ""); }
-    else if (vm.amendments.length) {
-      amBody = vm.amendments.map(function (a) {
-        return trow(['<span class="v v--dim">' + esc(a.n) + "</span>", '<span class="v v--dim">' + esc(a.date) + "</span>",
-          '<span><span class="name">' + esc(a.title) + '</span><span class="sub">' + esc(a.body) + "</span></span>"], "44px 100px 1fr", "trow--hover");
-      }).join("");
-    } else {
-      amBody = absent(reg.state, reg.note, "No amendment. The original text stands unchanged.", vm.stamp);
-    }
+    parts.push('<section class="sect">' + sectionHead("1", "The slate · " + VM.count(vm.counts.hypotheses)
+      + " pre-registered hypotheses", vm.stamp)
+      + '<div class="lcard">'
+      + '<div class="pathbar">' + '<span class="label">Status path</span>' + pathChips(vm.path)
+      + '<span class="grow"></span><span class="pathnote">A hypothesis moves right only by verdict.</span></div>'
+      + slateBody + "</div></section>");
+
+    // --- 2 · tribute roster
+    var cards = tr.cards.map(function (c) {
+      var mech = c.mechanism_present
+        ? '<p class="mechanism">' + esc(c.mechanism) + "</p>"
+        : '<p class="mechanism mechanism--absent">' + GLYPH_UNAVAILABLE
+          + " no mechanism paragraph in the snapshot — a tribute cannot be admitted without one.</p>";
+      return '<article class="lcard tcard" id="' + esc(c.id) + '">'
+        + '<div class="tc-head"><div class="tc-left"><div class="tc-name">' + stardot("lit", "sm")
+        + "<span>" + esc(VM.humanName(c.name)) + "</span></div>"
+        + '<div class="chips">' + [c.family, c.district, c.status].map(function (x) {
+          return '<span class="sbchip">' + esc(x) + "</span>";
+        }).join("") + "</div></div>"
+        + '<div class="tc-right"><span class="tc-id">' + esc(c.id) + '</span><span class="stamp">horizon '
+        + esc(c.horizon) + "</span></div></div>"
+        + '<div class="tc-body"><span class="label">Mechanism · verbatim</span>' + mech
+        + '<div class="kvs">' + (c.kill_criteria.length
+          ? c.kill_criteria.map(function (k) {
+            return '<div class="kv"><span class="k">' + esc(k.k) + '</span><span class="v">' + esc(k.v) + "</span></div>";
+          }).join("")
+          : '<p class="none">' + esc(MISSING) + " no kill criteria in the snapshot</p>") + "</div></div>"
+        + '<div class="tc-foot"><span>registry · registered ' + esc(c.trials_at_entry === MISSING ? MISSING : "at N = " + c.trials_at_entry)
+        + "</span><span>holdout " + esc(c.holdout_period) + "</span><span>arena · awaits trial #1</span></div>"
+        + "</article>";
+    }).join("");
+    var nextSlot = '<div class="lcard lcard--dashed nextslot">' + stardot("faint")
+      + "<p>Next tribute · none registered. Lights when a hypothesis is written up as a strategy.</p></div>";
+    var roster = tr.cards.length
+      ? '<div class="tgrid">' + cards + nextSlot + "</div>"
+      : (trUnav ? stateBlock(tr.state, tr.note, "")
+        : '<div class="lcard">' + absent(tr.state, tr.note,
+          "No tribute is registered. The first manifest under tributes/ lights this shelf.", vm.tstamp) + "</div>");
+    parts.push('<section class="sect">'
+      + sectionHead("2", "Tribute roster · " + VM.count(tr.cards.length) + (tr.cards.length === 1 ? " draft" : " drafts"),
+        vm.tstamp + " · mechanism shown verbatim")
+      + roster + liveButEmpty(tr.state, tr.cards.length, "tributes") + "</section>");
+
+    // --- 3 · rules record
     var hoBody;
     if (regUnav) { hoBody = stateBlock(reg.state, reg.note, ""); }
     else if (vm.holdout.length) {
       hoBody = vm.holdout.map(function (h) {
-        return trow(['<span class="name">' + esc(h.district) + "</span>", '<span class="v">' + esc(h.period) + "</span>",
-          chip("empty", "LOCKED")], "60px 1fr auto", "trow--hover");
-      }).join("");
+        return '<div class="kvrow"><span class="k">' + esc(h.district) + '</span><span class="v">' + esc(h.period) + "</span></div>";
+      }).join("") + '<p class="card-note">Opened once per strategy, at graduation, by a human. Any read before that '
+        + "is a rules breach and is logged.</p>";
     } else {
       hoBody = absent(reg.state, reg.note, "No holdout period is declared in the rulebook snapshot.", vm.stamp);
     }
-    parts.push('<div class="grid grid--2">'
-      + card({title: "Amendments", stamp: vm.stamp, body: amBody, note: "RULES.md is append-only: every change is a dated amendment; the original text is never edited."})
-      + card({title: "Locked holdout", stamp: vm.stamp, body: hoBody, note: RULES.glossary.holdout})
-      + "</div>");
+    var amBody;
+    if (regUnav) { amBody = stateBlock(reg.state, reg.note, ""); }
+    else if (vm.amendments.length) {
+      amBody = vm.amendments.map(function (a) {
+        return '<div class="amrow"><span class="aid">' + esc(a.n) + '</span><span class="adate">' + esc(a.date) + "</span>"
+          + '<span class="abody"><span class="at">' + esc(a.title) + '</span><span class="ab">' + esc(a.body) + "</span></span></div>";
+      }).join("");
+    } else {
+      amBody = absent(reg.state, reg.note, "No amendment. The original text stands unchanged.", vm.stamp);
+    }
+    var latest = vm.amendments.length ? vm.amendments[vm.amendments.length - 1].date : MISSING;
+    parts.push('<section class="sect">' + sectionHead("3", "Rules record", vm.stamp)
+      + '<div class="rulesgrid">'
+      + '<div class="lcard">' + cardHead("Locked holdout", '<span class="sbchip">never run</span>',
+        vm.holdout.length ? "lit" : "faint") + hoBody + "</div>"
+      + '<div class="lcard">' + cardHead("Amendments",
+        '<span class="lcard-num">' + esc(VM.count(vm.amendments.length)) + (latest !== MISSING ? " · latest " + esc(latest) : "") + "</span>",
+        vm.amendments.length ? "lit" : "faint") + amBody + "</div>"
+      + "</div></section>");
     return parts.join("");
   }
 
   // -------------------------------------------------------------- Data
+  // Data.dc.html: the heartbeat and continuity clock beside coverage per
+  // feed; the QC verdict beside the incident register; the cost-calibration
+  // trail beside fill-simulation validation; then the safeguard board.
 
   function dataPageHtml(vm) {
     var corn = vm.corn;
     var cUnav = (corn.state === "unavailable" || corn.state === "unknown");
+    var v = vm.latest;
     var parts = [];
-    var verdictChip = vm.latest.verdict === "pass" ? {tone: "ok", label: "QC PASS"}
-      : (vm.latest.verdict === "fail" ? {tone: "bad", label: "QC FAIL"} : {tone: "empty", label: "no QC report"});
+    var live = vm.feeds.filter(function (f) { return f.state === "live"; }).length;
+    var verdictChip = v.verdict === "pass" ? {tone: "ok", label: "QC pass"}
+      : (v.verdict === "fail" ? {tone: "bad", label: "QC fail"} : {tone: "empty", label: "no QC report"});
+
     parts.push(titlebar({
-      title: "Data", state: cUnav ? "unavailable" : (vm.feeds.length ? "lit" : "faint"),
-      chips: [{tone: "ink", label: VM.count(vm.feeds.length) + " feeds"}, verdictChip],
-      right: ["The recorder, its nightly QC verdict, the 72-hour clock — then the costs, the fill simulator and the guards."],
+      title: "Data",
+      state: cUnav ? "unavailable" : (vm.feeds.length ? "lit" : "faint"),
+      chips: [{tone: "ink", label: VM.count(vm.feeds.length) + (vm.feeds.length === 1 ? " feed" : " feeds")},
+        {tone: vm.incidents.count ? "warn" : "ink",
+          label: VM.count(vm.incidents.count) + (vm.incidents.count === 1 ? " incident" : " incidents")},
+        verdictChip],
+      right: ["Recorder, QC, costs and calibration. Read-only."],
       stamp: vm.stamp
     }));
-    // recorder
+
+    // --- 1 · heartbeat + clock + coverage
+    var freshest = null;
+    vm.feeds.forEach(function (f) {
+      if (f.state === "live" || f.state === "stale") {
+        if (freshest === null || f.last_seen > freshest) { freshest = f.last_seen; }
+      }
+    });
+    var beats = vm.beats.map(function (b) {
+      return '<i class="' + (b.ok ? "ok" : "miss") + '" style="height:' + (b.ok ? 22 : 9) + 'px" title="'
+        + esc(b.date + (b.ok ? " · pass" : " · fail · gaps " + b.gaps)) + '"></i>';
+    }).join("");
+    var beatCard = '<div class="lcard pad">'
+      + '<div class="pad-head">' + stardot(live ? "ok" : (cUnav ? "unavailable" : "faint"), "sm")
+      + '<span class="label">Recorder heartbeat</span><span class="grow"></span>'
+      + '<span class="mono ' + (live ? "ok" : "empty") + '">' + esc(live ? "live" : (cUnav ? "unknown" : "no feed")) + "</span></div>"
+      + '<div class="big-row"><span class="bignum">' + esc(freshest === null ? MISSING : freshest.replace("T", " ").replace("Z", ""))
+      + '</span><span class="bn">UTC · newest bar seen</span></div>'
+      + (vm.beats.length
+        ? '<div class="heartbeat" aria-label="last ' + vm.beats.length + ' nightly QC reports">' + beats + "</div>"
+        : '<div class="heartbeat heartbeat--empty" aria-hidden="true"></div>')
+      + '<div class="pad-foot"><span>' + esc(VM.count(vm.beats.length)) + " nightly QC reports shown · "
+      + esc(VM.count(vm.missed)) + " failed</span><span>" + esc(vm.stamp) + "</span></div></div>";
+    var ck = vm.clock;
+    var frac = ck.elapsed === null ? null : Math.max(0, Math.min(1, ck.elapsed / ck.target));
+    var clockCard = '<div class="lcard pad">'
+      + '<span class="label">Continuity clock · 72 h acceptance</span>'
+      + '<div class="big-row"><span class="bignum' + (ck.elapsed === null ? " empty" : "") + '">' + esc(ck.elapsed_text)
+      + '</span><span class="bn">of 72h unbroken</span></div>'
+      + '<div class="meter' + (frac === null ? " meter--empty" : "") + '">'
+      + (frac === null ? "" : '<i style="width:' + (Math.round(frac * 1000) / 10) + '%"></i>') + "</div>"
+      + '<div class="pad-grid"><div><span class="v">' + esc(ck.started) + '</span><span class="k">started</span></div>'
+      + '<div><span class="v">' + esc(ck.completes) + '</span><span class="k">completes</span></div></div>'
+      + '<div class="pad-foot"><span>' + (ck.accepted ? "accepted" : "not yet accepted")
+      + "</span><span>meta · " + esc(RULES.glossary["72h clock"].slice(0, 48)) + "…</span></div></div>";
+
     var feedRows = vm.feeds.map(function (f) {
       var tone = f.state === "live" ? "ok" : (f.state === "stale" ? "warn" : (f.state === "off" ? "empty" : "unavailable"));
-      return trow([stardot(f.state === "live" ? "lit" : (f.state === "unknown" ? "unavailable" : "faint"), "sm"),
-        '<span><span class="name">' + esc(f.venue) + " " + esc(f.symbol) + '</span><span class="sub">' + esc(f.channel) + "</span></span>",
-        '<span class="v v--dim r">' + esc(f.age_text) + "</span>", chip(tone, f.state)], "18px 1fr auto auto", "trow--hover");
+      return '<div class="frow"><div class="fname"><span class="s">' + esc(f.symbol) + '</span><span class="n">'
+        + esc(f.venue) + " · " + esc(f.channel) + "</span></div>"
+        + '<div class="v v--dim">' + esc(f.last_seen) + "</div>"
+        + '<div class="r v">' + esc(f.age_text) + "</div>"
+        + '<div class="r fstate ' + tone + '"><i></i>' + esc(f.state) + "</div></div>";
     }).join("");
-    var recBody = vm.feeds.length ? feedRows
-      : absent(corn.state, corn.note, "No feed is configured. The recorder's first subscription lights this list.", vm.stamp);
-    // qc
-    var beats = vm.beats.map(function (b) {
-      return '<i class="' + (b.ok ? "" : "miss") + '" style="height:' + (b.ok ? 100 : 45) + '%" title="'
-        + esc(b.date) + (b.ok ? " · pass" : " · fail · gaps " + b.gaps) + '"></i>';
-    }).join("");
-    var v = vm.latest;
-    var qcBody = cUnav ? stateBlock(corn.state, corn.note, "")
-      : (v.verdict === "unknown"
-        ? absent(corn.state, corn.note, "No QC report yet. The first nightly report on the tape lights this card.", vm.stamp)
-        : '<div class="card-body"><span class="' + esc(v.verdict) + '">' + (v.verdict === "pass" ? "PASS" : "FAIL") + "</span>"
-          + '<div class="kvs"><div class="kv"><span class="k">report date</span><span class="v">' + esc(v.date) + "</span></div>"
-          + '<div class="kv"><span class="k">gaps</span><span class="v">' + esc(v.gaps) + "</span></div>"
-          + '<div class="kv"><span class="k">missing feeds</span><span class="v">' + esc(v.missing.length ? v.missing.join(", ") : "none") + "</span></div></div>"
-          + (v.notes.length ? '<p class="footnote">' + esc(v.notes.join(" · ")) + "</p>" : "")
-          + (vm.beats.length ? '<div class="heartbeat" aria-label="last ' + vm.beats.length + ' QC reports">' + beats + "</div>"
-            + '<p class="footnote">last ' + esc(VM.count(vm.beats.length)) + " reports · " + esc(VM.count(vm.missed)) + " failed</p>" : "")
-          + "</div>");
-    // clock
-    var ck = vm.clock;
-    var frac = ck.elapsed === null ? null : Math.min(1, ck.elapsed / ck.target);
-    var clockBody = '<div class="card-body">'
-      + '<div class="n-row"><span class="bignum ' + (ck.elapsed === null ? "empty" : "") + '">' + esc(ck.elapsed_text) + '</span><span class="stat"><span class="k">of</span><span class="v live">72h</span></span></div>'
-      + '<div class="meter' + (frac === null ? " meter--empty" : "") + '">' + (frac === null ? "" : '<i style="width:' + (Math.round(frac * 1000) / 10) + '%"></i>') + "</div>"
-      + '<div class="kvs"><div class="kv"><span class="k">started</span><span class="v">' + esc(ck.started) + "</span></div>"
-      + '<div class="kv"><span class="k">completes</span><span class="v">' + esc(ck.completes) + "</span></div>"
-      + '<div class="kv"><span class="k">accepted</span><span class="v">' + (ck.accepted ? chip("ok", "ACCEPTED") : chip("empty", "not yet")) + "</span></div></div>"
-      + '<p class="footnote">' + esc(RULES.glossary["72h clock"]) + "</p></div>";
-    parts.push('<div class="grid grid--3">'
-      + card({title: "Recorder", dot: cUnav ? "unavailable" : (vm.feeds.length ? "lit" : "faint"), stamp: vm.stamp, body: recBody})
-      + card({title: "Nightly QC", dot: v.verdict === "pass" ? "ok" : (v.verdict === "fail" ? "bad" : (cUnav ? "unavailable" : "faint")), stamp: vm.stamp, body: qcBody})
-      + card({title: "72-hour clock", dot: ck.accepted ? "ok" : (ck.elapsed === null ? "faint" : "lit"), stamp: "meta", body: clockBody})
-      + "</div>");
-    parts.push(incidentsSection(vm.incidents));
-    parts.push(calibrationSection(vm.calibration));
-    parts.push(fillsimSection(vm.fillsim));
-    parts.push(safeguardsSection(vm.safeguards));
+    var coverage = '<div class="lcard">'
+      + cardHead("Coverage per feed", '<span class="lcard-num">' + esc(vm.stamp) + "</span>",
+        vm.feeds.length ? "lit" : "faint")
+      + (vm.feeds.length
+        ? '<div class="frow frow--head"><div>Feed</div><div>Last bar</div><div class="r">Age</div><div class="r">State</div></div>' + feedRows
+        : absent(corn.state, corn.note, "No feed is configured. The recorder's first subscription lights this list.", vm.stamp))
+      + '<div class="grow"></div>'
+      + '<div class="lcard-foot">a feed turned off deliberately reads “off”, never an outage · ' + esc(vm.stamp) + "</div></div>";
+    parts.push('<div class="dgrid">' + '<div class="dcol">' + beatCard + clockCard + "</div>" + coverage + "</div>");
+
+    // --- 2 · QC verdict + incidents
+    var qcCard = '<div class="lcard pad">'
+      + '<div class="qcv"><span class="qdot ' + esc(v.verdict) + '"></span><span class="qword ' + esc(v.verdict) + '">'
+      + esc(v.verdict === "pass" ? "PASS" : (v.verdict === "fail" ? "FAIL" : GLYPH_UNAVAILABLE + " NO REPORT")) + "</span></div>"
+      + (v.verdict === "unknown"
+        ? '<p class="qtext">' + esc(cUnav ? corn.note : "No nightly QC report has been written yet. The first one lands after a full night of recording.") + "</p>"
+        : '<p class="qtext">Report ' + esc(v.date) + " · " + esc(v.gaps) + " gaps · "
+          + esc(v.missing.length ? v.missing.join(", ") + " missing" : "no missing feed") + ".</p>"
+          + (v.notes.length ? '<p class="qnote">' + esc(v.notes.join(" · ")) + "</p>" : ""))
+      + '<span class="stamp">' + esc(vm.stamp) + "</span></div>";
+    var incRows = vm.incidents.rows.length
+      ? vm.incidents.rows.map(function (r, i) {
+        return '<div class="incrow"><button class="row-expand" type="button" aria-expanded="false" aria-controls="inc-' + i + '">'
+          + '<div class="inc-head"><span class="ichip ' + esc(r.severity) + '">' + esc(r.severity === "bad" ? "OUTAGE" : "WARNING") + "</span>"
+          + '<span class="iwhat">' + esc(r.title) + '</span><span class="istate">open <span class="chev">▾</span></span></div></button>'
+          + '<div class="inc-body" id="inc-' + i + '" hidden><div class="ib"><span class="label">What happened</span><p>' + esc(r.detail) + "</p></div>"
+          + '<div class="ib"><span class="label">Fix</span><p>' + esc(r.fix) + "</p></div></div></div>";
+      }).join("")
+      : '<div class="empty empty--row">' + stardot("ok", "sm")
+        + "<p>No open incident. Checks run: QC verdict on the tape, source readability, snapshot age ("
+        + esc(vm.incidents.fresh.age_text) + "). A clear board means these checks passed — not that nothing can be wrong.</p></div>";
+    parts.push('<section class="sect">' + sectionHead("", "QC verdict · incidents", vm.stamp)
+      + '<div class="qgrid">' + qcCard + '<div class="lcard">' + incRows
+      + '<div class="lcard-foot">Open a row for its fix. Rows appear only for what the snapshots can prove.</div></div></div></section>');
+
+    // --- 3 · costs & calibration
+    parts.push('<section class="sect">' + sectionHead("", "Costs &amp; calibration",
+      "cost model · fill-sim · " + vm.stamp)
+      + '<div class="cgrid">' + calibrationCard(vm.calibration) + fillsimCard(vm.fillsim) + "</div></section>");
+
+    // --- 4 · safeguards
+    parts.push('<section class="sect">' + sectionHead("", "Safeguards &amp; red team",
+      "suites + findings register") + safeguardsCard(vm.safeguards) + "</section>");
     return parts.join("");
   }
 
-  // ----------------------------------------------------------- Testing
+  function calibrationCard(vm) {
+    var unav = (vm.state === "unavailable" || vm.state === "unknown");
+    var body;
+    if (unav) { body = stateBlock(vm.state, vm.note, ""); }
+    else if (vm.symbols.length) {
+      body = vm.symbols.map(function (s) {
+        return '<div class="calsym"><span class="sym">' + esc(s.symbol) + "</span></div>"
+          + s.fields.map(function (f) {
+            return '<div class="calrow"><div class="cf">' + esc(f.field) + "</div>"
+              + '<div class="v r">' + esc(f.guess) + '</div><div class="v r">' + esc(f.measured) + "</div>"
+              + '<div class="v r">' + esc(f.applied) + "</div>"
+              + '<div><span class="sbchip ' + esc(f.chip.tone) + '">' + esc(f.chip.label) + "</span>"
+              + '<span class="plain">' + esc(f.chip.plain) + "</span></div>"
+              + '<div class="why">' + esc(f.reason) + "</div></div>";
+          }).join("");
+      }).join("");
+      body = '<div class="calrow calrow--head"><div>Cost field</div><div class="r">Guess</div><div class="r">Measured</div>'
+        + '<div class="r">Applied</div><div>Decision · why</div></div>' + body;
+    } else {
+      body = absent(vm.state, vm.note, "No cost parameter has been measured yet.", "costs");
+    }
+    return '<div class="lcard">'
+      + cardHead("Cost-calibration decision trail",
+        '<span class="lcard-num">' + esc(VM.count(vm.symbols.length)) + " symbols</span>", vm.symbols.length ? "lit" : "faint")
+      + '<p class="card-note">A cost may always be made harsher; making it gentler than the pre-registered guess takes a '
+      + "written, dated amendment. That is why some measurements sit here measured but unused.</p>"
+      + body + "</div>";
+  }
 
-  function gateChips(gates) {
-    return '<div class="gatechips">' + gates.map(function (g) {
-      return '<div class="gatechip"><span class="nm" title="' + esc(g.plain) + '">' + esc(g.n) + " " + esc(g.name) + "</span>"
-        + chip(g.tone, g.label) + "</div>";
+  function fillsimCard(vm) {
+    var unav = (vm.state === "unavailable" || vm.state === "unknown");
+    var body;
+    if (unav) { body = stateBlock(vm.state, vm.note, ""); }
+    else if (vm.symbols.length) {
+      body = '<div class="fsrow fsrow--head"><div>Feed</div><div>Clean sample</div><div class="r">Optimism</div><div class="r">Verdict</div></div>'
+        + vm.symbols.map(function (s) {
+          var pct = s.clean_fraction === null ? null : Math.round(s.clean_fraction * 1000) / 10;
+          return '<div class="fsrow"><div class="fsym">' + esc(s.symbol) + "</div>"
+            + '<div class="fsbar"><span class="bar">' + (pct === null ? "" : '<i style="width:' + pct + '%"></i>')
+            + '</span><span class="n">' + esc(s.clean) + " of " + esc(s.sweeps) + " (" + esc(s.clean_pct) + ")</span></div>"
+            + '<div class="r v">' + esc(s.median_optimism_bps) + " bps</div>"
+            + '<div class="r"><span class="sbchip ' + esc(s.verdict_tone) + '">' + esc(s.verdict) + "</span></div></div>";
+        }).join("")
+        + '<div class="card-note"><b>Root cause.</b> ' + esc(vm.root_cause) + "</div>"
+        + '<div class="lcard-foot">' + esc(vm.report_path) + "</div>";
+    } else {
+      body = absent(vm.state, vm.note, "The fill-simulator validation study has not been run yet.", "fill-sim");
+    }
+    return '<div class="lcard">'
+      + cardHead("Fill-simulation validation", '<span class="sbchip">vs recorded trades</span>', vm.symbols.length ? "lit" : "faint")
+      + '<p class="card-note">' + esc(RULES.glossary["optimism (bps)"]) + "</p>" + body + "</div>";
+  }
+
+  function safeguardsCard(vm) {
+    var unav = (vm.state === "unavailable" || vm.state === "unknown");
+    if (unav) { return '<div class="lcard">' + stateBlock(vm.state, vm.note, "") + "</div>"; }
+    var suites = vm.suites.map(function (s) {
+      return '<div class="sgrow"><div class="n"><span>' + esc(s.name) + '</span><span class="src">' + esc(s.source)
+        + '</span></div><div><span class="sbchip ' + esc(s.chip.tone) + '">' + esc(s.chip.label) + "</span></div></div>";
+    }).join("");
+    var findings = vm.findings.map(function (f) {
+      return '<div class="sgrow sgrow--f"><div class="fid">' + esc(f.id) + "</div>"
+        + '<div class="n">' + esc(f.title) + "</div>"
+        + '<div><span class="sbchip ' + esc(f.chip.tone) + '">' + esc(f.chip.label) + "</span></div>"
+        + '<div class="src">' + esc(f.where) + "</div>"
+        + '<div class="src">' + esc(f.closed_by) + "</div></div>";
+    }).join("");
+    return '<div class="sggrid">'
+      + '<div class="lcard">' + cardHead("Suites", '<span class="lcard-num">' + esc(VM.count(vm.suites.length)) + "</span>",
+        vm.suites.length ? "lit" : "faint")
+      + (vm.suites.length ? suites : absent(vm.state, vm.note, "No suite result recorded yet.", "safeguards")) + "</div>"
+      + '<div class="lcard">' + cardHead("Red-team findings register",
+        '<span class="lcard-num">' + esc(VM.count(vm.findings.length)) + "</span>", vm.findings.length ? "lit" : "faint")
+      + (vm.findings.length ? findings : absent(vm.state, vm.note, "No red-team finding recorded yet.", "safeguards"))
+      + '<div class="lcard-foot">an un-run suite reads UNKNOWN — could-not-read, never green</div></div>'
+      + "</div>";
+  }
+
+  // ----------------------------------------------------------- Testing
+  // Testing.dc.html: the N hero beside the eight-gate rail, then one card per
+  // strategy — name and chips beside its eight gate chips, five statistics,
+  // and the standing-bar line (D-137's "N at judgment · bar then · bar today").
+
+  function gateChipRow(gates) {
+    return '<div class="gchips">' + gates.map(function (g) {
+      return '<div class="gchip"><span class="nm" title="' + esc(g.plain) + '">' + esc(g.n) + " · " + esc(g.name) + "</span>"
+        + '<span class="val ' + esc(g.tone) + '">' + esc(g.label) + "</span></div>";
     }).join("") + "</div>";
   }
 
-  function benchRow(r, i, prefix) {
-    var live = r.judged;
-    var statOf = function (k, v) {
-      return '<div class="stat"><span class="k">' + esc(k) + '</span><span class="v' + (v !== MISSING && live ? " live" : "") + '">' + esc(v) + "</span></div>";
-    };
-    return '<div class="sb-row" data-district="' + esc(r.district) + '">'
-      + '<button class="row-expand" type="button" aria-expanded="false" aria-controls="' + prefix + i + '">'
-      + '<div class="sb-head"><div class="left"><span class="name">' + esc(r.name) + " " + stamp(r.id, true) + "</span>"
-      + '<div class="chips">' + chip("ink", r.family) + " " + chip("ink", r.district) + " " + chip(stateTone(r.status), r.status) + "</div></div>"
-      + '<div class="right"><span class="rec">' + esc(live ? r.outcome : "awaits trial #1") + "</span>" + stamp(live ? "judged" : "not yet judged", true) + "</div></div></button>"
-      + '<div class="row-body" id="' + prefix + i + '" hidden>'
-      + '<div class="stats">' + statOf("raw Sharpe", r.raw_sharpe) + statOf("deflated Sharpe", r.dsr) + statOf("N at judgment", r.n_at_judgment)
-      + statOf("holdout", r.holdout) + statOf("outcome", r.outcome) + "</div>"
-      + gateChips(r.gates)
-      + '<div class="barline"><span>N at judgment ' + esc(r.n_at_judgment) + '</span><span class="dotsep">·</span><span>bar then ' + esc(MISSING)
-      + '</span><span class="dotsep">·</span><span>bar today ' + esc(MISSING) + '</span><span class="dotsep">·</span><span>still clears '
-      + esc(live ? MISSING : "not judged") + '</span><span class="grow"></span><span>' + "DSR bar re-checked at every standing N (D-137)" + "</span></div>"
-      + (r.blockers.length ? '<p class="footnote">graduation blockers: ' + esc(r.blockers.join("; ")) + "</p>" : "")
-      + "</div></div>";
+  function statCell(label, value, note, live) {
+    return '<div class="stat"><span class="k">' + esc(label) + '</span><span class="v' + (live ? " live" : "") + '">'
+      + esc(value) + '</span><span class="n">' + esc(note) + "</span></div>";
+  }
+
+  function strategyCard(r, gates) {
+    var judged = r.judged;
+    return '<article class="lcard scard" data-district="' + esc(r.district) + '">'
+      + '<div class="sc-head"><div class="sc-left"><span class="sc-name">' + esc(r.name) + "</span>"
+      + '<div class="chips">' + [r.family, r.district, r.status].map(function (x) {
+        return '<span class="sbchip">' + esc(x) + "</span>";
+      }).join("") + "</div>"
+      + '<div class="sc-state">' + stardot(judged ? "lit" : "faint", "sm")
+      + "<span>" + esc(judged ? "Judged · " + r.outcome : "Awaits trial #1 (" + r.id + ").") + "</span></div></div>"
+      + gateChipRow(r.gates) + "</div>"
+      + '<div class="sc-stats">'
+      + statCell("Raw Sharpe", r.raw_sharpe, judged ? "arena · at judgment" : "arena · awaits trial #1", judged)
+      + statCell("Deflated Sharpe · at N = " + (r.n_at_judgment === MISSING ? "—" : r.n_at_judgment), r.dsr,
+        judged ? "arena · at judgment" : "arena · awaits trial #1", judged)
+      + statCell("N at judgment", r.n_at_judgment, judged ? "trial counter" : "sweep · not started", judged)
+      + statCell("Holdout", r.holdout, "until graduation", judged)
+      + statCell("Outcome", r.outcome, judged ? "gauntlet verdict" : "gauntlet · not run", judged)
+      + "</div>"
+      + '<div class="barline"><span class="label">' + esc(judged ? "Judged" : "Alive") + "</span>"
+      + '<span>N at judgment <b>' + esc(r.n_at_judgment) + "</b></span><i>·</i>"
+      + '<span>bar then <b>' + esc(MISSING) + "</b></span><i>·</i>"
+      + '<span>bar today <b>' + esc(MISSING) + "</b></span><i>·</i>"
+      + '<span>still clears <b>' + esc(judged ? MISSING : "not judged") + "</b></span>"
+      + '<span class="grow"></span><span class="bn">the bar is recomputed each time N grows (D-137)</span></div>'
+      + (r.blockers.length ? '<p class="card-note">Graduation blockers: ' + esc(r.blockers.join("; ")) + "</p>" : "")
+      + "</article>";
   }
 
   function testingPage(vm) {
@@ -1211,161 +1391,236 @@
     var nUnav = !(trl.state === "live" || trl.state === "empty");
     var parts = [];
     parts.push(titlebar({
-      title: "Testing", state: nUnav ? "unavailable" : (vd.list.length ? "lit" : "faint"),
-      chips: [{tone: "ink", label: "N = " + vm.n_text}, {tone: "ink", label: VM.count(vm.pending.length) + " on the bench"},
-        {tone: "ink", label: VM.count(vm.judged.length) + " judged"}],
-      right: ["The Arena and the Gauntlet: every trial counted, eight gates in order, one verdict."],
-      stamp: vm.stamp
+      title: "Testing",
+      state: nUnav ? "unavailable" : (vd.list.length ? "lit" : "faint"),
+      chips: [{tone: "ink", label: "The Arena"}, {tone: "ink", label: "The Gauntlet"},
+        {tone: vd.list.length ? "ink" : "empty", label: VM.count(vd.list.length) + " judged"}],
+      right: ["Verdicts only. Synthetic runs are never shown as results."],
+      stamp: "next trial · " + vm.next_trial + " · awaits"
     }));
+
     var tallies = vm.tallies.map(function (t) {
-      return '<div class="tally"><span class="label">' + esc(t.label) + '</span><span class="v' + (t.live ? " live" : "") + '">' + esc(t.value) + "</span></div>";
+      return '<div class="tally"><span class="v' + (t.live ? " live" : "") + '">' + esc(t.value)
+        + '</span><span class="k">' + esc(t.label) + "</span></div>";
     }).join("");
-    parts.push(card({cls: "n-card", body: '<div class="n-hero"><div class="n-row"><span class="n-eq">N =</span>'
-      + '<span class="n-big' + (nUnav ? " unavailable" : (vm.n > 0 ? " live" : "")) + '">' + (nUnav ? GLYPH_UNAVAILABLE + " " : "") + esc(vm.n_text) + "</span>"
-      + '<div><span class="label">the sacred N</span><p class="footnote">' + esc(RULES.glossary["N (the sacred N)"]) + "</p>"
-      + stamp(vm.n_stamp + " · counter of record " + vm.counter_of_record, true) + "</div></div>"
-      + (nUnav ? stateBlock(trl.state, trl.note, "") : "")
-      + '<div class="tallies">' + tallies + "</div></div>"}));
-    var gates = vm.gates.map(function (g) {
-      return '<div class="gate">' + stardot("faint", "sm") + '<span class="num">' + esc(g.n) + '</span><span class="nm">' + esc(g.name)
-        + '</span><span class="what">' + esc(g.what) + "</span></div>";
-    }).join("");
-    parts.push(card({title: "The Gauntlet", chips: [{tone: "ink", label: "eight gates, in order"}], stamp: "RULES §5",
-      body: '<div class="card-body"><div class="gates">' + gates + "</div></div>",
-      note: "A gate lights when a tribute passes it. The holdout runs once, at graduation, and is never read before."}));
-    // bench
-    var benchBody = vm.pending.length
-      ? vm.pending.map(function (r, i) { return benchRow(r, i, "bench-"); }).join("")
-      : absent(tr.state, tr.note, "No tribute is on the bench. The first registered tribute enters the Arena as trial #1.", vm.stamp);
-    parts.push(card({title: "On the bench", chips: [{tone: "ink", label: VM.count(vm.pending.length)}], stamp: vm.stamp, body: benchBody,
-      note: "Open a row for its gate chips. Every value is an em dash until the Arena has run it — nothing here is a placeholder number."}));
-    var judgedBody = vm.judged.length
-      ? vm.judged.map(function (r, i) { return benchRow(r, i, "judged-"); }).join("")
-      : absent(vd.state, vd.note, "No verdict yet — the first lands with trial #1.", vm.stamp);
-    parts.push(card({title: "Judged", chips: [{tone: "ink", label: VM.count(vm.judged.length)}], stamp: vm.stamp, body: judgedBody
-      + liveButEmpty(vd.state, vd.list.length, "verdicts")}));
+    var nHero = '<div class="lcard nhero">'
+      + '<span class="label">Global trial counter</span>'
+      + '<div class="n-row"><span class="n-eq">N =</span>'
+      + '<span class="n-big' + (nUnav ? " unavailable" : (vm.n > 0 ? " live" : "")) + '">'
+      + (nUnav ? GLYPH_UNAVAILABLE + " " : "") + esc(vm.n_text) + "</span>"
+      + '<span class="n-note"><span>trials judged, all strategies, all time</span>'
+      + '<span class="stamp">' + esc(vm.n_stamp) + " · counter of record " + esc(vm.counter_of_record) + "</span></span></div>"
+      + (nUnav ? stateBlock(trl.state, trl.note, "")
+        : '<div class="n-plain"><p class="lead">Awaits trial #1 (' + esc(vm.next_trial) + ").</p>"
+          + '<p>Every deflated Sharpe is computed against N. The bar rises for everyone as N grows; '
+          + "an early pass is not permanent.</p></div>")
+      + '<div class="tallies">' + tallies + "</div></div>";
+
+    var rail = '<div class="lcard grail">'
+      + '<div class="grail-head"><span class="label">The eight gates, in order</span><span class="stamp">gauntlet · RULES §5</span></div>'
+      + '<div class="gates">' + vm.gates.map(function (g) {
+        return '<div class="gate">' + stardot("faint", "sm") + '<span class="num">' + esc(g.n) + "</span>"
+          + '<span class="nm">' + esc(g.name) + '</span><span class="what">' + esc(g.what) + "</span></div>";
+      }).join("") + "</div>"
+      + '<div class="gates-list">' + vm.gates.map(function (g) {
+        return '<div class="grow-row"><span class="num">' + esc(g.n) + "</span>" + stardot("faint", "sm")
+          + '<span class="nm">' + esc(g.name) + '</span><span class="what">' + esc(g.what) + "</span></div>";
+      }).join("") + "</div>"
+      + '<div class="vkey"><span class="label">Verdict chips</span>'
+      + '<span class="vc pass">PASS</span><span class="vc fail">FAIL</span><span class="vc cond">COND</span>'
+      + '<span class="vc none">not judged</span><span class="grow"></span>'
+      + '<span class="bn">Holdout stays “not run” until graduation.</span></div></div>';
+    parts.push('<div class="thero">' + nHero + rail + "</div>");
+
+    var rows = vm.judged.concat(vm.pending);
+    var body = rows.length
+      ? rows.map(function (r) { return strategyCard(r, vm.gates); }).join("")
+      : '<div class="lcard">' + absent(tr.state, tr.note,
+        "No tribute is on the bench. The first registered tribute enters the Arena as trial #1.", vm.stamp) + "</div>";
+    parts.push('<section class="sect">'
+      + sectionHead("", "Strategies before the Gauntlet", vm.stamp + " · " + VM.count(tr.cards.length)
+        + " alive, " + VM.count(vm.judged.length) + " judged")
+      + '<div class="scards">' + body + "</div>"
+      + liveButEmpty(vd.state, vd.list.length, "verdicts") + "</section>");
     return parts.join("");
   }
 
   // --------------------------------------------------------- Graveyard
+  // Graveyard.dc.html: the tab pair drives the title; the kill wall is a
+  // dashed lattice with the specimen plaque; the Cryochamber pairs the
+  // frozen berths with the Warden.
 
   function graveyardPage(vm) {
     var vd = vm.verdicts;
     var unav = (vd.state === "unavailable" || vd.state === "unknown");
     var parts = [];
-    parts.push(titlebar({
-      title: "Graveyard", state: unav ? "unavailable" : (vm.stones.length ? "lit" : "faint"),
-      chips: [{tone: "ink", label: VM.count(vm.counts.grave) + " plaques"}, {tone: "ink", label: VM.count(vm.counts.cryo) + " frozen"}],
-      right: ["Every dead strategy with its cause of death — and the cryochamber, where a strategy is frozen, not dead."],
-      stamp: vm.stamp
-    }));
-    parts.push('<div class="tabs" role="tablist" aria-label="Graveyard or Cryochamber">'
-      + '<button class="tab" role="tab" type="button" aria-selected="true" aria-controls="graveyard-panel" data-tab="graveyard">Graveyard <span class="count">' + esc(VM.count(vm.counts.grave)) + "</span></button>"
-      + '<button class="tab" role="tab" type="button" aria-selected="false" aria-controls="cryochamber" data-tab="cryochamber">Cryochamber <span class="count">' + esc(VM.count(vm.counts.cryo)) + "</span></button>"
-      + "</div>");
-    // graveyard panel
+    parts.push('<div class="titlebar titlebar--tabs">'
+      + '<div class="title-left"><div class="title-row">' + stardot(vm.stones.length ? "lit" : "faint")
+      + '<h1 class="page-title" id="tab-title">Graveyard</h1></div>'
+      + '<p class="title-sub" id="tab-sub">One plaque per death, with the cause written before it happened.</p></div>'
+      + '<div class="tabs" role="tablist" aria-label="Graveyard or Cryochamber">'
+      + '<button class="tab" role="tab" type="button" aria-selected="true" aria-controls="graveyard-panel" data-tab="graveyard">'
+      + 'Graveyard <span class="count">' + esc(VM.count(vm.counts.grave)) + "</span></button>"
+      + '<button class="tab" role="tab" type="button" aria-selected="false" aria-controls="cryochamber" data-tab="cryochamber">'
+      + 'Cryochamber <span class="count">' + esc(VM.count(vm.counts.cryo)) + "</span></button>"
+      + "</div></div>");
+
+    // --- graveyard panel
     var filters = vm.causes.map(function (c, i) {
-      return '<button class="filter" type="button" aria-pressed="' + (i === 0 ? "true" : "false") + '" data-key="' + (i === 0 ? "all" : "cause")
-        + '" data-val="' + esc(i === 0 ? "" : c.label) + '">' + esc(c.label) + ' <span class="count">' + esc(c.count) + "</span></button>";
+      return '<button class="filter" type="button" aria-pressed="' + (i === 0 ? "true" : "false")
+        + '" data-key="' + (i === 0 ? "all" : "cause") + '" data-val="' + esc(i === 0 ? "" : c.label) + '">'
+        + esc(c.label) + ' <span class="count">' + esc(c.count) + "</span></button>";
     }).join("");
     var slots = "";
-    for (var i = 0; i < 10; i++) { slots += "<i></i>"; }
+    for (var i = 0; i < 15; i++) { slots += "<i></i>"; }
+    var specimen = '<aside class="specimen" aria-label="What a stone records">'
+      + '<div class="sp-head"><span class="label">What a stone records</span><span class="stamp">specimen · not a death</span></div>'
+      + '<div class="stone"><div class="top"><span>Strategy name</span><span class="stamp">date of death</span></div>'
+      + '<div class="chips"><span class="sbchip dashed">cause</span><span class="sbchip dashed">family</span>'
+      + '<span class="sbchip dashed">district</span></div>'
+      + '<div class="foot"><span>N at death <b>' + esc(MISSING) + '</b></span><span class="memo">memo</span></div></div></aside>';
     var wall;
     if (unav) {
-      wall = stateBlock(vd.state, vd.note, "");
+      wall = '<div class="lcard">' + stateBlock(vd.state, vd.note, "") + "</div>";
     } else if (vm.stones.length) {
       wall = '<div class="stones" id="stones">' + vm.stones.map(function (s) {
-        return '<article class="stone real" data-cause="' + esc(s.cause) + '"><div class="top"><span class="name">' + esc(s.name) + "</span>" + stamp(s.id, true) + "</div>"
-          + '<div class="chips">' + chip("ink", s.family) + " " + chip("ink", s.district) + " " + chip("bad", s.cause) + "</div>"
-          + '<p class="footnote">' + esc(s.memo) + '</p><div class="foot"><span>N at death ' + esc(s.n) + "</span></div></article>";
+        return '<article class="stone real" data-cause="' + esc(s.cause) + '">'
+          + '<div class="top"><span class="name">' + esc(s.name) + '</span><span class="stamp">' + esc(s.id) + "</span></div>"
+          + '<div class="chips"><span class="sbchip bad">' + esc(s.cause) + '</span><span class="sbchip">' + esc(s.family)
+          + '</span><span class="sbchip">' + esc(s.district) + "</span></div>"
+          + '<p class="memo">' + esc(s.memo) + "</p>"
+          + '<div class="foot"><span>N at death <b>' + esc(s.n) + "</b></span></div></article>";
       }).join("") + "</div>";
     } else {
       wall = '<div class="wall"><div class="wall-slots" aria-hidden="true">' + slots + "</div>"
-        + '<div class="empty">' + stardot("faint") + "<p>" + esc("No deaths yet — " + RULES.empty_frames.graveyard.milestone) + "</p>" + stamp(vm.stamp, true) + "</div>"
-        + '<aside class="specimen" aria-label="What a plaque carries"><span class="eyebrow">What a plaque carries</span>'
-        + '<div class="stone"><div class="top"><span>strategy name</span>' + stamp("T-id", true) + '</div><div class="chips">' + chip("empty", "family") + " " + chip("empty", "district") + " " + chip("empty", "cause of death") + "</div>"
-        + '<div class="foot"><span>N at death</span><span>memo</span></div></div>'
-        + '<p class="footnote">Causes are drawn from the pre-registered kill criteria: ' + esc(RULES.death_causes.join(", ")) + ".</p></aside></div>";
+        + '<div class="wall-empty">' + stardot("faint")
+        + "<p>" + esc("No deaths yet — " + RULES.empty_frames.graveyard.milestone) + "</p>"
+        + '<span class="stamp">' + esc(vm.stamp) + "</span></div>" + specimen + "</div>";
     }
     parts.push('<section class="tabpanel" id="graveyard-panel" role="tabpanel" data-tab="graveyard">'
-      + card({title: "The kill wall", stamp: vm.stamp,
-        body: '<div class="filters" data-list="stones" style="padding:12px 18px 0">' + filters + "</div>" + wall + liveButEmpty(vd.state, vd.list.length, "verdicts")})
-      + "</section>");
-    // cryochamber panel
-    var cryo;
-    if (unav) {
-      cryo = stateBlock(vd.state, vd.note, "");
-    } else {
-      cryo = vm.berths.map(function (b) {
-        return '<div class="berth real"><div><span class="name">' + esc(b.name) + "</span> " + stamp(b.id, true) + '<div class="chips">' + chip("ink", b.family) + " " + chip("ink", b.district) + " " + chip("warn", "FROZEN") + "</div></div>"
-          + '<p class="footnote">' + esc(b.memo) + '</p><div class="kvs"><div class="kv"><span class="k">revival predicate</span><span class="v">' + esc(MISSING) + "</span></div></div></div>";
-      }).join("");
-      if (!vm.berths.length) {
-        cryo += '<div class="empty">' + stardot("faint") + "<p>" + esc("Nothing frozen. " + RULES.empty_frames.cryochamber.milestone) + "</p>" + stamp(vm.cstamp, true) + "</div>";
-      }
-      if (vm.reserved) {
-        cryo += '<div class="berth"><div><span class="eyebrow">Reserved berth</span><br><span class="name">' + esc(vm.reserved.id) + " · " + esc(vm.reserved.title) + "</span>"
-          + '<div class="chips">' + chip("ink", vm.reserved.district) + " " + chip("empty", "pre-registered") + "</div></div>"
-          + '<p class="footnote">Registered on the slate with a revival predicate before any test; it arrives here frozen, not dead, if its first verdict is conditional.</p>'
-          + '<div class="kvs"><div class="kv"><span class="k">occupant</span><span class="v">none yet</span></div></div></div>';
-      }
-    }
+      + '<div class="causebar"><span class="label">Cause of death</span>'
+      + '<div class="filters" data-list="stones">' + filters + "</div>"
+      + '<span class="grow"></span><span class="stamp">' + esc(vm.stamp) + " · " + esc(VM.count(vm.counts.grave))
+      + (vm.counts.grave === 1 ? " stone" : " stones") + "</span></div>"
+      + wall + liveButEmpty(vd.state, vd.list.length, "verdicts") + "</section>");
+
+    // --- cryochamber panel
+    var berths = vm.berths.map(function (b) {
+      return '<div class="berth real"><div class="b-left"><div class="b-name">' + stardot("warn", "sm")
+        + "<span>" + esc(b.name) + '</span><span class="stamp">' + esc(b.id) + "</span></div>"
+        + '<div class="chips"><span class="sbchip">' + esc(b.family) + '</span><span class="sbchip">' + esc(b.district)
+        + '</span><span class="sbchip warn">frozen</span></div></div>'
+        + '<div class="b-mid"><span class="label">Revival predicate · machine-checkable</span><p>' + esc(b.memo) + "</p></div>"
+        + '<div class="b-right"><span class="label">Distance to revival</span><div class="usage"></div>'
+        + '<div class="b-nums"><span>current ' + esc(MISSING) + "</span><span>threshold " + esc(MISSING) + "</span></div></div></div>";
+    }).join("");
+    var reserved = vm.reserved
+      ? '<div class="berth"><div class="b-left"><div class="b-name">' + stardot("faint", "sm")
+        + '<span>Reserved berth · <a href="research.html">' + esc(vm.reserved.id) + "</a></span></div>"
+        + '<p class="b-note">' + esc(vm.reserved.title) + "</p>"
+        + '<div class="chips"><span class="sbchip dashed">' + esc(vm.reserved.district)
+        + '</span><span class="sbchip dashed">pre-registered</span></div></div>'
+        + '<div class="b-mid"><span class="label">Revival predicate · machine-checkable</span>'
+        + '<p class="mono">set at freeze · awaits ' + esc(vm.reserved.id) + " verdict</p>"
+        + '<p class="b-note">The Warden re-evaluates every predicate on each check and revives only when every clause is true.</p></div>'
+        + '<div class="b-right"><span class="label">Distance to revival</span><div class="usage"></div>'
+        + '<div class="b-nums"><span>current ' + esc(MISSING) + "</span><span>threshold " + esc(MISSING) + "</span></div></div></div>"
+      : "";
+    var frozen = unav ? stateBlock(vd.state, vd.note, "")
+      : (vm.berths.length ? berths
+        : '<div class="wall wall--cryo"><div class="wall-empty">' + stardot("faint")
+          + "<p>" + esc("Nothing frozen. " + RULES.empty_frames.cryochamber.milestone) + "</p>"
+          + '<span class="stamp">' + esc(vm.cstamp) + "</span></div></div>");
+    var warden = '<div class="lcard">' + cardHead("The Warden", '<span class="mono empty">no predicate</span>', "faint")
+      + '<div class="kvrow"><span class="k">Last check</span><span class="v">' + esc(MISSING) + "</span></div>"
+      + '<div class="kvrow"><span class="k">Predicates evaluated</span><span class="v">'
+      + esc(VM.count(vm.berths.length)) + (vm.berths.length ? "" : " · nothing frozen") + "</span></div>"
+      + '<div class="kvrow"><span class="k">Next check</span><span class="v">' + esc(MISSING) + "</span></div>"
+      + '<p class="card-note">The Warden is built at Phase 6. Until then no predicate is evaluated and nothing can be '
+      + "revived — a frozen strategy stays frozen.</p></div>";
     parts.push('<section class="tabpanel" id="cryochamber" role="tabpanel" data-tab="cryochamber" hidden>'
-      + card({title: "Cryochamber", chips: [{tone: "ink", label: RULES.empty_frames.cryochamber.sub}], stamp: vm.cstamp,
-        body: '<div class="card-body berths">' + cryo + "</div>",
-        note: "Frozen is a conditional verdict with a written revival predicate: the strategy comes back only if that predicate is met, never by hand."})
-      + "</section>");
+      + '<div class="cryogrid"><div class="cryo-main">'
+      + sectionHead("", "Frozen strategies · revival predicates", vm.cstamp + " · " + VM.count(vm.counts.cryo) + " frozen")
+      + frozen + reserved + "</div>" + warden + "</div></section>");
     return parts.join("");
   }
 
   // ----------------------------------------------------------- Trading
+  // Trading.dc.html: positions per book, attribution predicted-vs-realized,
+  // all-time transactions behind their filters, and risk limits and states.
 
   function tradingPage(vm) {
     var tr = vm.tributes;
     var parts = [];
     parts.push(titlebar({
       title: "Trading", state: "faint",
-      chips: [{tone: "empty", label: "no pod live"}, {tone: "ink", label: VM.count(vm.drafts) + " drafts"}],
-      right: ["Victors' Village and the Bench: live positions, paper positions, and what every fill cost."],
-      stamp: vm.stamp
+      chips: [{tone: "ink", label: "Victors’ Village"}, {tone: "ink", label: "The Bench"},
+        {tone: "empty", label: "0 pods live"}],
+      right: ["Read-only. Nothing here changes the system."],
+      stamp: "phase 4 acceptance · pending"
     }));
-    parts.push(card({dashed: true, body: '<div class="empty empty--row">' + stardot("faint", "sm") + "<p>" + esc(vm.sentence) + "</p>" + stamp("RULES §6 · SPEC §18", true) + "</div>"}));
+
     var books = vm.books.map(function (b) {
-      return card({title: b.title, chips: [{tone: b.key === "live" ? "empty" : "ink", label: b.chip}], stamp: b.stamp,
-        body: '<div class="chart" aria-label="' + esc(b.title) + ' equity curve"><span class="ax-y"></span><span class="ax-x"></span><span class="ax-mid"></span>'
-          + '<span class="lab top">+</span><span class="lab mid">' + esc(b.axis_mid) + '</span><span class="lab bot">−</span>'
-          + '<div class="empty">' + stardot("faint", "sm") + "<p>no equity curve — " + esc(b.pnl) + "</p></div></div>"
-          + trow(['<span class="label">position</span>', '<span class="label r">qty</span>', '<span class="label r">mark</span>', '<span class="label r">P&amp;L</span>'], "1fr 70px 90px 90px", "trow--head")
-          + absentRow("empty", "", b.key === "live" ? "No live position. Lights at the first fill, after Phase 4 acceptance." : "No paper position. Lights at trial #1.")});
+      return '<div class="lcard">'
+        + '<div class="lcard-head">' + stardot("faint", "sm") + '<span class="lcard-title">' + esc(b.title) + "</span>"
+        + '<span class="sbchip">' + esc(b.chip) + '</span><span class="grow"></span>'
+        + '<span class="lcard-num">0 positions · ' + esc(b.pnl) + "</span></div>"
+        + '<div class="prow prow--head"><div>Strategy</div><div>Instrument</div><div>Side</div><div class="r">Size</div>'
+        + '<div class="r">Entry</div><div class="r">Mark</div><div class="r">Unrealized</div></div>'
+        + '<div class="empty">' + stardot("faint") + "<p>" + esc(vm.sentence) + "</p>"
+        + '<span class="stamp">' + esc(b.stamp) + "</span></div></div>";
     }).join("");
-    parts.push('<div class="grid grid--2">' + books + "</div>");
+    parts.push('<section class="sect">' + sectionHead("1", "Positions per strategy",
+      "broker + shadow book · " + vm.stamp) + '<div class="grid2">' + books + "</div></section>");
+
     var attr = vm.attribution.map(function (a) {
-      return trow(['<span><span class="name">' + esc(a.label) + '</span><span class="sub">' + esc(a.note) + "</span></span>",
-        '<span class="v v--empty r">' + esc(MISSING) + "</span>", '<span class="v v--empty r">' + esc(MISSING) + "</span>"], "1fr 110px 110px", a.total ? "trow--total" : "trow--hover");
+      return '<div class="arow' + (a.total ? " arow--total" : "") + '"><div class="al">' + esc(a.label) + "</div>"
+        + '<div class="r v">' + esc(MISSING) + '</div><div class="r v">' + esc(MISSING) + '</div><div class="r v">' + esc(MISSING) + "</div>"
+        + '<div class="an">' + esc(a.note) + "</div></div>";
     }).join("");
+    parts.push('<section class="sect">' + sectionHead("2", "Attribution per fill", "fills + model · " + vm.stamp)
+      + '<div class="lcard">'
+      + cardHead("Predicted vs realized", '<span class="lcard-num">0 fills</span>', "faint")
+      + '<div class="arow arow--head"><div></div><div class="r">Predicted</div><div class="r">Realized</div>'
+      + '<div class="r">Gap</div><div>Explanation</div></div>' + attr
+      + '<div class="empty empty--row">' + stardot("faint", "sm") + "<p>" + esc(vm.sentence)
+      + '</p><span class="stamp">fills · ' + esc(vm.stamp) + "</span></div></div></section>");
+
     var filters = vm.filters.map(function (g) {
-      return '<div class="filtergroup"><span class="label">' + esc(g.label) + '</span><div class="filters" data-list="tx-list">' + g.opts.map(function (o, i) {
-        return '<button class="filter" type="button" aria-pressed="' + (i === 0 ? "true" : "false") + '" data-key="' + (i === 0 ? "all" : esc(g.key)) + '" data-val="' + esc(i === 0 ? "" : o) + '">' + esc(o) + "</button>";
-      }).join("") + "</div></div>";
+      return '<div class="filtergroup"><span class="label">' + esc(g.label) + "</span>"
+        + '<div class="filters" data-list="tx-list">' + g.opts.map(function (o, i) {
+          return '<button class="filter" type="button" aria-pressed="' + (i === 0 ? "true" : "false")
+            + '" data-key="' + (i === 0 ? "all" : esc(g.key)) + '" data-val="' + esc(i === 0 ? "" : o) + '">'
+            + esc(o) + "</button>";
+        }).join("") + "</div></div>";
     }).join("");
-    parts.push('<div class="grid grid--2">'
-      + card({title: "Attribution", chips: [{tone: "ink", label: "per fill"}], stamp: vm.stamp,
-        body: trow(['<span class="label">component</span>', '<span class="label r">live</span>', '<span class="label r">paper</span>'], "1fr 110px 110px", "trow--head") + attr,
-        note: "Gross alpha minus fees, slippage and funding is what actually reached the account. Every cell is an em dash until a fill exists."})
-      + card({title: "Risk limits & states", stamp: "risk.yaml · not armed",
-        body: '<div class="card-body">' + vm.limits.map(function (l) {
-          return '<div class="kv"><span class="k">' + esc(l.label) + '</span><span class="v v--empty">' + esc(MISSING) + " of " + esc(MISSING) + '</span></div><div class="usage"></div>';
-        }).join("") + "</div>" + vm.states.map(function (s) {
-          return trow(['<span><span class="name">' + esc(s.label) + '</span><span class="sub">' + esc(s.note) + "</span></span>",
-            '<span class="v v--empty r">' + esc(s.value) + "</span>", stamp(s.stamp, true)], "1fr auto 80px", "trow--hover");
-        }).join(""),
-        note: "Limits live in risk.yaml and change only by human instruction recorded in DECISIONS.md. Nothing on this page can arm a pod."})
-      + "</div>");
-    parts.push(card({title: "All-time transactions", chips: [{tone: "ink", label: VM.count(0)}], stamp: vm.stamp,
-      body: '<div class="filterbar">' + filters + "</div>"
-        + trow(['<span class="label">date</span>', '<span class="label">strategy</span>', '<span class="label">book</span>', '<span class="label">side</span>',
-          '<span class="label r">qty</span>', '<span class="label r">price</span>', '<span class="label r">fees</span>'], "150px 1.4fr 80px 60px 80px 100px 90px", "trow--head")
-        + '<div id="tx-list">' + absentRow("empty", "", "No transaction yet — the first fill writes the first row.") + "</div>"}));
+    parts.push('<section class="sect">' + sectionHead("3", "All-time transactions", "ledger · " + vm.stamp)
+      + '<div class="lcard">'
+      + '<div class="filterbar">' + filters + '<span class="grow"></span><span class="lcard-num">0 of 0 transactions</span></div>'
+      + '<div class="txrow txrow--head"><div>Time</div><div>Strategy</div><div>District</div><div>Instrument</div>'
+      + '<div>Book</div><div>Side</div><div class="r">Size</div><div class="r">Price</div><div class="r">Fees</div></div>'
+      + '<div id="tx-list"><div class="empty">' + stardot("faint") + "<p>" + esc(vm.sentence) + "</p>"
+      + '<span class="stamp">' + esc(vm.stamp) + "</span></div></div></div></section>");
+
+    var limits = vm.limits.map(function (l) {
+      return '<div class="lrow2"><div class="n">' + esc(l.label) + '</div><div class="usage"></div>'
+        + '<div class="r v">' + esc(MISSING) + '</div><div class="r v">' + esc(MISSING) + "</div></div>";
+    }).join("");
+    var states = vm.states.map(function (s) {
+      return '<div class="strow"><div class="n"><span>' + esc(s.label) + '</span><span class="sub">' + esc(s.note) + "</span></div>"
+        + '<div class="r v v--empty">' + esc(s.value) + '</div><div class="r stamp">' + esc(s.stamp) + "</div></div>";
+    }).join("");
+    parts.push('<section class="sect">' + sectionHead("4", "Risk", "risk engine · displayed, not controllable")
+      + '<div class="rgrid">'
+      + '<div class="lcard">' + cardHead("Limits vs usage", "", "faint")
+      + '<div class="lrow2 lrow2--head"><div>Limit</div><div>Usage</div><div class="r">Used</div><div class="r">Cap</div></div>'
+      + limits
+      + '<div class="empty empty--row">' + stardot("faint", "sm") + "<p>" + esc(vm.sentence)
+      + '</p><span class="stamp">caps set at arming</span></div></div>'
+      + '<div class="lcard">' + cardHead("States", "", "faint") + states
+      + '<p class="card-note">Limits live in risk.yaml and change only by a human instruction recorded in DECISIONS.md. '
+      + "Nothing on this page can arm a pod.</p></div>"
+      + "</div></section>");
     return parts.join("");
   }
 
