@@ -220,8 +220,11 @@ __marimo__/
 # macOS
 .DS_Store
 
-# Claude Code local settings
+# Claude Code local settings — machine-local, and `launch.json` records this
+# machine's own paths, so it is never the same on two nodes (it showed up as
+# the one uncommitted change blocking the trial-#1 preflight, 2026-09-12).
 .claude/settings.local.json
+.claude/launch.json
 
 # Recorded market data (ArcticDB / DuckDB / Parquet) — never in git (volume; wrong tool)
 data/
