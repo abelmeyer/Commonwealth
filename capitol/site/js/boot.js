@@ -8,6 +8,10 @@
  * Failure isolation is the other job here. Every file is fetched
  * independently and every panel is rendered inside its own try/catch, so one
  * unreadable snapshot blanks one panel and leaves the rest of the page intact.
+ *
+ * Behaviour (the needle, filters, tabs, Quantbot) is wired here by event
+ * delegation on the rendered markup — never inline handlers — and it is all
+ * presentation: nothing here can write anywhere.
  */
 (function () {
   "use strict";
@@ -26,11 +30,19 @@
     "fillsim",
     "safeguards",
     "spend",
-    "trials"
+    "trials",
+    "registry"
   ];
 
   var PAGE_NEEDS = {
-    index: ["meta", "arena_map", "cornucopia"],
+    index: ["meta", "cornucopia", "tributes", "verdicts", "spend", "trials"],
+    trading: ["meta", "tributes"],
+    testing: ["meta", "tributes", "verdicts", "trials"],
+    research: ["meta", "tributes", "verdicts", "registry"],
+    graveyard: ["meta", "tributes", "verdicts", "registry"],
+    data: ["meta", "cornucopia", "calibration", "fillsim", "safeguards", "spend", "trials"],
+    ledger: ["meta", "spend"],
+    arenamap: ["meta", "arena_map", "cornucopia"],
     cockpit: ["meta", "cornucopia", "spend", "trials"],
     tributes: ["meta", "tributes"],
     calibration: ["meta", "calibration"],
@@ -39,6 +51,12 @@
     gauntlet: ["meta", "verdicts"],
     killwall: ["meta", "verdicts", "tributes"],
     glossary: ["meta"]
+  };
+
+  /** The crumb each star-map page shows after ATLAS. */
+  var PAGE_TITLES = {
+    trading: "Trading", testing: "Testing", research: "Research", graveyard: "Graveyard",
+    data: "Data", ledger: "Ledger", arenamap: "Arena map"
   };
 
   function load(name) {
@@ -73,21 +91,53 @@
 
   function pageMarkup(page, files, nowIso) {
     var parts = [];
-    // The index is the universe: the map IS the opening screen (operator,
-    // 2026-08-29), so its freshness banner moves below the fold with the
-    // health board. Every other page keeps the banner on top.
-    if (page !== "index") {
-      parts.push(R.freshnessBanner(VM.freshness(files.meta, nowIso)));
-    }
+    var fresh = VM.freshness(files.meta, nowIso);
+    var starMap = Object.prototype.hasOwnProperty.call(PAGE_TITLES, page) && page !== "arenamap";
 
     if (page === "index") {
+      // The Atlas: the whole viewport is the map; its stamp lives in the
+      // brand corner, and the legend + provenance sit below the fold.
+      parts.push(R.sky(page));
+      parts.push(guard("The Atlas", function () {
+        return R.atlasPage(VM.atlas(files, nowIso));
+      }));
+      parts.push('<div class="atlas-below">');
+      parts.push(guard("Provenance", function () { return R.provenanceFooter(files.meta); }));
+      parts.push("</div>");
+      // the Quantbot lives inside the stages here (the desktop panel, the
+      // phone pill and sheet); a page-level copy would duplicate its ids
+      return parts.join("");
+    }
+
+    if (starMap) {
+      parts.push(R.sky(page));
+      parts.push(R.topbar(fresh, PAGE_TITLES[page]));
+    } else if (page !== "arenamap") {
+      parts.push(R.freshnessBanner(fresh));
+    }
+
+    if (page === "ledger") {
+      parts.push(guard("Ledger", function () { return R.ledgerPage(VM.ledger(files)); }));
+    } else if (page === "research") {
+      parts.push(guard("Research", function () { return R.researchPage(VM.research(files)); }));
+    } else if (page === "data") {
+      parts.push(guard("Data", function () { return R.dataPage(VM.dataPage(files, nowIso)); }));
+    } else if (page === "testing") {
+      parts.push(guard("Testing", function () { return R.testingPage(VM.testing(files)); }));
+    } else if (page === "graveyard") {
+      parts.push(guard("Graveyard", function () { return R.graveyardPage(VM.graveyard(files)); }));
+    } else if (page === "trading") {
+      parts.push(guard("Trading", function () { return R.tradingPage(VM.trading(files)); }));
+    } else if (page === "arenamap") {
+      // The record graph (the first landing view): the map is the opening
+      // screen, so its freshness banner sits below the fold with the health board.
       parts.push(guard("The Arena Map", function () {
         return R.arenaHero(
           VM.arenaMap(files.arena_map, nowIso),
           VM.incidents(files, nowIso)
         );
       }));
-      parts.push(R.freshnessBanner(VM.freshness(files.meta, nowIso)));
+      parts.push(R.topbar(fresh, PAGE_TITLES[page]));
       parts.push(guard("Health", function () {
         return R.incidentsSection(VM.incidents(files, nowIso));
       }));
@@ -135,7 +185,426 @@
     parts.push(guard("Provenance", function () {
       return R.provenanceFooter(files.meta);
     }));
+    if (starMap || page === "arenamap") { parts.push(R.quantbot()); }
     return parts.join("");
+  }
+
+  // ------------------------------------------------------------ behaviour
+  // Everything below runs only in a browser, after the markup is in place.
+  // It reads the DOM and toggles classes/attributes; it never fetches, never
+  // stores, never writes anywhere but the page.
+
+  function closest(el, selector) {
+    while (el && el.nodeType === 1) {
+      if (el.matches(selector)) { return el; }
+      el = el.parentNode;
+    }
+    return null;
+  }
+
+  function reducedMotion() {
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function visible(el) { return !!el && el.getClientRects().length > 0; }
+
+  /** Filters: one pressed chip per group; a row shows when every group agrees. */
+  function applyFilters(group) {
+    var listId = group.getAttribute("data-list");
+    var list = listId ? document.getElementById(listId) : null;
+    if (!list) { return; }
+    var groups = [];
+    var all = document.querySelectorAll('.filters[data-list="' + listId + '"]');
+    Array.prototype.forEach.call(all, function (g) {
+      var on = g.querySelector('.filter[aria-pressed="true"]');
+      if (on && on.getAttribute("data-key") !== "all") {
+        groups.push({key: on.getAttribute("data-key"), val: on.getAttribute("data-val")});
+      }
+    });
+    var rows = list.querySelectorAll("[data-book], [data-cause], [data-district]");
+    var shown = 0;
+    Array.prototype.forEach.call(rows, function (row) {
+      var show = groups.every(function (g) {
+        return (row.getAttribute("data-" + g.key) || "") === g.val;
+      });
+      row.hidden = !show;
+      if (show) { shown += 1; }
+    });
+    var msg = list.querySelector(".sb-empty--filter");
+    if (msg) {
+      var book = null;
+      groups.forEach(function (g) { if (g.key === "book") { book = g.val; } });
+      var text = (rows.length > 0 && shown === 0 && book && FILTER_EMPTY[book]) ? FILTER_EMPTY[book]
+        : (rows.length > 0 && shown === 0 ? "No strategy matches this filter" : "");
+      msg.textContent = text;
+      msg.hidden = !text;
+    }
+  }
+
+  function bindCommon(host) {
+    host.addEventListener("click", function (e) {
+      var t = e.target;
+      var expand = closest(t, ".row-expand");
+      if (expand) {
+        var open = expand.getAttribute("aria-expanded") !== "true";
+        expand.setAttribute("aria-expanded", open ? "true" : "false");
+        var body = document.getElementById(expand.getAttribute("aria-controls"));
+        if (body) { body.hidden = !open; }
+        var row = closest(expand, ".sb-row");
+        if (row) { row.classList.toggle("open", open); }
+        return;
+      }
+      var filter = closest(t, ".filter");
+      if (filter) {
+        var group = closest(filter, ".filters");
+        if (group) {
+          Array.prototype.forEach.call(group.querySelectorAll(".filter"), function (f) {
+            f.setAttribute("aria-pressed", f === filter ? "true" : "false");
+          });
+          applyFilters(group);
+        }
+        return;
+      }
+      var tab = closest(t, ".tab");
+      if (tab) { selectTab(tab.getAttribute("data-tab")); return; }
+      var toggle = closest(t, ".sb-toggle");
+      if (toggle) {
+        var board = closest(toggle, ".score");
+        var isOpen = toggle.getAttribute("aria-expanded") !== "true";
+        toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        if (board) { board.classList.toggle("open", isOpen); }
+      }
+    });
+  }
+
+  function selectTab(name) {
+    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (tb) {
+      tb.setAttribute("aria-selected", tb.getAttribute("data-tab") === name ? "true" : "false");
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".tabpanel"), function (p) {
+      p.hidden = p.getAttribute("data-tab") !== name;
+    });
+  }
+
+  function bindTabsFromHash() {
+    var hash = (location.hash || "").replace("#", "");
+    if (hash && document.querySelector('.tabpanel[data-tab="' + hash + '"]')) { selectTab(hash); }
+  }
+
+  /**
+   * The Atlas, as the canvas behaves. Two fixed stages (1440×900, 390×844)
+   * are scaled to fit the viewport; the needle follows the pointer around
+   * the dial in stage coordinates with an unwrapped angle (never the long
+   * way round), rests purple, flashes red on a click that lands on nothing
+   * and green on a door — and only then follows the link, so the green is
+   * seen. On the phone a first tap on a door selects it (shows its line and
+   * points the needle), a second tap follows it. Clicks inside the
+   * scoreboard, the breakdown or the Quantbot are none of these.
+   */
+  var FILTER_EMPTY = {live: "No live strategies · awaits first deployment",
+    paper: "No paper strategies · awaits first shadow run"};
+
+  /**
+   * The Atlas is fluid (D-147). The stage fills the viewport; the chrome
+   * (scoreboard, wordmark, Quantbot) anchors to its edges at natural size;
+   * only the orrery scales, through the variables every position in the
+   * markup is written against (--cx, --cy, --k, --lw). Nothing re-renders
+   * on resize and no type ever scales.
+   *
+   * Desktop (≥ 1160px): the scoreboard column is 420px (40 + 380); the
+   * orrery is centred in what is left — on a 1440 viewport that is the
+   * canvas's own 930 — and scaled to fit both the free width and the
+   * height, never below 0.6 (the type is fixed, a smaller ring would crowd
+   * it) nor above 1.25. On a 1440×900 viewport k is exactly 1.
+   *
+   * Phone (< 1160px): full width; the dial sits between the scoreboard bar
+   * and the pill's thumb zone; on a tablet the orrery grows to 1.6×. The
+   * stage is one screen tall — the canvas's 844 on an 844 phone — and never
+   * shorter than its doors plus the pill.
+   */
+  var SB_RIGHT = 420;
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function setGeometry(stage, g) {
+    stage.style.setProperty("--cx", g.cx.toFixed(1) + "px");
+    stage.style.setProperty("--cy", g.cy.toFixed(1) + "px");
+    stage.style.setProperty("--k", g.k.toFixed(4));
+    stage.style.setProperty("--ks", Math.min(g.k, 1).toFixed(4));
+    stage.style.setProperty("--lw", g.lw + "px");
+    stage.style.setProperty("--sw", g.w + "px");   // the stage width: percentages inside a door resolve to nothing
+    stage.style.height = Math.round(g.h) + "px";
+    stage.setAttribute("data-cx", g.cx.toFixed(1));
+    stage.setAttribute("data-cy", g.cy.toFixed(1));
+    stage.setAttribute("data-k", g.k.toFixed(4));
+    // any shrink at all takes the shorter stamp: the long one fills the face at k = 1
+    if (g.k < 0.98) { stage.classList.add("atlas-stage--sm"); } else { stage.classList.remove("atlas-stage--sm"); }
+  }
+  function desktopGeometry(vw, vh) {
+    var h = Math.max(vh, 640);
+    var free = vw - SB_RIGHT - 40;
+    var lw = 170;
+    // the orrery's width at k: 2·(330k + 24 + lw) less the 68px the canvas's
+    // 170px label boxes overhang their text — 980 at k = 1, exactly the
+    // canvas's free width. The narrow 128px boxes are filled by their text,
+    // so they get no allowance.
+    var kw = (free + 68 - 48 - 2 * lw) / 660;
+    if (kw < 0.75) { lw = 128; kw = (free - 48 - 2 * lw) / 660; }
+    var kh = (h - 218) / 644;   // doors and their labels, top to bottom, plus 20px each side
+    var k = clamp(Math.min(kw, kh), 0.6, 1.25);
+    return {cx: (SB_RIGHT + vw) / 2, cy: h / 2 + 10 * k, k: k, lw: k < 0.75 ? 128 : 170, h: h, w: vw};
+  }
+  function phoneGeometry(vw, vh) {
+    var h = Math.max(vh, 560);
+    var kh = ((h - 190) / 2 - 60) / 140;   // between the bar and the thumb zone
+    var k = clamp(Math.min(vw / 390, kh), 1, 1.6);
+    var cx = vw / 2;
+    var cy = Math.round((h + 30) / 2 + 3);
+    var top = cy - 140 * k - 40;
+    if (top < 118) { cy += 118 - top; }
+    var bottom = cy + 140 * k + 136;   // dot, label, the pill's zone
+    if (bottom > h) { h = Math.ceil(bottom); }
+    return {cx: cx, cy: cy, k: k, lw: Math.round(96 * k), h: h, w: vw};
+  }
+  function layoutAtlas() {
+    var atlas = document.getElementById("atlas");
+    if (!atlas) { return; }
+    var vw = document.documentElement.clientWidth;
+    var vh = window.innerHeight || vw;
+    var desk = atlas.querySelector(".atlas-stage--desktop");
+    var phone = atlas.querySelector(".atlas-stage--phone");
+    if (desk) { setGeometry(desk, desktopGeometry(vw, vh)); }
+    if (phone) { setGeometry(phone, phoneGeometry(vw, vh)); }
+  }
+
+  function bindAtlas() {
+    var atlas = document.getElementById("atlas");
+    if (!atlas) { return; }
+    var toast = document.getElementById("toast");
+    var brk = document.getElementById("brk");
+    var last = {};
+    var flashTimer = null;
+
+    layoutAtlas();
+    window.addEventListener("resize", layoutAtlas);
+
+    function activeStage() {
+      var stages = atlas.querySelectorAll(".atlas-stage");
+      for (var i = 0; i < stages.length; i++) { if (visible(stages[i])) { return stages[i]; } }
+      return null;
+    }
+    function dialOf(stage) { return stage ? stage.querySelector(".dial") : null; }
+    function point(stage, deg) {
+      var dial = dialOf(stage);
+      if (!dial) { return; }
+      var id = stage.id;
+      var rot = deg + 90;  // the canvas's needle points up at rest (-90°)
+      if (last[id] === undefined) { last[id] = 0; }
+      while (rot - last[id] > 180) { rot -= 360; }
+      while (rot - last[id] < -180) { rot += 360; }
+      last[id] = rot;
+      Array.prototype.forEach.call(dial.querySelectorAll(".needle, .needle-glow"), function (n) {
+        n.style.transform = "rotate(" + rot + "deg)";
+      });
+    }
+    function flash(stage, kind) {
+      var dial = dialOf(stage);
+      if (!dial) { return; }
+      dial.classList.remove("miss", "hit");
+      dial.classList.add(kind);
+      if (flashTimer) { clearTimeout(flashTimer); }
+      flashTimer = setTimeout(function () { dial.classList.remove("miss", "hit"); }, 550);
+    }
+    function say(text) { if (toast) { toast.textContent = text; } }
+    function stageXY(stage, clientX, clientY) {
+      var r = stage.getBoundingClientRect();
+      return {x: clientX - r.left, y: clientY - r.top};
+    }
+    function angleAt(stage, clientX, clientY) {
+      var p = stageXY(stage, clientX, clientY);
+      var cx = parseFloat(stage.getAttribute("data-cx")), cy = parseFloat(stage.getAttribute("data-cy"));
+      return Math.atan2(p.y - cy, p.x - cx) * 180 / Math.PI;
+    }
+    function nearestDoor(stage, deg) {
+      var best = null, bestD = 1e9;
+      Array.prototype.forEach.call(stage.querySelectorAll(".dest"), function (d) {
+        var a = parseFloat(d.getAttribute("data-angle"));
+        var diff = Math.abs(((deg - a) % 360 + 540) % 360 - 180);
+        if (diff < bestD) { bestD = diff; best = d; }
+      });
+      return best;
+    }
+    function isChrome(el) { return !!closest(el, ".score, .brk, .qb, .wordmark, .sb-bar, .ptop, .sheet, .scrim, .dial-centre"); }
+    function clearSelection(stage) {
+      Array.prototype.forEach.call(stage.querySelectorAll(".dest.on"), function (d) {
+        d.classList.remove("on");
+        var sub = d.querySelector(".sub");
+        if (sub && stage.classList.contains("atlas-stage--phone")) { sub.hidden = true; }
+      });
+    }
+
+    atlas.addEventListener("pointermove", function (e) {
+      if (e.pointerType === "touch") { return; }
+      if (isChrome(e.target)) { return; }
+      var stage = activeStage();
+      if (stage && closest(e.target, ".atlas-stage") === stage) { point(stage, angleAt(stage, e.clientX, e.clientY)); }
+    });
+    atlas.addEventListener("pointerleave", function () {
+      var stage = activeStage();
+      if (stage) { point(stage, -90); }
+    });
+    // the spoke to the door under the pointer (or focus) lights up with it
+    function litSpoke(door, on) {
+      var stage = closest(door, ".atlas-stage");
+      var i = door.style.getPropertyValue("--i");
+      var spoke = stage && stage.querySelector('.spoke[data-i="' + i.trim() + '"]');
+      if (spoke) { if (on) { spoke.classList.add("lit"); } else { spoke.classList.remove("lit"); } }
+    }
+    atlas.addEventListener("pointerover", function (e) { var d = closest(e.target, ".dest"); if (d) { litSpoke(d, true); } });
+    atlas.addEventListener("pointerout", function (e) { var d = closest(e.target, ".dest"); if (d && !d.contains(e.relatedTarget)) { litSpoke(d, false); } });
+    atlas.addEventListener("focusout", function (e) { var d = closest(e.target, ".dest"); if (d) { litSpoke(d, false); } });
+
+    atlas.addEventListener("click", function (e) {
+      var stage = activeStage();
+      if (!stage || closest(e.target, ".atlas-stage") !== stage) { return; }
+      if (isChrome(e.target)) { return; }
+      var door = closest(e.target, ".dest");
+      var phone = stage.classList.contains("atlas-stage--phone");
+      if (door) {
+        e.preventDefault();
+        var ang = parseFloat(door.getAttribute("data-angle"));
+        var href = door.getAttribute("href");
+        point(stage, ang);
+        flash(stage, "hit");
+        if (phone && !door.classList.contains("on")) {
+          clearSelection(stage);
+          door.classList.add("on");
+          var sub = door.querySelector(".sub");
+          if (sub) { sub.hidden = false; }
+          say(door.getAttribute("aria-label") + " — tap again to open");
+          return;
+        }
+        say("Opening " + door.getAttribute("data-label"));
+        setTimeout(function () { if (href) { location.href = href; } }, reducedMotion() ? 0 : 220);
+        return;
+      }
+      // the background: a miss
+      var deg = angleAt(stage, e.clientX, e.clientY);
+      point(stage, deg);
+      flash(stage, "miss");
+      clearSelection(stage);
+      var near = nearestDoor(stage, deg);
+      say(near ? "Nothing here — nearest door: " + near.getAttribute("data-label") : "Nothing here");
+    });
+
+    // the dial's chevron: breakdown panel (desktop) or sheet (phone)
+    atlas.addEventListener("click", function (e) {
+      var open = closest(e.target, ".dial-open");
+      if (!open) { return; }
+      e.stopPropagation();
+      var stage = closest(open, ".atlas-stage");
+      if (stage && stage.classList.contains("atlas-stage--phone")) { openSheet("break"); return; }
+      if (!brk) { return; }
+      var show = brk.hidden;
+      brk.hidden = !show;
+      open.setAttribute("aria-expanded", show ? "true" : "false");
+      open.textContent = show ? "▴" : "▾";
+    }, true);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        if (brk && !brk.hidden) { brk.hidden = true; var o = atlas.querySelector(".atlas-stage--desktop .dial-open"); if (o) { o.setAttribute("aria-expanded", "false"); o.textContent = "▾"; } }
+        closeSheet();
+      }
+    });
+    // keyboard: focusing a door points the needle at it
+    atlas.addEventListener("focusin", function (e) {
+      var door = closest(e.target, ".dest");
+      var stage = activeStage();
+      if (door && stage) { point(stage, parseFloat(door.getAttribute("data-angle"))); litSpoke(door, true); }
+    });
+
+    // phone sheets
+    var sheet = document.getElementById("sheet");
+    var scrim = document.getElementById("sheet-scrim");
+    var titles = {score: "Scoreboard", "break": "Where the money is", bot: "Quantbot"};
+    function openSheet(kind) {
+      if (!sheet) { return; }
+      sheet.hidden = false;
+      if (scrim) { scrim.hidden = false; }
+      sheet.setAttribute("data-sheet", kind);
+      sheet.setAttribute("aria-label", titles[kind] || "");
+      Array.prototype.forEach.call(sheet.querySelectorAll(".sheet-body"), function (b) {
+        b.hidden = b.getAttribute("data-sheet") !== kind;
+      });
+      var t = document.getElementById("sheet-title");
+      if (t) { t.textContent = titles[kind] || ""; }
+      var bar = atlas.querySelector(".sb-bar");
+      if (bar) { bar.setAttribute("aria-expanded", kind === "score" ? "true" : "false"); }
+      var focusEl = sheet.querySelector(kind === "bot" ? "input" : ".sheet-close");
+      if (focusEl) { focusEl.focus(); }
+    }
+    function closeSheet() {
+      if (!sheet || sheet.hidden) { return; }
+      sheet.hidden = true;
+      if (scrim) { scrim.hidden = true; }
+      var bar = atlas.querySelector(".sb-bar");
+      if (bar) { bar.setAttribute("aria-expanded", "false"); }
+    }
+    atlas.addEventListener("click", function (e) {
+      if (closest(e.target, ".sb-bar")) { e.stopPropagation(); openSheet("score"); }
+      else if (closest(e.target, ".qb-pill--phone")) { e.stopPropagation(); openSheet("bot"); }
+      else if (closest(e.target, ".sheet-close") || closest(e.target, ".scrim")) { e.stopPropagation(); closeSheet(); }
+    }, true);
+  }
+
+  /** Quantbot (desktop pill + panel): says it is not connected, and means it. */
+  function bindQuantbot() {
+    var pill = document.getElementById("qb-pill");
+    var panel = document.getElementById("qb-panel");
+    if (pill && panel) {
+      var setOpen = function (open) {
+        panel.hidden = !open;
+        pill.setAttribute("aria-expanded", open ? "true" : "false");
+        var input = panel.querySelector("input");
+        if (open && input) { input.focus(); } else if (!open) { pill.focus(); }
+      };
+      pill.addEventListener("click", function (e) { e.stopPropagation(); setOpen(panel.hidden); });
+      var closeBtn = panel.querySelector(".qb-close");
+      if (closeBtn) { closeBtn.addEventListener("click", function () { setOpen(false); }); }
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && !panel.hidden) { setOpen(false); }
+      });
+    }
+    // every Quantbot input (panel or sheet) answers the same honest line
+    Array.prototype.forEach.call(document.querySelectorAll(".qb-in"), function (form) {
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var input = form.querySelector("input");
+        var log = document.getElementById(form.getAttribute("data-log") || "qb-log");
+        if (!input || !log) { return; }
+        var text = input.value.trim();
+        if (!text) { return; }
+        var you = document.createElement("div");
+        you.className = "msg msg--you";
+        you.textContent = text;
+        var bot = document.createElement("div");
+        bot.className = "msg msg--bot";
+        bot.textContent = "Not connected. Track CB is not built, so this went nowhere — the "
+          + "snapshot files on this page are the only source there is.";
+        log.appendChild(you);
+        log.appendChild(bot);
+        log.scrollTop = log.scrollHeight;
+        input.value = "";
+      });
+    });
+  }
+
+  function bind(page, host) {
+    bindCommon(host);
+    bindQuantbot();
+    if (page === "index") { bindAtlas(); }
+    if (page === "graveyard") {
+      bindTabsFromHash();
+      window.addEventListener("hashchange", bindTabsFromHash);
+    }
   }
 
   function start() {
@@ -148,6 +617,7 @@
       var nowIso = new Date().toISOString();
       host.innerHTML = pageMarkup(page, files, nowIso);
       body.setAttribute("data-ready", "1");
+      try { bind(page, host); } catch (e) { /* behaviour is optional; the markup stands */ }
     });
   }
 

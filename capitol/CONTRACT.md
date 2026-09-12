@@ -100,9 +100,21 @@ Sources: `docs/redteam-report.md` (findings register, H1 closed / H2 open)
 and repo facts. **Do NOT call the GitHub API** — no network in the exporter.
 
 ### `spend.json`
-`data`: `{"months": [{"month", "total_usd", "by_category": {str: num}}], "run_rate_usd"?, "gate_tripped": bool, "streak_months": int, "malformed_lines": [str]}`
+`data`: `{"months": [{"month", "total_usd", "by_category": {str: num}}], "run_rate_usd"?, "gate_tripped": bool, "streak_months": int, "malformed_lines": [str], "subscriptions": [{"name", "plan", "status", "note", "amount_usd"?, "since"?}], "lines": [{"date", "category", "amount_usd", "estimate": bool, "note", "file"}]}`
 Source: `bursar.report.mission_control_summary` over `ledger/*.md`.
 Malformed lines are **reported, never dropped** (bursar's own invariant).
+`subscriptions` (v1.1, 2026-09-10) is the standing-services table in
+`ledger/README.md`; a plan with no dollar figure carries **no** `amount_usd`
+(never a zero). `lines` is every parsed row, newest first, from the same
+parser the totals use — a row shown is a row counted.
+
+### `registry.json` (v1.1, 2026-09-10)
+`data`: `{"hypotheses": [{"id", "title", "district", "mechanism", "predicted_sign", "added_by", "registered"}], "amendments": [{"number": int, "date", "title", "summary"}], "holdout": [{"district", "period"}], "registered_at"?}`
+Source: `RULES.md` — the §4 slate table, every `Amendment N` heading or bold
+paragraph (and the hypothesis tables under them, attributed by `added_by`),
+the §1 holdout table. **Verbatim cells, never summarised**: a re-worded
+mechanism sketch would be a second registration. `status: "empty"` only when
+RULES.md exists and has no slate table; `unavailable` when it cannot be read.
 
 ### `trials.json`
 `data`: `{"global_n": int, "by_scope": [{"family", "district", "n"}], "counter_of_record": "MLflow"}`

@@ -1,0 +1,10 @@
+# D2 research data — WRDS/CRSP (D-142). The `wrds` client (psycopg2 +
+# sqlalchemy + pandas) is needed only on the machine that queries Wharton;
+# kept out of requirements-core so CI and the rest of the suite never need it.
+# districts/d2/wrds_source.py imports it lazily inside `connect()`.
+# Licence: academic research/teaching only, no commercial use, no
+# redistribution — no CRSP row is ever committed (data/ is gitignored).
+
+-r requirements-core.txt
+
+wrds>=3.2,<4

@@ -1,0 +1,260 @@
+<title>Commonwealth Atlas</title>
+<style>
+:root{--bg:#04050a;--bg-panel:#0a0d14;--bg-raise:#10141d;--line:#1b2130;--line-soft:#141925;--ink:#e9edf5;--ink-dim:#9aa6bd;--ink-faint:#5b6579;--ink-faint-text:#7d8aa2;--accent:#9fd3ff;--halo:rgba(159,211,255,.35);--star:#dff1ff;--faint-star:#3b4658;--ok:#57c98a;--bad:#e2635f;--empty:#7f8da8;--hollow:#3b4658;
+--needle-idle:#b48cff;--needle-miss:#e2635f;--needle-hit:#57c98a;
+--display:"Avenir Next",Avenir,"Helvetica Neue",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);overflow:hidden}
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+.stage{display:flex;flex-direction:column}
+.stage svg{flex:1;min-height:0}
+header{display:flex;align-items:baseline;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg-panel)}
+header .brand{font:600 13px/1 var(--display);letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
+header .proto{font-size:12px;color:var(--ink-dim)}header .proto b{color:var(--accent);font-weight:500}
+header .asof{margin-left:auto;font:11px var(--mono);color:var(--ink-faint-text)}
+.stage{position:relative;min-height:0}
+svg{width:100%;height:100%;display:block;touch-action:manipulation}
+.score{position:absolute;left:14px;top:14px;width:min(320px,calc(100vw - 28px));background:rgba(13,17,26,.92);border:1px solid var(--line);border-radius:10px;padding:12px 14px;backdrop-filter:blur(4px)}
+.score h2{margin:0 0 8px;font:600 11px/1 var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint-text);display:flex;justify-content:space-between}
+.score h2 span{font:11px var(--mono);letter-spacing:0;text-transform:none}
+.sb-toggle{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+.sb-toggle::before{content:"▾ ";color:var(--ink-faint-text)}
+.score.collapsed .sb-toggle::before{content:"▸ "}
+.score.collapsed .sb-body{display:none}
+.sb-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.score .row{padding:0;border-top:1px solid var(--line-soft)}
+.score .rowhead{all:unset;box-sizing:border-box;display:grid;grid-template-columns:1fr auto;gap:10px;width:100%;padding:8px 0;align-items:baseline;cursor:pointer;font:inherit;color:inherit;text-align:left}
+.score .rowhead:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
+.score .row:first-of-type{border-top:0}
+.score .name{font-size:13px;color:var(--ink)}
+.score .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.score .tags i{font:10.5px var(--sans);font-style:normal;letter-spacing:.04em;color:var(--ink-dim);border:1px solid var(--line);border-radius:999px;padding:1px 7px;line-height:1.5}
+.score .note{font-size:11.5px;color:var(--ink-dim);display:block;margin-top:3px}
+.score .pnl{font:13px var(--mono);color:var(--ink-faint-text);text-align:right;font-variant-numeric:tabular-nums}
+.score .pnl small{display:block;font:10px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint-text)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chip{font:11px var(--sans);letter-spacing:.06em;color:var(--ink-dim);border:1px solid var(--line);border-radius:999px;padding:5px 11px;min-height:28px;background:transparent;cursor:pointer}
+.chip[aria-pressed="true"]{color:var(--ink);border-color:var(--ink-faint-text);background:var(--bg-raise)}
+.score .rowhead:hover .name{color:var(--accent)}
+.score .pnl.pos{color:var(--ok)}.score .pnl.neg{color:var(--bad)}
+.score .pos-drop{display:none;padding:6px 8px 4px;border-left:2px solid var(--line);margin:2px 0 4px;font-size:12px;color:var(--ink-dim)}
+.score .row.open .pos-drop{display:block}
+.score .pos-drop button{margin-top:6px;background:var(--bg-raise);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:4px 9px;font:11.5px var(--sans);cursor:pointer}
+.score .foot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-dim);line-height:1.45}
+.score .foot b{color:var(--ink);font-weight:500}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--bg-raise);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-size:13px;color:var(--ink);opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.toast.on{opacity:1}
+.toast.miss{border-color:var(--needle-miss)}.toast.hit{border-color:var(--needle-hit)}
+/* svg parts */
+.star{fill:var(--star)}
+.haze{pointer-events:none}
+.spoke{stroke:rgba(159,211,255,.14);stroke-width:1}
+.node{cursor:pointer}
+.node .disc{fill:#0a0d14;stroke:var(--accent);stroke-width:1.5}
+.node.hollow .disc{stroke:var(--hollow);stroke-dasharray:3 3}
+.node .core{fill:var(--star);filter:url(#starglow)}
+.node.hollow .core{fill:none;stroke:var(--hollow);stroke-width:1.5}
+.node .lab{font:600 12px var(--display);letter-spacing:.12em;text-transform:uppercase;fill:var(--ink)}
+.node .sub{font:11px var(--sans);fill:var(--ink-dim)}
+.node .glow{fill:var(--accent);opacity:0}
+.node.live .glow{opacity:.22;animation:twinkle 7s ease-in-out infinite}
+.node.live:hover .glow,.node.live:focus-visible .glow{opacity:.42;animation:none}
+.node:hover .disc,.node:focus-visible .disc{stroke:var(--ink)}
+.node:focus{outline:none}
+.node:focus-visible .lab{fill:var(--accent)}
+@keyframes twinkle{0%,100%{opacity:.14}50%{opacity:.32}}
+/* one page-load reveal: the stars brighten in, 600 ms, staggered */
+@keyframes rise{from{opacity:0}to{opacity:1}}
+.node{opacity:0;animation:rise .6s ease-out forwards}
+.dial,#sky{opacity:0;animation:rise .6s ease-out forwards}
+.dial .ringhalo{fill:none;stroke:var(--accent);stroke-opacity:.35;stroke-width:5;filter:url(#glow)}
+.dial .ring{fill:rgba(10,13,20,.88);stroke:var(--accent);stroke-width:1.25}
+.dial .tick{stroke:rgba(159,211,255,.45);stroke-width:1}
+.dial .tick.major{stroke:var(--accent);stroke-width:1.5}
+.dial .title{font:600 13px var(--display);letter-spacing:.24em;fill:var(--accent);filter:url(#softglow)}
+.dial .reading{font:600 30px var(--display);fill:var(--ink);font-variant-numeric:tabular-nums}
+.dial .reading.pos,.dial .updown.pos{fill:var(--ok)}.dial .reading.neg,.dial .updown.neg{fill:var(--bad)}.dial .reading.flat,.dial .updown.flat{fill:var(--ink-dim)}
+.dial .updown{font:600 12px var(--mono);font-variant-numeric:tabular-nums}
+.pnlbtn{cursor:pointer}.pnlbtn:hover .readlab,.pnlbtn:focus-visible .readlab{fill:var(--accent)}.pnlbtn:focus{outline:none}
+.brk{position:absolute;left:calc(50% + 140px);top:50%;transform:translateY(-50%);background:rgba(13,17,26,.97);border:1px solid var(--line);border-radius:10px;padding:10px 14px;width:max-content;max-width:min(380px,calc(50vw - 150px));display:none;z-index:4;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.brk.on{display:block}
+.brk h3{margin:0 0 6px;font:600 11px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint-text)}
+.brk .r{display:flex;justify-content:space-between;gap:16px;padding:4px 0;font-size:13px;color:var(--ink-dim);border-top:1px solid var(--line-soft)}
+.brk .r:first-of-type{border-top:0}.brk .r b{font:600 13px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+.brk .r.net{border-top:1px solid var(--line);margin-top:4px;padding-top:8px;color:var(--ink)}.brk .r.net b{color:var(--bad)}.brk .r.net b.flat{color:var(--ink-dim);font-weight:500;font-size:11px}
+.brk .r.paper b{color:var(--ink-faint-text)}.brk cite{display:block;margin-top:8px;font:10.5px var(--mono);color:var(--ink-faint-text);font-style:normal}
+.dial .readlab{font:10px var(--sans);letter-spacing:.2em;text-transform:uppercase;fill:var(--ink-faint-text)}
+.needle{transition:transform .14s ease-out}
+.needle path{fill:var(--needle-idle);filter:url(#glow)}
+.needle.miss path{fill:var(--needle-miss)}
+.needle.hit path{fill:var(--needle-hit)}
+.needle.miss,.needle.hit{transition:transform .14s ease-out}
+.hub{fill:#04050a;stroke:var(--accent);stroke-width:1.5;pointer-events:none}
+.needle{pointer-events:none}
+@media (prefers-reduced-motion:reduce){.needle{transition:none}.node.live .glow{animation:none;opacity:.22}.node,.dial,#sky{animation:none;opacity:1}.toast{transition:none}}
+/* the Quantbot: a small chat box, bottom-right, on every page */
+.qb{position:absolute;right:14px;bottom:14px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.qb-btn{display:flex;align-items:center;gap:8px;background:var(--bg-raise);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:8px 14px 8px 10px;font:13px var(--sans);cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.qb-btn:hover{border-color:var(--ink-faint-text)}.qb-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.qb-btn i{width:9px;height:9px;border-radius:50%;background:var(--hollow);display:inline-block}
+.qb-btn.connected i{background:var(--ok)}
+.qb-box{width:min(340px,calc(100vw - 28px));height:min(400px,60vh);background:rgba(13,17,26,.96);border:1px solid var(--line);border-radius:12px;display:none;flex-direction:column;overflow:hidden;box-shadow:0 12px 36px rgba(0,0,0,.5)}
+.qb.open .qb-box{display:flex}
+.qb-head{display:flex;align-items:baseline;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.qb-head b{font:600 11px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--accent)}
+.qb-head span{font:11px var(--mono);color:var(--ink-faint-text);margin-left:auto}
+.qb-log{flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:92%;padding:8px 10px;border-radius:10px;font-size:13px;line-height:1.45}
+.msg.you{align-self:flex-end;background:var(--bg-raise);color:var(--ink)}
+.msg.bot{align-self:flex-start;background:#0b0f18;border:1px solid var(--line-soft);color:var(--ink-dim)}
+.msg.bot cite{display:block;margin-top:6px;font:10.5px var(--mono);color:var(--ink-faint-text);font-style:normal}
+.msg.bot .ex{display:block;font:10px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.qb-in{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}
+.qb-in input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);font:13px var(--sans)}
+.qb-in button{background:var(--bg-raise);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 12px;font:13px var(--sans);cursor:pointer}
+.qb-in input:focus-visible,.qb-in button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (max-width:640px){.brk{left:8px;right:8px;top:auto;bottom:70px;transform:none;width:auto;max-width:none}.chip{min-height:36px;padding:8px 14px}.score .tags i{font-size:11px;padding:2px 8px}.node .lab{font-size:22px;letter-spacing:.1em}.node .sub{display:none}.dial .title{font-size:19px;letter-spacing:.18em}.dial .reading{font-size:46px}.dial .readlab{font-size:15px;letter-spacing:.16em}.dial .updown{font-size:14px}.qb{right:8px;bottom:8px}.qb-box{width:calc(100vw - 16px);height:min(420px,70vh)}.score{position:static;width:auto;margin:10px 12px 0;border-radius:8px}header .proto{display:none}}
+</style>
+<div class="app">
+  <header><span class="brand">Commonwealth</span><span class="proto"><b>Prototype v3</b> — the star map, from your twelve answers (D-140): space ground, one baby-blue glow, lit stars = real content, purple/red/green needle, rows as name + chips. Real state: five drafts, no capital deposited (RULES §6: $0 until Phase 4), no trades.</span><span class="asof">as of 2026-09-10 · git e3d4d15</span></header>
+  <main class="stage" id="stage">
+  <section class="score" id="score" aria-label="Scoreboard">
+    <h2><button type="button" class="sb-toggle" id="sbToggle" aria-expanded="true">Scoreboard</button><span>active: 0</span></h2>
+    <div class="sb-body">
+    <div class="chips" id="chips"></div>
+    <div id="rows"></div>
+    <div class="foot"><b>No strategy is trading or shadow-trading yet.</b> The five registered tributes are drafts. When one reaches the Bench (paper) or the Village (live) its row turns <span style="color:var(--ok)">green</span> or <span style="color:var(--bad)">red</span> by its PnL and updates with the venue's public price feed; each figure says live or paper — backtest numbers never appear on this board.</div>
+    </div>
+  </section>
+    <svg id="svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" role="img" aria-label="The Commonwealth Atlas: a dial at the centre and the destinations around it">
+      <defs>
+        <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <filter id="starglow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <filter id="softglow" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <radialGradient id="hazeGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#9fd3ff" stop-opacity=".16"/><stop offset="55%" stop-color="#9fd3ff" stop-opacity=".045"/><stop offset="100%" stop-color="#9fd3ff" stop-opacity="0"/></radialGradient>
+        <path id="arcTop" d="M 500,350 m -108,0 a 108,108 0 0 1 216,0"/>
+        <path id="arcBot" d="M 500,350 m 108,0 a 108,108 0 0 1 -216,0"/>
+      </defs>
+      <g id="sky"><circle class="haze" cx="500" cy="350" r="330" fill="url(#hazeGrad)"/></g>
+      <g id="spokes"></g>
+      <g id="nodes"></g>
+      <g class="dial" id="dial">
+        <circle class="ringhalo" cx="500" cy="350" r="128"/>
+        <circle class="ring" cx="500" cy="350" r="128"/>
+        <g id="ticks"></g>
+        <text class="title"><textPath href="#arcTop" startOffset="50%" text-anchor="middle">COMMONWEALTH ATLAS</textPath></text>
+        <g id="pnlBtn" class="pnlbtn" role="button" tabindex="0" aria-expanded="false" aria-label="All-time profitability, click for the breakdown"><rect x="420" y="322" width="160" height="66" rx="8" fill="transparent"/><text class="reading flat" x="500" y="354" text-anchor="middle">$0.00</text><text class="readlab" x="500" y="374" text-anchor="middle">in the system ▾</text><text class="updown flat" x="560" y="336" text-anchor="start">±$0.00</text></g>
+        <g class="needle" id="needle" transform="rotate(0 500 350)"><path d="M 500,350 m 0,-58 l 7,-14 l -7,-40 l -7,40 z"/></g>
+        <circle class="hub" cx="500" cy="350" r="5"/>
+      </g>
+    </svg>
+    <div class="brk" id="brk" role="region" aria-label="Profitability breakdown">
+      <h3>Money in the system</h3>
+      <div class="r"><span>Deposited (Kraken + Kalshi)</span><b>$0.00</b></div>
+      <div class="r"><span>Trading P&amp;L — live, after fees &amp; slippage</span><b>$0.00</b></div>
+      <div class="r"><span>Running costs (VPS, data, operations API)</span><b>−$6.00</b></div>
+      <div class="r net"><span>All-time up / down</span><b class="flat">±$0.00 · running costs not yet netted (no capital)</b></div>
+      <cite>building costs (Claude sessions) excluded by definition · paper P&amp;L lives on Testing/Trading · sources: ledger/, accounts · as of 2026-09-07</cite>
+    </div>
+    <div class="toast" id="toast"></div>
+    <div class="qb" id="qb">
+      <div class="qb-box" role="dialog" aria-label="Quantbot">
+        <div class="qb-head"><b>Quantbot</b><span>not connected · Track CB</span></div>
+        <div class="qb-log" id="qblog">
+          <div class="msg bot">I'm the Steward's chat window. When Track CB ships I answer questions about the Commonwealth — what is running, what died and why, what the trial count is — and every factual answer cites its file and as-of time. I never place orders or change anything.</div>
+          <div class="msg bot"><span class="ex">example of the answer format</span>The recorder's last accepted 72-hour window is 2026-08-09 04:54 → 2026-08-12 04:54 UTC; all six D1 feeds were gap-free.<cite>source: DECISIONS.md D-127 · as of 2026-09-01</cite></div>
+        </div>
+        <form class="qb-in" id="qbform"><input id="qbq" placeholder="Ask about the project…" aria-label="Ask the Quantbot" autocomplete="off"><button type="submit">Ask</button></form>
+      </div>
+      <button class="qb-btn" id="qbbtn" type="button" aria-expanded="false" aria-controls="qb"><i></i>Quantbot</button>
+    </div>
+  </main>
+</div>
+<script>
+(function(){
+"use strict";
+/* Destinations — the proposal to edit together. state: live = a real record exists today; hollow = awaits its milestone */
+var DEST=[
+ {id:"trading",  lab:"Trading",     sub:"Village & Bench · positions, attribution", state:"hollow", await:"first pod on the Bench (Phase 5/6)"},
+ {id:"testing",  lab:"Testing",     sub:"Arena & Gauntlet · eight gates, verdicts",  state:"hollow", await:"trial #1 (T-0002) runs"},
+ {id:"research", lab:"Research",    sub:"tributes, hypotheses, rules",               state:"live"},
+ {id:"graveyard",lab:"Graveyard",   sub:"the kill wall · causes of death",            state:"hollow", await:"the first death"},
+ {id:"cryo",     lab:"Cryochamber", sub:"frozen, with revival predicates",            state:"hollow", await:"the first conditional death"},
+ {id:"data",     lab:"Data",        sub:"recorder, QC, costs & calibration",           state:"live"},
+ {id:"ledger",   lab:"Ledger",      sub:"spend & the hardware gate",                   state:"live"}
+];
+var ROSTER=[
+ {n:"T-0001 funding carry xs",            fam:"carry",          dist:"D1", st:"draft", note:"waits on the derivatives connector"},
+ {n:"T-0002 order-flow imbalance",        fam:"microstructure", dist:"D1", st:"draft", note:"first in line"},
+ {n:"T-0003 residual momentum",           fam:"momentum",       dist:"D2", st:"draft", note:"D2 deferred"},
+ {n:"T-0004 liquidation-cascade reversal",fam:"reversal",       dist:"D1", st:"draft", note:""},
+ {n:"T-0005 cross-venue lead-lag",        fam:"momentum",       dist:"D1", st:"draft", note:"needs a second venue"}
+];
+var CX=500,CY=350,R=250;
+var NARROW=false;
+function fit(){NARROW=matchMedia("(max-width:640px)").matches;var sv=document.getElementById("svg");sv.setAttribute("viewBox",NARROW?"130 20 740 660":"-300 0 1300 700");sv.setAttribute("preserveAspectRatio",NARROW?"xMidYMin meet":"xMidYMid meet");var ud=document.querySelector(".dial .updown");if(ud){if(NARROW){ud.setAttribute("x",500);ud.setAttribute("y",396);ud.setAttribute("text-anchor","middle");}else{ud.setAttribute("x",560);ud.setAttribute("y",336);ud.setAttribute("text-anchor","start");}}if(typeof placed!=="undefined"&&placed.length)placeAll();}
+fit();window.addEventListener("resize",fit);
+var sc=document.getElementById("score"),sbT=document.getElementById("sbToggle");function sbSet(open){sc.classList.toggle("collapsed",!open);sbT.setAttribute("aria-expanded",open);}sbSet(!matchMedia("(max-width:640px)").matches);sbT.addEventListener("click",function(){sbSet(sc.classList.contains("collapsed"));});
+var svg=document.getElementById("svg"),spokes=document.getElementById("spokes"),nodesG=document.getElementById("nodes"),needle=document.getElementById("needle"),toast=document.getElementById("toast"),stage=document.getElementById("stage");
+function el(n,a){var e=document.createElementNS("http://www.w3.org/2000/svg",n);for(var k in a)e.setAttribute(k,a[k]);return e;}
+/* the sky: a static, seeded starfield (never moves) behind everything; none within the dial's haze core */
+var sky=document.getElementById("sky"),seed=7;function rnd(){seed=(seed*16807)%2147483647;return (seed-1)/2147483646;}
+for(var si=0;si<72;si++){var sx=-320+rnd()*1340,sy=-10+rnd()*730,rr=0.6+rnd()*0.9,op=0.08+rnd()*0.14;if((sx-CX)*(sx-CX)+(sy-CY)*(sy-CY)<150*150)continue;sky.appendChild(el("circle",{cx:sx.toFixed(1),cy:sy.toFixed(1),r:rr.toFixed(2),"class":"star",style:"opacity:"+op.toFixed(2)}));}
+/* ticks */
+var ticks=document.getElementById("ticks");
+for(var i=0;i<72;i++){var a=i*5*Math.PI/180,major=i%6===0,r1=128,r0=major?116:121;var t=el("line",{x1:CX+Math.cos(a)*r0,y1:CY+Math.sin(a)*r0,x2:CX+Math.cos(a)*r1,y2:CY+Math.sin(a)*r1,"class":"tick"+(major?" major":"")});ticks.appendChild(t);}
+/* destinations on a ring, deterministic */
+var placed=[];
+DEST.forEach(function(d,i){var a=-Math.PI/2+i*(2*Math.PI/DEST.length);var x=CX+Math.cos(a)*R,y=CY+Math.sin(a)*R;d.x=x;d.y=y;d.a=a;
+  spokes.appendChild(el("line",{x1:CX+Math.cos(a)*134,y1:CY+Math.sin(a)*134,x2:x,y2:y,"class":"spoke"}));
+  var g=el("g",{"class":"node "+d.state,tabindex:"0",role:"link","aria-label":d.lab+" — "+d.sub+(d.await?" (awaits "+d.await+")":"")});
+  var glow=el("circle",{cx:x,cy:y,r:26,"class":"glow"}),disc=el("circle",{cx:x,cy:y,r:16,"class":"disc"}),core=el("circle",{cx:x,cy:y,r:5.5,"class":"core"});g.appendChild(glow);g.appendChild(disc);g.appendChild(core);
+  var lab=el("text",{"class":"lab"});lab.textContent=d.lab.toUpperCase();g.appendChild(lab);
+  var sub=el("text",{"class":"sub"});sub.textContent=d.sub;g.appendChild(sub);
+  d.labEl=lab;d.subEl=sub;d.discEl=disc;d.coreEl=core;d.glowEl=glow;
+  g.addEventListener("click",function(ev){ev.stopPropagation();hit(d);});
+  g.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();hit(d);}});
+  g.addEventListener("focus",function(){aim(d.x,d.y);});
+  g.addEventListener("pointerenter",function(){aim(d.x,d.y);});
+  g.style.animationDelay=(120+i*45)+"ms";
+  nodesG.appendChild(g);placed.push(d);});
+/* labels: beside the node on desktop; above (upper half) or below (lower half) on the phone, where side labels would not fit */
+function placeAll(){placed.forEach(function(d){var a=d.a,x=d.x,y=d.y,L=d.labEl,S=d.subEl;
+  if(NARROW){var ty=Math.sin(a)<-0.05?y-40:y+58;L.setAttribute("x",x);L.setAttribute("y",ty);L.setAttribute("text-anchor","middle");S.setAttribute("x",x);S.setAttribute("y",ty+18);S.setAttribute("text-anchor","middle");d.discEl.setAttribute("r",22);d.coreEl.setAttribute("r",8);d.glowEl.setAttribute("r",32);}
+  else{var side=Math.cos(a)>0.2?1:(Math.cos(a)<-0.2?-1:0);var tx=x+side*24,anchor=side>0?"start":(side<0?"end":"middle");var ty2=side===0?(Math.sin(a)<0?y-38:y+38):y-2;L.setAttribute("x",tx);L.setAttribute("y",ty2);L.setAttribute("text-anchor",anchor);S.setAttribute("x",tx);S.setAttribute("y",ty2+15);S.setAttribute("text-anchor",anchor);d.discEl.setAttribute("r",16);d.coreEl.setAttribute("r",5.5);d.glowEl.setAttribute("r",26);}});}
+placeAll();
+/* scoreboard */
+var rows=document.getElementById("rows");
+ROSTER.forEach(function(r){var div=document.createElement("div");div.className="row";
+  div.innerHTML='<button type="button" class="rowhead" aria-expanded="false"><span><span class="name">'+r.n+'</span><span class="tags"><i>'+r.fam+'</i><i>'+r.dist+'</i><i>'+r.st+'</i></span>'+(r.note?'<span class="note">'+r.note+'</span>':'')+'</span><span class="pnl">—<small>no record</small></span></button><div class="pos-drop">Open positions: none — this tribute is a draft; positions appear here when it reaches the Bench (paper) or the Village (live).<br><button type="button" class="alltx">All transactions</button></div>';
+  var head=div.querySelector(".rowhead");head.addEventListener("click",function(ev){ev.stopPropagation();var open=!div.classList.contains("open");div.classList.toggle("open",open);head.setAttribute("aria-expanded",open);});
+  div.querySelector(".alltx").addEventListener("click",function(ev){ev.stopPropagation();say("Trading page, filtered to "+r.n.split(" ")[0]+" — to be designed","hit");});
+  rows.appendChild(div);});
+var chips=document.getElementById("chips");["All","Live","Paper","D1","D3"].forEach(function(c,i){var b=document.createElement("button");b.className="chip";b.type="button";b.textContent=c;b.setAttribute("aria-pressed",i===0);b.addEventListener("click",function(ev){ev.stopPropagation();chips.querySelectorAll(".chip").forEach(function(x){x.setAttribute("aria-pressed","false");});b.setAttribute("aria-pressed","true");say("Filter: "+c+" — every row is a draft today, so nothing changes yet");});chips.appendChild(b);});
+/* the needle: follows the pointer; purple at rest, red on a miss, green on a hit (D-140) */
+var state="idle",tmr=null;
+function svgPoint(ev){var pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;var m=svg.getScreenCTM();return m?pt.matrixTransform(m.inverse()):pt;}
+var lastDeg=0; /* unwrapped angle: atan2 jumps 360° at nine o'clock; take the short way every time so the transition never spins the long way round */
+function aim(x,y){var deg=Math.atan2(y-CY,x-CX)*180/Math.PI+90;var d=(((deg-lastDeg)%360)+540)%360-180;lastDeg+=d;needle.setAttribute("transform","rotate("+lastDeg.toFixed(1)+" "+CX+" "+CY+")");}
+function setState(s,ms){clearTimeout(tmr);state=s;needle.setAttribute("class","needle"+(s==="idle"?"":" "+s));if(ms)tmr=setTimeout(function(){setState("idle");},ms);}
+function say(msg,cls){toast.textContent=msg;toast.className="toast on"+(cls?" "+cls:"");clearTimeout(toast._t);toast._t=setTimeout(function(){toast.className="toast";},1800);}
+stage.addEventListener("pointermove",function(ev){if(ev.pointerType==="touch")return;var p=svgPoint(ev);aim(p.x,p.y);});
+stage.addEventListener("pointerdown",function(ev){var p=svgPoint(ev);aim(p.x,p.y);});
+stage.addEventListener("click",function(ev){ if(ev.target.closest(".qb,.score,.pnlbtn")){var p=svgPoint(ev);aim(p.x,p.y);setState("hit",900);} },true); /* capture phase: the scoreboard and the Quantbot are navigable, so a click there is a hit even when the row stops the event */
+stage.addEventListener("click",function(ev){ if(ev.target.closest(".qb,.score,.toast,.brk,.pnlbtn"))return;brkSet(false); /* only empty space is a miss */
+  setState("miss",650);say("Nothing there — the arrow points at the places you can open.","miss");});
+function hit(d){aim(d.x,d.y);setState("hit",900);say((d.state==="live"?"Opening ":"Not yet — ")+d.lab+(d.state==="live"?" · "+d.sub:" awaits "+d.await),"hit");}
+/* dial reading → breakdown */
+var pnlBtn=document.getElementById("pnlBtn"),brk=document.getElementById("brk");
+function brkSet(on){brk.classList.toggle("on",on);pnlBtn.setAttribute("aria-expanded",on);if(on)qbSet(false);}
+pnlBtn.addEventListener("click",function(ev){ev.stopPropagation();brkSet(!brk.classList.contains("on"));});
+pnlBtn.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();brkSet(!brk.classList.contains("on"));}});
+/* Quantbot box: prototype — no backend; honest state */
+var qb=document.getElementById("qb"),qbbtn=document.getElementById("qbbtn"),qblog=document.getElementById("qblog");
+function qbSet(open){qb.classList.toggle("open",open);qbbtn.setAttribute("aria-expanded",open);if(open){brkSet(false);document.getElementById("qbq").focus();}}
+qbbtn.addEventListener("click",function(){qbSet(!qb.classList.contains("open"));});
+document.getElementById("qbform").addEventListener("submit",function(ev){ev.preventDefault();var q=document.getElementById("qbq");if(!q.value.trim())return;var m=document.createElement("div");m.className="msg you";m.textContent=q.value;qblog.appendChild(m);var r=document.createElement("div");r.className="msg bot";r.textContent="Not connected yet — this box reaches the Steward once Track CB ships. Nothing was sent anywhere.";qblog.appendChild(r);q.value="";qblog.scrollTop=qblog.scrollHeight;});
+/* idle sweep on touch devices, where there is no cursor to follow */
+if(matchMedia("(pointer:coarse)").matches&&!matchMedia("(prefers-reduced-motion:reduce)").matches){var k=0;setInterval(function(){if(state!=="idle")return;k=(k+1)%placed.length;var d=placed[k];aim(d.x,d.y);},2600);}
+})();
+</script>

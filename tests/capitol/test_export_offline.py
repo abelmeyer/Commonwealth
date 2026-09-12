@@ -11,7 +11,7 @@ import json
 
 from capitol.export.runner import SNAPSHOT_NAMES
 
-FILE_FED_LIVE_TODAY = ("tributes", "fillsim", "safeguards", "spend", "arena_map", "meta")
+FILE_FED_LIVE_TODAY = ("tributes", "fillsim", "safeguards", "spend", "registry", "arena_map", "meta")
 SUPABASE_FED = ("verdicts", "trials")
 
 
@@ -241,3 +241,36 @@ def test_cli_defaults_to_the_checkout_it_lives_in():
 
     assert (_REPO_ROOT / "capitol" / "export" / "__main__.py").is_file()
     assert (_REPO_ROOT / "capitol" / "CONTRACT.md").is_file()
+
+
+def test_the_registry_carries_the_slate_verbatim(real_export, repo_root):
+    """RULES.md is the pre-registration; the snapshot must quote it, not retell it."""
+    data = _document(real_export, "registry")["data"]
+    rules = (repo_root / "RULES.md").read_text(encoding="utf-8")
+    ids = [h["id"] for h in data["hypotheses"]]
+    assert ids[:9] == [f"H{i}" for i in range(1, 10)], ids
+    assert "H11" in ids and "H12" in ids
+    for hypothesis in data["hypotheses"]:
+        assert hypothesis["mechanism"] in rules, hypothesis["id"]
+        assert hypothesis["predicted_sign"] in rules, hypothesis["id"]
+    by_id = {h["id"]: h for h in data["hypotheses"]}
+    assert by_id["H1"]["added_by"] == "original slate"
+    assert by_id["H10"]["added_by"] == "Amendment 1"
+    assert by_id["H11"]["added_by"] == "Amendment 6"
+    assert by_id["H11"]["registered"] == "2026-09-06"
+    assert [a["number"] for a in data["amendments"]] == [1, 2, 3, 4, 5, 6]
+    assert [h["district"][:2] for h in data["holdout"]] == ["D1", "D2", "D3"]
+    assert data["registered_at"] == "2026-07-21"
+
+
+def test_the_spend_snapshot_lists_the_rows_it_counted(real_export):
+    """Every line item shown on the Ledger page is a row the totals include."""
+    data = _document(real_export, "spend")["data"]
+    assert data["lines"], "the Ledger has rows; the snapshot lists none"
+    counted = round(sum(sum(m["by_category"].values()) for m in data["months"]), 6)
+    listed = round(sum(line["amount_usd"] for line in data["lines"]), 6)
+    assert counted == listed
+    dates = [line["date"] for line in data["lines"]]
+    assert dates == sorted(dates, reverse=True), "newest first"
+    vps = [s for s in data["subscriptions"] if s["name"].startswith("VPS")]
+    assert vps and vps[0]["amount_usd"] == 6.0 and vps[0]["status"] == "ON"

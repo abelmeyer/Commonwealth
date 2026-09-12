@@ -16,9 +16,21 @@
 #
 # channels: l2_book | trades | funding | open_interest
 
+# 2026-09-10 (D-144): `l2_book` is OFF, `trades` stays ON.
+#   Why: our own QC refuses the recorded book — the depth-3 capped stream
+#   without removals reconstructs CROSSED on BTC/ETH in 120 of 120 sampled
+#   states (D-114/D-128), so recording more of it buys nothing and it is what
+#   fills the 25 GB droplet and its 1 GB of RAM. `trades` is certified clean
+#   over the accepted 72h window, is 4.9 MB per 72h for all three symbols, and
+#   is exactly what the pre-registered D1 tribute needs: T-0002 computes OFI
+#   "on EventContext trade events only".
+#   Re-enable `l2_book` in the same change that deploys the D-114 fix
+#   (cornucopia/recorder/MIGRATION-D114-book-depth.md: unset
+#   RECORDER_BOOK_MAX_DEPTH, set RECORDER_BOOK_RECORD_DEPTH=10) on a droplet
+#   with room for it — see docs/runbook.md § "Crypto on the VPS".
 venues:
   kraken:
-    channels: [l2_book, trades]
+    channels: [trades]
     symbols:
       - BTC-USD
       - ETH-USD

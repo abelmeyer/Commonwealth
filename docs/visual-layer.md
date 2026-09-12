@@ -40,7 +40,9 @@ the operator's platform choice confirms it:
    needs anyway.
 2. **A zero-build static site** (`capitol/site/`): vanilla HTML/CSS/JS,
    inline SVG/canvas, **no CDNs, no bundler, no backend, no credentials in
-   the browser**. Read-only becomes *physical* — a site with no database
+   the browser**. *Two stated exceptions, dated: the Quantbot's same-origin proxy path
+   (D-131) and read-only connections to the venues' PUBLIC price feeds for live scoreboard
+   marks (D-136) — data in, never a key out.* Read-only becomes *physical* — a site with no database
    client cannot write, which is a strictly stronger posture than D-030's
    source-scan guard (which the exporter still gets, cloned from
    `tests/mission_control/test_readonly_guard.py`).
@@ -123,7 +125,7 @@ explainer, the safeguard board, the tribute roster) will fill in immediately
 while the verdict-lit views show their designed "awaits" states.
 
 ```
-cd ~/Commonwealth && git pull && source .venv/bin/activate && python -m capitol.export && ln -sfn "$PWD/data/capitol" "$PWD/capitol/site/data" && cd capitol/site && python3 -m http.server 8765
+cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export --out capitol/site/data && cd capitol/site && python3 -m http.server 8765
 ```
 
 Then open `http://localhost:8765/` — the Arena Map is the landing page.
@@ -198,3 +200,11 @@ wing and a round.)*
    surface for any structure the Lab can price (BS/CRR/MC pricers already validated vs QuantLib,
    D-054), with the friction-vs-edge verdict ("edge smaller than friction at my size") rendered
    as the headline number. Phase 8; every number carries its error bar per the §15 design rules.
+3. **2026-09-06 — "the Obsidian graph": the whole project as an explorable link graph** (the
+   operator's second visual reference: Obsidian's graph view — nodes for every record, hover-lit
+   neighbours, drag, groups). Assessed and designed in `docs/atlas.md`: Obsidian itself cannot be
+   the visual layer (desktop app, random physics, no provenance, no Tailnet phone path), but an
+   Obsidian-style **Atlas** view inside the Capitol can, built from the repo's own metadata (a
+   2026-09-06 extraction found 191 nodes / 456 edges with no new authoring), deterministic and
+   read-only per the rules above. Prototype published for the operator's judgment; charter as
+   Round 14 Track CC on confirmation.

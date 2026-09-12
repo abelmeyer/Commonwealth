@@ -725,13 +725,31 @@ def build_spend(ctx: ExportContext) -> Snapshot:
     if gate.get("monthly_run_rate_usd") is not None:
         data["run_rate_usd"] = run_rate
 
+    # The Ledger page shows the rows themselves and the standing services
+    # (D-140). Both come from the same parser bursar uses, read once more;
+    # a failure here is reported in the note and costs the page those two
+    # lists, never the totals above.
+    try:
+        extras = local_sources.read_ledger_extras(ctx.repo_root)
+    except SourceUnavailable:
+        extras = {"subscriptions": [], "lines": []}
+    data["subscriptions"] = [
+        {k: v for k, v in entry.items()} for entry in extras.get("subscriptions") or ()
+    ]
+    data["lines"] = [dict(line) for line in extras.get("lines") or ()]
+
     if not data["months"]:
         return Snapshot(
             name="spend",
             status=STATUS_EMPTY,
             rows_key="months",
             source=source,
-            data={"months": [], "malformed_lines": data["malformed_lines"]},
+            data={
+                "months": [],
+                "malformed_lines": data["malformed_lines"],
+                "subscriptions": data["subscriptions"],
+                "lines": [],
+            },
             note=(
                 "the Ledger was parsed and holds no cost entries yet. Fills as API and infra "
                 "costs are logged (ledger/README.md)."
@@ -761,6 +779,56 @@ def _usd(value: Any) -> float:
         return 0.0
 
 
+# --------------------------------------------------------------------------
+# Registry — RULES.md, the pre-registration document, as data
+# --------------------------------------------------------------------------
+
+
+def build_registry(ctx: ExportContext) -> Snapshot:
+    """The hypothesis slate, the amendments and the locked holdout, verbatim.
+
+    RULES.md is binding and append-only; this reads it and never summarises a
+    claim (a mechanism sketch re-worded is a second registration). The
+    Research page shows the slate, the Graveyard reserves H11's berth from it.
+    """
+    source = "RULES.md — §4 slate, ## Amendment headings, §1 holdout table"
+    empty_data = {"hypotheses": [], "amendments": [], "holdout": []}
+    try:
+        registry = local_sources.read_rules_registry(ctx.repo_root)
+    except SourceUnavailable as exc:
+        return _unavailable("registry", source, str(exc), empty_data)
+
+    data = {
+        "hypotheses": [dict(h) for h in registry.get("hypotheses") or ()],
+        "amendments": [dict(a) for a in registry.get("amendments") or ()],
+        "holdout": [dict(h) for h in registry.get("holdout") or ()],
+    }
+    if registry.get("registered_at"):
+        data["registered_at"] = str(registry["registered_at"])
+    if not data["hypotheses"]:
+        return Snapshot(
+            name="registry",
+            status=STATUS_EMPTY,
+            rows_key="hypotheses",
+            source=source,
+            data=data,
+            note="RULES.md was read and carries no pre-registered hypothesis table yet",
+        )
+    latest = max(
+        [a["date"] for a in data["amendments"] if a.get("date")]
+        + ([data["registered_at"]] if data.get("registered_at") else []),
+        default=None,
+    )
+    return Snapshot(
+        name="registry",
+        status=STATUS_LIVE,
+        rows_key="hypotheses",
+        source=source,
+        data=data,
+        as_of=latest,
+    )
+
+
 #: Every source-fed builder, in the order the CLI reports them. ``arena_map``
 #: and ``meta`` are derived from these and are built last, by the runner.
 BUILDERS: "Sequence[Callable[[ExportContext], Snapshot]]" = (
@@ -772,4 +840,5 @@ BUILDERS: "Sequence[Callable[[ExportContext], Snapshot]]" = (
     build_fillsim,
     build_safeguards,
     build_spend,
+    build_registry,
 )

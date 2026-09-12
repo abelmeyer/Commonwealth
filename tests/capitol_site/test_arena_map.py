@@ -139,13 +139,13 @@ def test_the_burst_is_capped_but_the_true_count_is_never_hidden(tmp_path):
     assert len(result["arena_layout"]["motes"]["drawn"]) == 420
     assert result["arena_layout"]["motes"]["overflow"] == 4580
     assert result["arena_map"]["center"]["motes_text"] == "5,000"
-    assert "5,000 motes" in htmllib.unescape(result["pages"]["index"])
+    assert "5,000 motes" in htmllib.unescape(result["pages"]["arenamap"])
 
 
 # ------------------------------------------------------- dot semantics
 
 def test_dot_classes_follow_the_data(populated_render):
-    markup = populated_render["pages"]["index"]
+    markup = populated_render["pages"]["arenamap"]
     zones = load_world("populated")["arena_map"]["data"]["zones"]
     expected = {"filled": 0, "hollow": 0, "accent": 0}
     for zone in zones:
@@ -159,7 +159,7 @@ def test_dot_classes_follow_the_data(populated_render):
 def test_a_hollow_dot_carries_the_milestone_that_would_fill_it(populated_render):
     """This is the honesty rule in its smallest unit: an empty slot has to say
     what puts a record in it."""
-    markup = populated_render["pages"]["index"]
+    markup = populated_render["pages"]["arenamap"]
     titles = re.findall(r'<circle class="dot dot--hollow"[^>]*><title>(.*?)</title>', markup)
     assert titles
     for title in titles:
@@ -169,7 +169,7 @@ def test_a_hollow_dot_carries_the_milestone_that_would_fill_it(populated_render)
 
 
 def test_a_filled_dot_never_claims_a_milestone(populated_render):
-    markup = populated_render["pages"]["index"]
+    markup = populated_render["pages"]["arenamap"]
     titles = re.findall(r'<circle class="dot dot--filled"[^>]*><title>(.*?)</title>', markup)
     assert titles
     for title in titles:
@@ -181,7 +181,7 @@ def test_a_filled_dot_never_claims_a_milestone(populated_render):
 def test_the_empty_map_is_composed_not_broken(empty_render):
     """Day one: nine constellations, nine names, nine milestones, one dark
     burst — and not a single fabricated dot."""
-    markup = empty_render["pages"]["index"]
+    markup = empty_render["pages"]["arenamap"]
     assert markup.count('class="zone-label"') == 9
     assert markup.count('class="zone-sub"') == 9
     assert markup.count('class="zone-state"') == 9
@@ -197,7 +197,7 @@ def test_the_empty_map_is_composed_not_broken(empty_render):
 def test_the_unavailable_map_is_not_drawn_at_all(unavailable_render):
     """Drawing a sky from a file we could not read would be inventing the
     picture. The panel says so instead."""
-    markup = unavailable_render["pages"]["index"]
+    markup = unavailable_render["pages"]["arenamap"]
     assert 'class="arena-map"' not in markup
     assert "state--unavailable" in markup
     assert unavailable_render["arena_map"]["readable"] is False
@@ -208,7 +208,7 @@ def test_the_map_svg_is_well_formed_xml(populated_render, empty_render):
     a way that an HTML parser hides and a browser does not."""
     import xml.etree.ElementTree as ET
     for render in (populated_render, empty_render):
-        markup = render["pages"]["index"]
+        markup = render["pages"]["arenamap"]
         start = markup.index('<svg class="arena-map"')
         end = markup.index("</svg>", start) + len("</svg>")
         svg = markup[start:end]
@@ -222,7 +222,7 @@ def test_the_map_svg_is_well_formed_xml(populated_render, empty_render):
 # ------------------------------------------------------------- linking
 
 def test_the_map_is_navigation_and_every_link_is_local(populated_render):
-    markup = populated_render["pages"]["index"]
+    markup = populated_render["pages"]["arenamap"]
     hrefs = attrs_of(markup, "a", "href")
     assert hrefs, "the map must be clickable — it is the navigation, not decoration"
     for href in hrefs:
@@ -235,5 +235,5 @@ def test_a_zone_pointing_at_a_page_that_does_not_exist_yet_says_so(populated_ren
     pending = [z for z in populated_render["arena_map"]["zones"] if z["page_pending"]]
     assert {z["id"] for z in pending} == {"bench", "cryochamber", "victors_village", "observatory"}
     assert all(z["href"] is None for z in pending)
-    markup = populated_render["pages"]["index"]
+    markup = populated_render["pages"]["arenamap"]
     assert markup.count(mirror.RULES["no_page_yet"]) == len(pending)

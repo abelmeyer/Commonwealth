@@ -1,6 +1,36 @@
 {
   "data": {
     "gate_tripped": false,
+    "lines": [
+      {
+        "amount_usd": 7.4,
+        "category": "infra",
+        "date": "2026-08-05",
+        "file": "ledger/2026-08.md",
+        "note": "VPS, prorated"
+      },
+      {
+        "amount_usd": 31.5,
+        "category": "llm",
+        "date": "2026-08-03",
+        "file": "ledger/2026-08.md",
+        "note": "Claude Code sessions, estimate"
+      },
+      {
+        "amount_usd": 12.72,
+        "category": "infra",
+        "date": "2026-07-28",
+        "file": "ledger/2026-07.md",
+        "note": "VPS"
+      },
+      {
+        "amount_usd": 61.4,
+        "category": "llm",
+        "date": "2026-07-14",
+        "file": "ledger/2026-07.md",
+        "note": "Claude Code sessions, estimate"
+      }
+    ],
     "malformed_lines": [
       "ledger/2026-07.md:41 \u2014 amount column unparseable"
     ],
@@ -23,7 +53,25 @@
       }
     ],
     "run_rate_usd": 82.0,
-    "streak_months": 0
+    "streak_months": 0,
+    "subscriptions": [
+      {
+        "amount_usd": 6.0,
+        "name": "VPS \u2014 recorder",
+        "note": "1 vCPU / 1 GB; the primary recorder under systemd",
+        "plan": "$6/mo",
+        "since": "2026-08-05",
+        "status": "ON"
+      },
+      {
+        "amount_usd": 0.0,
+        "name": "Supabase",
+        "note": "free tier",
+        "plan": "free ($0/mo)",
+        "since": "2026-08-03",
+        "status": "PENDING"
+      }
+    ]
   },
   "name": "spend",
   "provenance": {

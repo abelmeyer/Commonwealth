@@ -653,6 +653,541 @@
     return {rows: rows, worst: worst, count: rows.length, fresh: fresh};
   }
 
+
+  // ================================================== the star map (D-140)
+  // Everything below serves the seven destinations. Each function takes raw
+  // snapshots and returns plain data; nothing here touches the document, and
+  // every number that reaches a page came out of a snapshot or a RULE.
+
+  /** Dollars with a real minus sign, or the em dash. Never a zero for unknown. */
+  function usd(n) {
+    if (!isNumber(n)) { return MISSING; }
+    var a = Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (n < 0 ? "−$" : "$") + a;
+  }
+  function signedUsd(n) {
+    if (!isNumber(n)) { return MISSING; }
+    if (n === 0) { return "$0.00"; }
+    return (n > 0 ? "+" : "") + usd(n);
+  }
+  function humanName(name) {
+    return (typeof name === "string" && name.trim() !== "") ? name.trim().replace(/_/g, " ") : MISSING;
+  }
+  function asOfText(env) {
+    var p = isObject(env.provenance) ? env.provenance : {};
+    var t = (typeof p.as_of === "string" && p.as_of) ? p.as_of
+      : (typeof p.generated_at_utc === "string" ? p.generated_at_utc : "");
+    // minutes are enough for a stamp; the provenance footer keeps the seconds
+    return t ? t.replace("T", " ").replace(/(:\d\d)(:\d\d(\.\d+)?)?Z$/, "$1 UTC") : MISSING;
+  }
+  function stampText(source, env) { return source + " · as of " + asOfText(env); }
+  function monthLabel(key) {
+    var names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var m = /^(\d{4})-(\d{2})$/.exec(String(key || ""));
+    return m ? names[parseInt(m[2], 10) - 1] : text(key);
+  }
+  /** lit = a real record; faint = not yet; unavailable = could not look. */
+  function dotState(env, lit) {
+    if (env.state === "unavailable" || env.state === "unknown") { return "unavailable"; }
+    return lit ? "lit" : "faint";
+  }
+
+  // ------------------------------------------------------------ spend
+
+  function spendModel(spendRaw) {
+    var env = envelope(spendRaw, "spend");
+    var months = Array.isArray(env.data.months) ? env.data.months : [];
+    var running = RULES.running_cost_categories;
+    var labels = RULES.spend_category_labels;
+    var catTotals = {};
+    var allTime = 0;
+    var runningTotal = 0;
+    var rows = months.map(function (m) {
+      var mm = isObject(m) ? m : {};
+      var cats = isObject(mm.by_category) ? mm.by_category : {};
+      var total = 0;
+      var segs = [];
+      Object.keys(cats).sort().forEach(function (k) {
+        var v = isNumber(cats[k]) ? cats[k] : 0;
+        total += v;
+        catTotals[k] = (catTotals[k] || 0) + v;
+        if (running.indexOf(k) !== -1) { runningTotal += v; }
+        segs.push({key: k, label: labels[k] || k, value: v});
+      });
+      allTime += total;
+      return {month: text(mm.month), total: total, segs: segs};
+    });
+    var ranked = Object.keys(catTotals).sort(function (a, b) { return catTotals[b] - catTotals[a]; });
+    var ops = {};
+    var cats = ranked.map(function (k, i) {
+      ops[k] = [1, 0.7, 0.45, 0.25][Math.min(i, 3)];
+      return {key: k, label: labels[k] || k, value: catTotals[k], text: usd(catTotals[k]),
+        running: running.indexOf(k) !== -1, op: ops[k]};
+    });
+    var gateRules = RULES.d012_gate;
+    var known = (env.state === "live" || env.state === "empty");
+    return {
+      env: env,
+      state: env.state,
+      note: env.note,
+      months: rows,
+      cats: cats,
+      ops: ops,
+      all_time: known ? allTime : null,
+      running_total: known ? runningTotal : null,
+      gate: {
+        threshold: isNumber(env.data.threshold_usd) ? env.data.threshold_usd : gateRules.threshold_usd,
+        months_required: gateRules.months_required,
+        streak: isNumber(env.data.streak_months) ? env.data.streak_months : (known ? 0 : null),
+        tripped: env.data.gate_tripped === true,
+        run_rate: isNumber(env.data.run_rate_usd) ? env.data.run_rate_usd : null,
+        plain: gateRules.plain
+      },
+      subscriptions: Array.isArray(env.data.subscriptions) ? env.data.subscriptions : null,
+      lines: Array.isArray(env.data.lines) ? env.data.lines : null,
+      malformed: Array.isArray(env.data.malformed_lines) ? env.data.malformed_lines.map(text) : [],
+      stamp: stampText("ledger", env)
+    };
+  }
+
+  // ---------------------------------------------------------- verdicts
+
+  function verdictsModel(verdictsRaw) {
+    var env = envelope(verdictsRaw, "verdicts");
+    var rows = Array.isArray(env.data.verdicts) ? env.data.verdicts : [];
+    var list = rows.map(function (v) {
+      var vv = isObject(v) ? v : {};
+      var gates = Array.isArray(vv.gates) ? vv.gates : [];
+      var out = (typeof vv.outcome === "string") ? vv.outcome.toLowerCase() : "";
+      return {
+        tribute_id: text(vv.tribute_id),
+        outcome: out === "" ? MISSING : out,
+        killed: /kill|dead|grave/.test(out),
+        frozen: /cryo|froz/.test(out),
+        graduated: /gradu/.test(out),
+        dsr: isNumber(vv.dsr) ? vv.dsr : null,
+        pbo: isNumber(vv.pbo) ? vv.pbo : null,
+        raw_sharpe: isNumber(vv.raw_sharpe) ? vv.raw_sharpe : null,
+        n_trials: isNumber(vv.n_trials) ? vv.n_trials : null,
+        holdout_status: text(vv.holdout_status),
+        gates: gates.map(function (g) {
+          var gg = isObject(g) ? g : {};
+          return {gate: text(gg.gate), status: (typeof gg.status === "string") ? gg.status.toLowerCase() : "unknown"};
+        }),
+        blockers: Array.isArray(vv.graduation_blockers) ? vv.graduation_blockers.map(text) : []
+      };
+    });
+    return {
+      env: env, state: env.state, note: env.note, list: list,
+      killed: list.filter(function (v) { return v.killed; }),
+      frozen: list.filter(function (v) { return v.frozen; }),
+      graduated: list.filter(function (v) { return v.graduated; })
+    };
+  }
+
+  // ------------------------------------------------------ destinations
+
+  function destinations(files) {
+    var tr = tributes(files.tributes);
+    var vd = verdictsModel(files.verdicts);
+    var corn = envelope(files.cornucopia, "cornucopia");
+    var sp = envelope(files.spend, "spend");
+    var frozenTribute = tr.cards.some(function (c) { return /cryo|froz/i.test(c.status); });
+    return RULES.destinations.map(function (d) {
+      var state = "faint";
+      if (d.id === "research") { state = dotState({state: tr.state}, tr.cards.length > 0); }
+      else if (d.id === "data") { state = dotState(corn, corn.state === "live"); }
+      else if (d.id === "ledger") { state = dotState(sp, sp.state === "live"); }
+      else if (d.id === "testing") { state = dotState(vd.env, vd.list.length > 0); }
+      else if (d.id === "graveyard") { state = dotState(vd.env, vd.killed.length > 0); }
+      else if (d.id === "cryochamber") { state = dotState(vd.env, vd.frozen.length > 0 || frozenTribute); }
+      // trading: no snapshot exists for the Village yet — faint by construction.
+      var sub = d.sub + (state === "lit" ? "" : " · lights " + d.lights);
+      return {
+        id: d.id, label: d.label, sub: sub, href: safeHref(d.href) || "#",
+        state: state, lit: state === "lit", lights: d.lights
+      };
+    });
+  }
+
+  // -------------------------------------------------------- scoreboard
+
+  function scoreboard(tributesRaw) {
+    var env = envelope(tributesRaw, "tributes");
+    var tr = tributes(tributesRaw);
+    var rows = tr.cards.map(function (c) {
+      var st = (c.status === MISSING) ? "draft" : c.status;
+      var book = /live|village/i.test(st) ? "live" : (/paper|bench|shadow/i.test(st) ? "paper" : "draft");
+      return {
+        id: c.id, name: humanName(c.name), family: c.family, district: c.district, status: st, book: book,
+        chips: [c.family, c.district, st],
+        record: "no record", record_tone: "empty",
+        positions: "none · awaits first fill",
+        shadow: "none · awaits trial #1",
+        tx: 0
+      };
+    });
+    var counts = {All: rows.length, Live: 0, Paper: 0};
+    rows.forEach(function (r) {
+      if (r.book === "live") { counts.Live += 1; }
+      if (r.book === "paper") { counts.Paper += 1; }
+      if (r.district !== MISSING) { counts[r.district] = (counts[r.district] || 0) + 1; }
+    });
+    var filters = ["All", "Live", "Paper"].concat(Object.keys(counts).filter(function (k) {
+      return /^D\d$/.test(k);
+    }).sort());
+    var active = counts.Live + counts.Paper;
+    return {
+      state: tr.state, note: tr.note, rows: rows, counts: counts, filters: filters, active: active,
+      foot: active === 0
+        ? "No strategy is trading or shadow-trading yet. Rows light when the first order fills."
+        : "Marks come from the venue's public price feed; every figure says live or paper.",
+      stamp: stampText("registry", env)
+    };
+  }
+
+  // ------------------------------------------------------------- Atlas
+
+  function atlas(files, nowIso) {
+    var sp = spendModel(files.spend);
+    var running = sp.running_total;
+    var delta = isNumber(running) ? -running : null;
+    // RULES §6: no trading account is funded before Phase 4 acceptance. That
+    // is a rule with a paper trail, not a measurement, so $0.00 is honest here.
+    var deposited = 0;
+    var money = deposited;
+    var tone = function (n) { return n === null ? "unavailable" : (n > 0 ? "pos" : (n < 0 ? "neg" : "empty")); };
+    return {
+      dests: destinations(files),
+      board: scoreboard(files.tributes),
+      fresh: freshness(files.meta, nowIso),
+      dial: {
+        money: usd(money),
+        money_tone: tone(money),
+        delta: delta === null ? MISSING : signedUsd(delta),
+        delta_tone: tone(delta),
+        stamp: "accounts + ledger · as of " + asOfText(sp.env),
+        asof: asOfText(sp.env),
+        // the canvas stamps its chrome with the time alone; the date lives in the footer
+        asof_short: (function () {
+          var m = /(\d\d:\d\d) UTC$/.exec(asOfText(sp.env));
+          return m ? m[1] + " UTC" : asOfText(sp.env);
+        }()),
+        spend_state: sp.state,
+        spend_note: sp.note,
+        rows: [
+          {label: "Deposited", note: "cash moved into trading accounts · RULES §6: $0 until Phase 4 acceptance", value: "$0.00", tone: "empty"},
+          {label: "Trading P&L", note: "live, after fees & slippage · awaits first fill", value: "no trades", tone: "empty"},
+          {label: "Running costs", note: "VPS, data, fees, operations LLM · building costs excluded (D-136)",
+            value: isNumber(running) ? usd(-running) : MISSING, tone: isNumber(running) ? (running > 0 ? "neg" : "empty") : "unavailable"},
+          {label: "All-time up/down", note: "deposited + P&L − running costs",
+            value: delta === null ? MISSING : signedUsd(delta), tone: tone(delta)}
+        ]
+      }
+    };
+  }
+
+  // ------------------------------------------------------------ Ledger
+
+  function ledger(files) {
+    var sp = spendModel(files.spend);
+    var byMonth = {};
+    sp.months.forEach(function (m) { byMonth[m.month] = m; });
+    var keys = sp.months.map(function (m) { return m.month; }).filter(function (k) { return k !== MISSING; }).sort();
+    var last = keys.length ? keys[keys.length - 1] : null;
+    var window = [];
+    if (last) {
+      var y = parseInt(last.slice(0, 4), 10);
+      var mo = parseInt(last.slice(5, 7), 10);
+      for (var i = 5; i >= 0; i--) {
+        var d = new Date(Date.UTC(y, mo - 1 - i, 1));
+        var key = d.getUTCFullYear() + "-" + ("0" + (d.getUTCMonth() + 1)).slice(-2);
+        window.push(byMonth[key] || {month: key, total: 0, segs: []});
+      }
+    }
+    var maxTotal = 0;
+    window.forEach(function (m) { if (m.total > maxTotal) { maxTotal = m.total; } });
+    var H = 64;
+    var bars = window.map(function (m) {
+      return {
+        month: m.month, label: monthLabel(m.month), total: m.total, text: usd(m.total),
+        h: maxTotal > 0 ? Math.max(2, Math.round(m.total / maxTotal * H)) : 0,
+        zero: m.total === 0,
+        segs: m.segs.map(function (sg) {
+          return {label: sg.label, h: maxTotal > 0 ? Math.round(sg.value / maxTotal * H) : 0, op: sp.ops[sg.key] || 0.25};
+        })
+      };
+    });
+    var llmKeys = ["llm_run", "llm"];
+    var latest = last ? byMonth[last] : null;
+    var llmLatest = 0;
+    if (latest) { latest.segs.forEach(function (sg) { if (llmKeys.indexOf(sg.key) !== -1) { llmLatest += sg.value; } }); }
+    var gateValue = isNumber(sp.gate.run_rate) ? sp.gate.run_rate : (latest ? llmLatest : null);
+    var pct = (gateValue !== null && sp.gate.threshold > 0) ? Math.max(0, Math.min(1, gateValue / sp.gate.threshold)) : null;
+    var slots = [];
+    if (last) {
+      var yy = parseInt(last.slice(0, 4), 10);
+      var mm2 = parseInt(last.slice(5, 7), 10);
+      for (var j = 0; j < sp.gate.months_required; j++) {
+        var dd = new Date(Date.UTC(yy, mm2 - 1 + j, 1));
+        var k2 = dd.getUTCFullYear() + "-" + ("0" + (dd.getUTCMonth() + 1)).slice(-2);
+        if (j === 0) {
+          slots.push({label: monthLabel(k2), amount: usd(llmLatest),
+            pct: sp.gate.threshold > 0 ? Math.min(100, Math.round(llmLatest / sp.gate.threshold * 100)) : 0,
+            note: llmLatest >= sp.gate.threshold ? "over the line" : "in progress · " + usd(sp.gate.threshold - llmLatest) + " short",
+            await: false});
+        } else {
+          slots.push({label: monthLabel(k2), amount: MISSING, pct: 0, note: "awaits " + monthLabel(k2), await: true});
+        }
+      }
+    }
+    return {
+      spend: sp,
+      bars: bars,
+      window_label: last ? (monthLabel(window[0].month) + "–" + monthLabel(last)) : MISSING,
+      all_time_text: sp.all_time === null ? MISSING : usd(sp.all_time),
+      running_text: sp.running_total === null ? MISSING : usd(-sp.running_total),
+      running_tone: sp.running_total === null ? "unavailable" : (sp.running_total > 0 ? "neg" : "empty"),
+      gate: {
+        value: gateValue, value_text: gateValue === null ? MISSING : usd(gateValue),
+        threshold_text: usd(sp.gate.threshold), pct: pct,
+        pct_text: pct === null ? MISSING : (pct * 100).toFixed(1) + "% of this month’s line",
+        streak: sp.gate.streak, tripped: sp.gate.tripped, months_required: sp.gate.months_required,
+        slots: slots, plain: sp.gate.plain,
+        status: sp.gate.tripped ? "open" : "closed",
+        latest_label: last ? monthLabel(last) : MISSING
+      },
+      subscriptions: sp.subscriptions,
+      lines: sp.lines,
+      asof_short: (function () {
+        var t = asOfText(sp.env);
+        var m = /(\d\d:\d\d) UTC$/.exec(t);
+        return m ? m[1] + " UTC" : t;
+      }()),
+      lines_total_text: sp.lines ? usd(-sp.lines.reduce(function (a, l) {
+        return a + (isObject(l) && isNumber(l.amount_usd) ? l.amount_usd : 0);
+      }, 0)) : MISSING,
+      stamp: sp.stamp
+    };
+  }
+
+  // ---------------------------------------------------------- Research
+
+  function research(files) {
+    var tr = tributes(files.tributes);
+    var reg = envelope(files.registry, "registry");
+    var vd = verdictsModel(files.verdicts);
+    var hyps = (Array.isArray(reg.data.hypotheses) ? reg.data.hypotheses : []).map(function (h) {
+      var hh = isObject(h) ? h : {};
+      return {id: text(hh.id), title: text(hh.title), district: text(hh.district), mechanism: text(hh.mechanism),
+        sign: text(hh.predicted_sign), added_by: text(hh.added_by), registered: text(hh.registered)};
+    });
+    var amendments = (Array.isArray(reg.data.amendments) ? reg.data.amendments : []).map(function (a) {
+      var aa = isObject(a) ? a : {};
+      return {n: isNumber(aa.number) ? count(aa.number) : text(aa.number), date: text(aa.date),
+        title: text(aa.title), body: text(aa.summary)};
+    });
+    var holdout = (Array.isArray(reg.data.holdout) ? reg.data.holdout : []).map(function (h) {
+      var hh = isObject(h) ? h : {};
+      return {district: text(hh.district), period: text(hh.period)};
+    });
+    var inArena = tr.cards.filter(function (c) { return /arena|test|sweep/i.test(c.status); }).length;
+    return {
+      tributes: tr,
+      registry: reg,
+      hypotheses: hyps,
+      amendments: amendments,
+      holdout: holdout,
+      counts: {hypotheses: hyps.length, tributes: tr.cards.length, amendments: amendments.length},
+      path: [
+        {label: "registered", count: hyps.length, lit: hyps.length > 0},
+        {label: "in arena", count: inArena, lit: inArena > 0},
+        {label: "judged", count: vd.list.length, lit: vd.list.length > 0},
+        {label: "cryo", count: vd.frozen.length, lit: vd.frozen.length > 0},
+        {label: "graveyard", count: vd.killed.length, lit: vd.killed.length > 0}
+      ],
+      registered_text: text(reg.data.registered_at),
+      stamp: stampText("rulebook", reg),
+      tstamp: stampText("registry", envelope(files.tributes, "tributes"))
+    };
+  }
+
+  // -------------------------------------------------------------- Data
+
+  function dataPage(files, nowIso) {
+    var corn = envelope(files.cornucopia, "cornucopia");
+    var now = parseUtc(nowIso);
+    var feeds = (Array.isArray(corn.data.feeds) ? corn.data.feeds : []).map(function (f) {
+      var ff = isObject(f) ? f : {};
+      var seen = parseUtc(ff.last_seen_utc);
+      var ageH = (seen !== null && now !== null) ? (now - seen) / 3600000 : null;
+      var state = ff.expected === false ? "off" : (ageH === null ? "unknown" : (ageH <= 24 ? "live" : "stale"));
+      return {venue: text(ff.venue), symbol: text(ff.symbol), channel: text(ff.channel),
+        expected: ff.expected !== false, last_seen: text(ff.last_seen_utc),
+        age_text: ageH === null ? MISSING : humanAge(ageH), state: state};
+    });
+    var reports = (Array.isArray(corn.data.recent_reports) ? corn.data.recent_reports : []).slice(-40);
+    var beats = reports.map(function (r) {
+      var rr = isObject(r) ? r : {};
+      return {ok: rr.ok === true, date: text(rr.date), gaps: count(rr.gap_count)};
+    });
+    var latest = isObject(corn.data.latest_report) ? corn.data.latest_report : {};
+    var hasReport = typeof latest.date === "string" && latest.date.trim() !== "";
+    var verdict = !hasReport ? "unknown" : (latest.ok === true ? "pass" : "fail");
+    var meta = envelope(files.meta, "meta");
+    var clock = isObject(meta.data.clock) ? meta.data.clock : {};
+    return {
+      corn: corn,
+      feeds: feeds,
+      beats: beats,
+      missed: beats.filter(function (b) { return !b.ok; }).length,
+      latest: {date: text(latest.date), verdict: verdict, gaps: count(latest.gap_count),
+        missing: Array.isArray(latest.missing_feeds) ? latest.missing_feeds.map(text) : [],
+        notes: Array.isArray(latest.edge_notes) ? latest.edge_notes.map(text) : []},
+      clock: {started: text(clock.started_utc), completes: text(clock.completes_utc),
+        elapsed: isNumber(clock.elapsed_hours) ? clock.elapsed_hours : null,
+        elapsed_text: isNumber(clock.elapsed_hours) ? num(clock.elapsed_hours, 1) + "h" : MISSING,
+        accepted: clock.accepted === true, target: 72},
+      incidents: incidents(files, nowIso),
+      calibration: calibration(files.calibration),
+      fillsim: fillsim(files.fillsim),
+      safeguards: safeguards(files.safeguards),
+      stamp: stampText("recorder + QC", corn)
+    };
+  }
+
+  // ----------------------------------------------------------- Testing
+
+  function gateCells(verdict) {
+    var byKey = {};
+    if (verdict) { verdict.gates.forEach(function (g) { byKey[g.gate] = g.status; }); }
+    return RULES.gate_order.map(function (k, i) {
+      var st = verdict ? (byKey[k] || "unknown") : (k === "holdout" ? "not_run" : "unknown");
+      var pres = RULES.gate_verdicts[st] || RULES.gate_verdicts.unknown;
+      return {key: k, n: String(i + 1), name: RULES.gate_names[k], what: RULES.gate_short[k],
+        plain: RULES.gate_plain[k], status: st, tone: pres.tone, label: pres.label};
+    });
+  }
+
+  function testing(files) {
+    var tr = tributes(files.tributes);
+    var vd = verdictsModel(files.verdicts);
+    var trl = envelope(files.trials, "trials");
+    var known = (trl.state === "live" || trl.state === "empty");
+    var n = known ? (isNumber(trl.data.global_n) ? trl.data.global_n : (trl.state === "empty" ? 0 : null)) : null;
+    var byId = {};
+    tr.cards.forEach(function (c) { byId[c.id] = c; });
+    var judged = vd.list.map(function (v) {
+      var c = byId[v.tribute_id] || {};
+      return {id: v.tribute_id, name: humanName(c.name), family: text(c.family), district: text(c.district),
+        status: text(c.status), outcome: v.outcome, gates: gateCells(v),
+        raw_sharpe: v.raw_sharpe === null ? MISSING : num(v.raw_sharpe, 2),
+        dsr: v.dsr === null ? MISSING : num(v.dsr, 2),
+        n_at_judgment: v.n_trials === null ? MISSING : count(v.n_trials),
+        holdout: v.holdout_status, blockers: v.blockers, judged: true};
+    });
+    var judgedIds = {};
+    judged.forEach(function (j) { judgedIds[j.id] = true; });
+    var pending = tr.cards.filter(function (c) { return !judgedIds[c.id]; }).map(function (c) {
+      return {id: c.id, name: humanName(c.name), family: c.family, district: c.district, status: c.status,
+        outcome: MISSING, gates: gateCells(null), raw_sharpe: MISSING, dsr: MISSING, n_at_judgment: MISSING,
+        holdout: "not run", blockers: [], judged: false};
+    });
+    return {
+      tributes: tr, verdicts: vd, trials: trl,
+      n: n, n_text: n === null ? MISSING : count(n), n_state: trl.state,
+      n_stamp: stampText("arena", trl),
+      counter_of_record: text(trl.data.counter_of_record),
+      gates: gateCells(null),
+      judged: judged, pending: pending,
+      tallies: [
+        {label: "Judged", value: count(vd.list.length), live: vd.list.length > 0},
+        {label: "Alive · drafts", value: count(tr.cards.length), live: tr.cards.length > 0},
+        {label: "Graduated", value: count(vd.graduated.length), live: vd.graduated.length > 0},
+        {label: "Killed", value: count(vd.killed.length), live: vd.killed.length > 0}
+      ],
+      next_trial: pending.length ? pending[0].id : MISSING,
+      stamp: stampText("registry + arena", envelope(files.tributes, "tributes"))
+    };
+  }
+
+  // --------------------------------------------------------- Graveyard
+
+  function graveyard(files) {
+    var tr = tributes(files.tributes);
+    var vd = verdictsModel(files.verdicts);
+    var reg = envelope(files.registry, "registry");
+    var byId = {};
+    tr.cards.forEach(function (c) { byId[c.id] = c; });
+    var causeOf = function (v) {
+      var hay = (v.blockers.join(" ") + " " + v.outcome).toLowerCase();
+      var found = "other";
+      RULES.death_causes.forEach(function (cz) { if (cz !== "other" && hay.indexOf(cz.toLowerCase()) !== -1) { found = cz; } });
+      return found;
+    };
+    var stones = vd.killed.map(function (v) {
+      var c = byId[v.tribute_id] || {};
+      return {id: v.tribute_id, name: humanName(c.name), family: text(c.family), district: text(c.district),
+        cause: causeOf(v), n: v.n_trials === null ? MISSING : count(v.n_trials), memo: v.blockers.join("; ") || MISSING};
+    });
+    var causes = ["All"].concat(RULES.death_causes).map(function (cz) {
+      var n = cz === "All" ? stones.length : stones.filter(function (st) { return st.cause === cz; }).length;
+      return {label: cz, count: count(n)};
+    });
+    var berths = vd.frozen.map(function (v) {
+      var c = byId[v.tribute_id] || {};
+      return {id: v.tribute_id, name: humanName(c.name), family: text(c.family), district: text(c.district), memo: v.blockers.join("; ") || MISSING};
+    });
+    var reserved = null;
+    (Array.isArray(reg.data.hypotheses) ? reg.data.hypotheses : []).forEach(function (h) {
+      var hh = isObject(h) ? h : {};
+      if (/^H-?11$/i.test(String(hh.id || ""))) { reserved = {id: text(hh.id), title: text(hh.title), district: text(hh.district)}; }
+    });
+    return {
+      verdicts: vd, stones: stones, causes: causes, berths: berths, reserved: reserved,
+      counts: {grave: stones.length, cryo: berths.length},
+      frames: RULES.empty_frames,
+      stamp: stampText("kill wall", vd.env),
+      cstamp: stampText("cryo", vd.env)
+    };
+  }
+
+  // ----------------------------------------------------------- Trading
+
+  function trading(files) {
+    var tr = tributes(files.tributes);
+    var env = envelope(files.tributes, "tributes");
+    return {
+      tributes: tr,
+      drafts: tr.cards.length,
+      sentence: RULES.phase4_sentence,
+      books: [
+        {key: "live", title: "Live", chip: "real money", pnl: "$0.00 unrealized", stamp: "broker · not connected · awaits arming", axis_mid: "$0.00"},
+        {key: "paper", title: "Paper", chip: "paper", pnl: "$0.00 paper", stamp: "shadow book · awaits trial #1", axis_mid: "$0.00 paper"}
+      ],
+      attribution: [
+        {label: "Gross alpha", note: "signal P&L before any cost"},
+        {label: "Fees", note: "exchange + broker, per fill"},
+        {label: "Slippage", note: "fill price vs decision price"},
+        {label: "Funding", note: "carry and financing over the hold"},
+        {label: "Net", note: "what actually reached the account", total: true}
+      ],
+      filters: [
+        {key: "strategy", label: "Strategy", opts: ["All", "Drafts (" + count(tr.cards.length) + ")"]},
+        {key: "district", label: "District", opts: ["All", "D1", "D2", "D3"]},
+        {key: "book", label: "Book", opts: ["All", "Live", "Paper"]},
+        {key: "range", label: "Range", opts: ["All time", "30d", "7d"]}
+      ],
+      limits: [{label: "Gross exposure"}, {label: "Per-name"}, {label: "Daily loss"}],
+      states: [
+        {label: "Staleness", note: "age of the newest mark vs the feed", value: "no feed yet", stamp: "recorder"},
+        {label: "Kill switch", note: "halts all pods; set by the operator only", value: "disarmed · no pod", stamp: "risk engine"},
+        {label: "Reconciliation", note: "broker positions vs our book", value: "nothing to reconcile", stamp: "broker"}
+      ],
+      stamp: stampText("village + bench", env)
+    };
+  }
+
   return {
     RULES: RULES,
     MISSING: MISSING,
@@ -679,6 +1214,24 @@
     calibration: calibration,
     fillsim: fillsim,
     safeguards: safeguards,
-    emptyFrame: emptyFrame
+    emptyFrame: emptyFrame,
+    usd: usd,
+    signedUsd: signedUsd,
+    humanName: humanName,
+    asOfText: asOfText,
+    stampText: stampText,
+    monthLabel: monthLabel,
+    spendModel: spendModel,
+    verdictsModel: verdictsModel,
+    destinations: destinations,
+    scoreboard: scoreboard,
+    atlas: atlas,
+    ledger: ledger,
+    research: research,
+    dataPage: dataPage,
+    gateCells: gateCells,
+    testing: testing,
+    graveyard: graveyard,
+    trading: trading
   };
 });

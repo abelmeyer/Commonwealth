@@ -550,3 +550,117 @@ To turn the proxy off entirely:
 ```
 ssh -i ~/.ssh/commonwealth root@64.225.31.215 'tailscale serve --http=80 off'
 ```
+
+## WRDS / CRSP research access (D-142)
+
+The two setup blocks, the licence rules and the per-dataset two-timestamp mapping live in
+`docs/wrds.md`. Preflight: `python tools/check_wrds_access.py` on the home node.
+
+## Update the home node to a branch (D-145) — `checkout` is not `pull`
+
+`git checkout <branch>` on a branch that **already exists locally** leaves it at
+whatever commit it had; it does not fetch and it does not fast-forward. On
+2026-09-10 that made a file added on the branch look missing (`Could not open
+requirements file`) and served a three-commit-old Capitol, in the same session.
+Git said so — `Your branch is behind 'origin/<branch>' by 3 commits, and can be
+fast-forwarded` — but the `&&` chain had already moved on.
+
+Every "get the latest code" block therefore ends with `git pull --ff-only`.
+Run on the **home node**:
+
+```
+cd ~/Commonwealth && git fetch origin && git checkout main && git pull --ff-only && git log --oneline -1
+```
+
+For a feature branch, substitute its name for `main`. `--ff-only` is deliberate:
+it refuses rather than creating a merge commit on a checkout that has drifted,
+and the refusal is the signal to look.
+
+## Look at the Capitol on the home node
+
+Serves the freshly exported snapshots on <http://localhost:8765/>. The first
+line frees the port if an earlier session left a server on it — without it the
+new server dies with `Address already in use` and **the browser keeps showing
+the older page**, which is what happened on 2026-09-10. The exporter writes
+straight into `capitol/site/data/` (`--out`), the directory the pages fetch
+from; that directory's own `.gitignore` keeps every snapshot out of git. The
+earlier `ln -sfn` route is gone: `capitol/site/data/` is a real tracked
+directory, so the link landed *inside* it and every page fetched a 404 and
+showed "could not read" everywhere (2026-09-12). Ctrl-C stops it.
+
+```
+cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export --out capitol/site/data && cd capitol/site && python3 -m http.server 8765
+```
+
+## Run the Capitol's layout screen (D-147)
+
+Loads every page in a headless Chromium at thirteen screen sizes in all three
+data worlds and fails on mis-spacing a screenshot review catches by eye:
+chrome off its edge anchor, overlapping labels, sideways scroll, overflowing
+cells, text under 11px, duplicate ids, console errors. CI runs it as
+`capitol-layout` whenever `capitol/site/` changes; run it yourself before
+committing a Capitol change. One-time setup on the **home node** (≈ 1 min,
+downloads a Chromium into Playwright's own cache):
+
+```
+cd ~/Commonwealth && source .venv/bin/activate && pip install playwright && python -m playwright install chromium
+```
+
+Then, every time (≈ 2½ min). Expected last line: `capitol layout audit: 174
+page loads across 3 worlds, 0 finding(s)`; any `FAIL` line names the world,
+the screen, the page and the fault.
+
+```
+cd ~/Commonwealth && source .venv/bin/activate && python tools/capitol_layout_audit.py
+```
+
+Add `--shots data/layout-shots` to save a screenshot of every load.
+
+## Crypto on the VPS — what it records now, and what a bigger box would buy (D-144)
+
+**What is on the droplet** ($6/mo, 1 vCPU / 1 GB RAM / 25 GB disk, NYC3):
+
+| unit | records | district |
+|---|---|---|
+| `commonwealth-recorder` | Kraken spot **trades** (BTC/ETH/SOL-USD) | D1 crypto |
+| `commonwealth-kalshi` | Kalshi books + trades, every 2 min | D3 — the live district |
+| `commonwealth-capitol` + `-export.timer` | serves the Capitol, re-exports every 10 min | — |
+| `tailscale serve` | the phone URL | — |
+
+**The book channel is off, and that is not a downgrade.** The recorded
+`l2_book` was capped at depth 3 with no removals, so `costs.book.book_state`
+reconstructs a *crossed* book (best bid above best ask) in 120 of 120 sampled
+states on BTC and ETH — D-114/D-128, and the same defect the exporter prints as
+`spread calibration kept only 9 of 200 sampled book states`. It is also what
+filled the disk twice. `trades` is the half that passed: 198,832 trades,
+$287.2M notional, zero gaps over the accepted 72h window, **4.9 MB**. So D1
+keeps recording the data its pre-registered tribute actually uses (T-0002's OFI
+reads trade events only) at a data rate the box cannot notice.
+
+**What a $12 droplet (2 GB / 50 GB) would buy:** trustworthy book depth, which
+is needed for the fill-simulator validation, the spread calibration RULES
+Amendment 5 contested, and H11 market-making. It costs the resize *plus* the
+D-114 redeploy (unset `RECORDER_BOOK_MAX_DEPTH`, set
+`RECORDER_BOOK_RECORD_DEPTH=10`) *plus* ~2 weeks of fresh recording before any
+of it is usable — and none of that is on the D3-live / D2-research path
+(D-143). Buy it when a book-dependent tribute is scheduled, not before.
+
+**Apply the trades-only recorder.** Run on the **home node**, **after this
+branch has merged to `main`** — the droplet tracks `main`, and `channels:
+[trades]` lives on the branch until then (run early, the echoed line reads
+`[l2_book, trades]`, which is the tell). Expected: `active`, then `[trades]`
+echoed from the deployed config, then a `Mem:` line.
+The block first moves two files aside: `tools/stream_window.py` and
+`tools/qc_clock_audit.py` were copied onto the droplet by hand on 2026-09-06
+(operator-log) and are now tracked on the branch, so `git pull` refuses to
+overwrite them (that refusal is what the 2026-09-12 run hit). They go to
+`/root/untracked/`, nothing is deleted, and the pulled copies are the same
+files.
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && mkdir -p /root/untracked && for f in tools/stream_window.py tools/qc_clock_audit.py; do if [ -f "$f" ] && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then mv "$f" /root/untracked/; fi; done; git pull --ff-only --quiet && systemctl enable --now commonwealth-recorder && systemctl restart commonwealth-recorder && sleep 5 && systemctl is-active commonwealth-recorder && grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels && free -m | head -2 && df -h / | tail -1'
+```
+
+If it prints `error: Your local changes to the following files would be
+overwritten` instead, a tracked file was edited by hand on the droplet; paste
+the file names and a `git stash` block will be issued for exactly those.

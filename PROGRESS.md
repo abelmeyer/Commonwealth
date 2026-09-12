@@ -140,9 +140,11 @@
 | ~~RULES.md holdout lock~~ | ✅ RESOLVED 2026-07-21 — holdout locked, RULES.md BINDING (D-027). Future RULES changes require a dated Amendment | — |
 | ~~D-006 / D-035 venue decision~~ | ✅ RESOLVED 2026-08-03 — **Kraken ratified (D-036)**; universe flipped to Kraken spot; SPEC v1.4. Old `docs/D-006-venue-analysis.md` superseded by D-034/D-035/D-036 | — |
 | **Restart the 72h recording run** | Nothing blocks it — venue decided, code ready, zero credentials. First run died on lid-close; the clock restarts from relaunch | **User** → on the home node: `git checkout main && git pull && python run_recorder.py` (keep the lid open / `caffeinate -is`) |
-| D-007 equity data source | Analysis DONE (EODHD ~$22/mo, docs/D-007-equity-data-analysis.md). **DEFERRED by the operator 2026-08-05 (D-063)** — off the active queue; D2 is not being built | **Nobody, for now.** Re-raise on the first D2/equities task (a D2 loader track, `config/d2_universe.yaml`, or any `district: D2` tribute); free-trial delisted-ticker check runs before any spend |
+| ~~D-007 equity data source~~ | ✅ RESOLVED 2026-09-12 — **WRDS/CRSP (D-142)**, academic licence, $0; preflight on the home node: 334 libraries, CRSP/Compustat/IBES/TAQ/OptionMetrics/TRACE present, `READY FOR D2 RESEARCH`. EODHD analysis superseded | — |
+| **Apply the trades-only recorder on the VPS (D-144)** | First run aborted on two hand-copied untracked files; the droplet tracks `main`, so the setting lands only after the PR merges | **User** → after the merge, run the block in docs/runbook.md § D-144 and paste the verdict lines |
+| **See the final Capitol on the home node** | The 2026-09-12 serve showed 404s for every snapshot (the block's `ln -sfn` landed inside a real directory) | **User** → run the corrected block (runbook § "Look at the Capitol on the home node") and confirm the Atlas hugs the screen edges |
 | ~~London Strategic Edge free API key~~ | ✅ RESOLVED 2026-09-06 — key in the home-node `.env` (operator: "LSE key in") | — |
-| **Run the LSE probe** (turning-point C11, D-132) | The delisted-ticker answer decides whether D2 opens at $0; the probe is read-only and stores nothing; needs the home node (site proxy-blocked here) | **User** → after PR #128 merges: the C11 block in the 2026-09-06 reply (`git pull`, `pip install lse-data`, `python tools/lse_probe.py`); paste the `C11 SUMMARY` block |
+| ~~Run the LSE probe~~ | ✅ DONE 2026-09-06 (D-134): DELISTED FAIL — D2 stays on D-007; LSE kept for the release calendar (C21) + fundamentals cross-check | — |
 | **Quantbot — Round 14 Track CB** (D-131) | Build work: exporter snapshot + Capitol page + proxy + Hermes profile + red-team test; mandate written (`docs/steward-mandate.md`) | **User** → launch a worker session from the Round 14 charter in `docs/parallel-tracks.md`, or tell the integrator to build it in-line |
 | VPS provider + region | DEFERRED under the D-046 budget doctrine (free-tier-first; only near-term paid item) until the home-node pipeline is stable | User, later — home-node uptime is the interim mitigation |
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
@@ -357,3 +359,159 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   **Disk/data-source decision deliberately PARKED by the operator** pending a data resource they
   are evaluating — the recorder stays stopped, and no trustworthy BTC/ETH book accrues until it is
   taken (D-128). Everything trades-only is unblocked and runnable today.
+- **2026-09-06 (cont. 2)** — Operator ratified the 2026-08-30 block (D-133; C16–C20). **LSE probe ran on the
+  home node (D-134): DELISTED FAIL → D2 stays deferred on the D-007 path; VENUE FAIL confirmed; CALENDAR PASS
+  (UTC release datetimes → H12 blackouts, C21); PIT PASS (filing/accepted dates → EDGAR cross-check); MACRO
+  FAIL.** Obsidian-as-visual-layer question answered NO / Obsidian-style graph YES (`docs/atlas.md`, idea #3);
+  Atlas v1 prototype (191-node record graph) published and judged "right direction" with big changes → v2
+  prototype: destination nodes only, scoreboard, central dial with cursor-following needle (red idle / purple
+  miss / blue hit), phone-first (`docs/prototypes/`). Quantbot build (Track CB) starts next in this session,
+  backend first (exporter snapshot, Hermes profile, proxy), page after the landing redesign settles.
+- **2026-09-06 (cont. 3)** — Operator design round on the Atlas: seven destinations agreed (Costs → Data,
+  Rules → Research, Quantbot = bottom-right chat box); dial centre = **all-time profitability** (green +/red −,
+  click → breakdown: trading P&L live · paper shown-not-counted · trading costs · operating costs · net; today
+  −$21 est. from `ledger/`); scoreboard rows green/red by PnL, live marks while a pod is live, click → open
+  positions, "All transactions →" button, filter chips. Prototype v2.1 published; `docs/capitol-pages.md`
+  written as the **Claude Design brief** (constraints, per-page must-shows, empty states, data contract).
+  **District focus asked by the operator → `docs/district-focus-2026-09-06.md`: recommend D3 (Kalshi) as the
+  live district; D1 keeps recording + trial #1 still runs; D2 parked; options = Lab research at $0.** Awaits
+  the operator's word → D-135. Dedupe block printed 0 → the key was only in the shell; re-add steps issued.
+- **2026-09-07** — Operator pushed back on the equities verdict (employer value) → **verified: Duke's library
+  subscribes to WRDS incl. CRSP** — survivorship-free equities at $0 under an academic licence, paper-only D2
+  fits; recommendation revised to **D3 live + D2 research via WRDS** (`docs/district-focus-2026-09-06.md`
+  addendum; queue rows). gs-quant verified from `session.py`: OAuth client login gates data/pricing;
+  `event_study`/`tca` usable offline as oracles. Dial redefined per operator: **money in the system** (equity of
+  trading accounts) with a smaller all-time up/down, running costs only (Ledger split `llm_build`/`llm_run`),
+  paper P&L only on Testing/Trading; prototype + brief updated. `docs/continuous-testing.md` written (how the
+  Mentor/Warden loop answers "constantly test new and revived strategies"). Operator's LSE key appeared in a
+  pasted screenshot → rotation advised; `.env` now holds one key line.
+- **2026-09-07 (cont.)** — Operator: LSE key regenerated and re-entered (`.env` has one key line); dial edit
+  clarified (title arc at the top, dial centred); live marks = A (public feeds); **no weekly Mentor limit →
+  D-135 "unbounded drafting, bounded registration"** (SPEC §10 v1.6); Atlas landing decisions → D-136.
+  `docs/design-prompts.md` written: Prompt 0 (rules) + six copy-paste page prompts for Claude Design.
+  WRDS: Duke page shows the standing summer banner; eligibility text says masters/undergrads need a
+  Duke course or an RA role in summer, year-round otherwise — registration guidance issued (faculty
+  sponsor named in the request). Morgan Stanley: no public quant/data resources (Lag-Llama is a
+  forecasting model, not data); friend = memo reader / mentor, compliance boundary noted. Prototype v2.3.
+  Process note: the previous commit's message named D-135/D-136 before the entries existed (a script
+  aborted mid-way); this commit carries them — the record is complete as of here.
+
+- **2026-09-07 (cont. 2)** — Operator: Atlas needle spun the long way past nine o'clock → prototype **v2.4**
+  (unwrapped angle; scoreboard and Quantbot clicks now count as hits), same URL, copied to
+  `docs/prototypes/`. **WRDS account requested** (pending approval; district decision still waits).
+  LSE read column by column from the site's footer (site blocked here; README 0.14.0 + PyPI + search
+  copies + D-134): 1s candles and the raw tick tape are real but top-of-book and venue-blind → **D-138**,
+  `docs/lse-site-map-2026-09-07.md`, C23 (print-match LSE crypto vs our Kraken trades; 1s depth test) and
+  C24 (Observatory cross-asset daily prices, `known_ts = event_ts + 1 day`); backtester/ML studio never for
+  tributes. Operator's "bar should only rise when a strategy beats it" → **D-137** declined with the
+  plain-language reason in `docs/continuous-testing.md`; gap found and queued: the code judges DSR once at
+  N-at-judgment and never re-checks alive tributes (C22). Testing brief + Prompt 3 gain the
+  "N at judgment · bar then · bar today · still clears" line. Bar multiplier corrected (≈2.1× from 10 to
+  1,000 trials, not 1.7×).
+- **2026-09-08** — Design round. Operator paused everything else. Answered (in `docs/design-prompts.md`):
+  `/design-sync` needs a design-system bundle the Capitol does not have (vanilla CSS, no React) → build a
+  plain-HTML preview bundle, operator runs the sync on the home node; hand-off back via "Send to Claude
+  Code Web". The video's seven skill collections cloned and read from source (all MIT): **adopt** Emil
+  Kowalski `animate`/`review-animations`, Jakub Krehel `better-*`/`interface-review`/`break`, Meng To
+  `no-ai-design-slop`/`audit-ai-design-slop`, Owl-Listener `visual-critique`; **reference** tastemaker
+  (fetches assets/registries, writes style-lock files); **skip** garden `web-design-engineer`
+  (React/CDN, "stunning over functional"), elaya `landing-page-design` (until the Phase 8 public page),
+  Meng To's 81 effect recipes. Operator asked to make their own design system → yes: native Claude Design
+  system seeded from the Capitol tokens; `capitol.css` stays the single source of truth; three guard-rails
+  (tone meanings, dark-first by decision, system fonts or a one-line self-hosted-woff2 amendment).
+  D-139 (adoptions) waits on the operator's "adopt".
+- **2026-09-08 (cont.)** — Operator: "install and use these for the design" → **D-139**: 39 skills vendored
+  into `.claude/skills/` (MIT; `THIRD_PARTY.md` with commits + invocation policy; tastemaker /
+  web-design-engineer / landing-page-design user-invoked only). First audit run on the Atlas
+  (`docs/design-audit-2026-09-08.md`): 16 findings, 9 fixed → **prototype v2.5** (phone layout rebuilt: labels
+  13 px not 6 px; overlays exclusive; keyboard rows; chip hit areas; faint-text contrast 5.4:1; copy), 2 pass,
+  3 taste calls for the operator (breathe glow, purple miss = unavailable tone, caps/dot chrome). Operator asked
+  what Claude Design is for → answered in `docs/design-prompts.md` (optional; a click-to-edit canvas, not the
+  design system; skills give the lift). Operator's WRDS/district/LSE items still paused by request.
+- **2026-09-10** — Operator wants their preferences in the design prompts ("I want to choose the colors"): four
+  questionnaire rounds, twelve answers → **D-140** design direction (space ground + starfield/haze, glowing
+  baby-blue accent, lit/faint stars = has content/not yet, purple/red/green needle, Avenir Next + SF Mono, soft,
+  balanced, twinkle + one reveal, two independent layouts, rows as name + chips, unavailable = red + ⊘). Prompt 0,
+  Prompt 1 and the design-system paste block rewritten; preferences table in `docs/design-prompts.md`. Next:
+  prototype **v3** re-skin at the same URL (operator asked for it right after the prompts).
+- **2026-09-10 (cont.)** — Prototype **v3** published at the same URL (D-140 re-skin): space ground + 66-dot static
+  starfield + haze behind the dial; baby-blue ring/ticks/title with halo; lit stars (Research, Data, Ledger)
+  twinkle at 7 s, faint dashed stars for the rest; needle purple/red/green verified in-browser; Avenir Next
+  display stack; scoreboard rows = name + chips (family, district, state) + note; one staggered 600 ms reveal;
+  reduced-motion respected; all v2.5 accessibility measurements re-verified (phone labels 14 px, discs 23 px,
+  chips 28/36 px, keyboard rows). `capitol.css` still unchanged (D-140 scope).
+- **2026-09-10 (cont. 2)** — **The seven Capitol pages are BUILT (D-141)** from the operator's Claude Design
+  project ("The Commonwealth Atlas review"; MCP connected after `/design-consent`), on real snapshots, inside
+  the tested five-script architecture: `index.html` = the Atlas (dial + seven doors + scoreboard + breakdown +
+  toast; the old Arena Map moves whole to `arenamap.html`), `ledger.html`, `research.html`, `data.html`
+  (folds cockpit/calibration/fill-sim/safeguards), `testing.html`, `graveyard.html` (+ `#cryochamber` tab),
+  `trading.html` (honest-empty). `capitol.css` now carries the D-140 palette; every number is a snapshot
+  value or a RULE (dial = −running costs, $0.00 deposited by RULES §6; unavailable = red ⊘, never a figure).
+  Behaviour in `boot.js` (event delegation, no new globals): unwrapped needle, miss/hit flashes + toast,
+  breakdown, filters, row expand, tabs from hash, Quantbot pill/panel that says "not connected", phone
+  layout with its own SVG and a collapsed scoreboard — all verified in Chromium (desktop 1440 + phone 390,
+  touch). Skills pass applied (review-animations: 220 ms rise/pop, 160 ms press feedback, reduced-motion keeps
+  opacity; accessibility: SVG `role=group`, visible focus on doors, no text < 11 px; slop audit: no invented
+  metric). Exporter: new **`registry.json`** (RULES.md slate verbatim incl. both amendment spellings, holdout;
+  CONTRACT v1.1) and `spend.json` + `subscriptions` + `lines`; VPS ledger rows added (est., Aug prorated +
+  Sep). Fixtures regenerated (11 files × 3 worlds). **Tests: `tests/capitol` + `tests/capitol_site` = 794
+  passed**, incl. new Atlas honesty tests and registry/ledger-extras tests. Next: operator reviews the pages
+  on the VPS after merge (runbook block in the reply); strategy-detail page is the next design.
+- **2026-09-10 (cont. 3)** — Operator: WRDS account approved; asked for the equities research setup and what
+  else WRDS offers, and what the VPS is still doing / whether it can be focused on one asset class. →
+  **D-142**: `districts/d2/wrds_source.py` (CRSP-backed `EquityDataSource`; D2 holdout refused at the source
+  before any SQL; licence rule in code and docs), `tools/check_wrds_access.py` (preflight + inventory),
+  `requirements-wrds.txt`, `docs/wrds.md` (what WRDS has per hypothesis, two-timestamp mapping per dataset,
+  two operator blocks). 12 new tests, no network. VPS answer given from the runbook (recorder D1 Kraken,
+  Kalshi D3 poller, Capitol export/serve, status timer); focusing it is a one-unit stop once the operator
+  names the district — **D-135 still open**. Next: operator runs the two WRDS blocks and pastes the
+  inventory; then the D2 universe loader replaces `config/d2_universe.yaml`'s fixture.
+- **2026-09-10 (cont. 4)** — Operator: "I like D3 + D2" → **D-143** (SPEC v1.7 §4/§19): D3 Kalshi primary live,
+  D2 research on WRDS/CRSP (D-142), D1 recorded → Arena with live deferred; the VPS is focused on D3 (stop +
+  disable `commonwealth-recorder`; block issued, awaiting the operator's run and paste). WRDS Block 1 on the
+  home node failed on `requirements-wrds.txt` (checkout without the branch) but wrote `WRDS_USERNAME`;
+  re-issued with the branch fetch folded in. **Next actions:** (a) operator runs the VPS focus block → log the
+  hour the recorder stopped; (b) operator runs the WRDS block → paste the inventory → D2 universe loader
+  replaces `config/d2_universe.yaml`'s fixture; (c) **C25** teach QC/Health that a deliberately paused D1 feed is
+  `expected: false` so the board does not alarm for a decision; (d) PR for this branch when the operator says.
+- **2026-09-10 (cont. 5)** — Two operator-visible failures, one cause: blocks used `git checkout` where they
+  needed `git pull --ff-only`, so the home node ran three-commit-old code (missing `requirements-wrds.txt`,
+  pre-port Atlas) and a stale `http.server` held port 8765 → **D-145**, blocks rewritten in
+  `docs/runbook.md` (§ "Update the home node to a branch", § "Look at the Capitol on the home node").
+  Atlas re-cut as a faithful port of the operator's `Atlas.dc.html` canvas (stages, dial, letters arc,
+  door angles, scoreboard, sheets — every number still a snapshot value or a RULE). **D-144**: the VPS
+  keeps recording crypto as **trades only** (`config/d1_universe.yaml`); the book channel is off because
+  our own QC refuses it (D-114/D-128 crossed books) and it is what filled the disk twice — D1/D2/D3 are
+  each doing something real for $0 extra; the $12 resize waits for a book-dependent tribute.
+  **Ledger** ported from `Ledger.dc.html` (three-column grid, gauge geometry r=104/20 ticks, the
+  running-cost line with its items, the canvas's phone order). **Next:** Research, Data, Testing,
+  Graveyard, Trading from their canvases; operator runs the WRDS, Capitol and VPS blocks.
+- **2026-09-12 (cont. 6)** — Operator: "finalize the visual layer; fix any errors; optimise the layout for
+  space on computer and mobile; then we wire up the rest." Research, Testing, Data, Graveyard and Trading
+  re-cut as faithful ports of their canvases (72589f3); the layout audit (16 pages × 1440/390 × three worlds:
+  console errors, sideways scroll, overflow, sub-11px text, duplicate ids) is clean; two real errors fixed —
+  the index emitted the Quantbot twice (duplicate ids, a second pill on short phones) and the phone Atlas
+  stage was a fixed 844px, so the pill sat below the fold on shorter phones (now fits the viewport, floored
+  at the doors + thumb zone) → **D-146**. Operator results pasted: WRDS preflight ✅ READY FOR D2 RESEARCH
+  (inventory in `docs/wrds.md`; D-007 row closed); Capitol block ✅ (pre-port pages seen, re-run needed);
+  VPS trades-only block ❌ untracked files → block re-issued. **Next (the wiring phase, plan mode first):**
+  (a) D2 universe loader from `crsp.dsenames` replacing the `config/d2_universe.yaml` fixture, written to
+  `data/`, never committed; (b) C25 — QC/Health treat a deliberately paused feed as `expected: false`;
+  (c) the exporter's remaining ⊘ fields wired to their sources so the pages fill as the system runs;
+  (d) trial #1 through Arena → gauntlet → MLflow → Capitol end to end; (e) PR for this branch when the
+  operator says so. Tests: capitol, capitol_site, districts, tools all green.
+- **2026-09-12 (cont. 7)** — Operator (with screenshots): the served Capitol showed "could not read" everywhere
+  (server log: 404 on every `/data/*.json` — my `ln -sfn` landed *inside* the tracked `capitol/site/data/`;
+  block rewritten to `--out capitol/site/data`), and the Atlas floated inward on the laptop (1440×900 frame
+  scaled to 0.82 and centred). Asked for the layout to be right on every screen, a screen that catches
+  mis-spacing, and finishing motion. → **D-147**: the Atlas is fluid (chrome anchored to the edges, only the
+  orrery scales, k = 1 exactly on the canvas's screens, positions as `calc()` on `--cx/--cy/--k` so resize
+  never re-renders); one 1160px "narrow screen" line for the Atlas swap and every page's grid collapse;
+  `tools/capitol_layout_audit.py` (174 loads: 16 pages × 3 screens + the Atlas at 13, × 3 worlds; edge
+  anchors, overlaps, overflow, sub-11px, duplicate ids, errors) as CI job `capitol-layout` — its first run
+  found ten faults at 1024px and in the could-not-read world, all fixed; restrained motion (eased hovers,
+  lit spoke + grown dot on the hovered door, doors settle in 50ms apart, ring and stars breathe, all off
+  under reduced motion). Operator approved the wiring plan and asked for the PR. **PR #129 opened**
+  (https://github.com/abelmeyer/Commonwealth/pull/129), session watching its CI. **Next:** wiring phase in
+  plan mode (D2 universe loader from CRSP → C25 → exporter ⊘ fields → trial #1 end to end); after the merge
+  the operator runs the D-144 VPS block.

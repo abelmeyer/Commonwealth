@@ -59,7 +59,7 @@ same read-only body with different front doors. It never optimizes anything that
   is stateless, `/v1/responses` keeps server-side state). The web dashboard is local
   (`127.0.0.1:9119`).
 - Host: the Mac (home node) or a separate $5 droplet. **Never** `commonwealth-recorder`.
-- Reachability: **Tailnet only**. The Capitol's Quantbot page calls a tiny reverse proxy on the
+- Form: a **small chat box pinned bottom-right on every Capitol page** (operator, 2026-09-06), collapsed to a button until opened; on phones it opens as a bottom sheet. Reachability: **Tailnet only**. The box calls a tiny reverse proxy on the
   same host that injects the `API_SERVER_KEY` and forwards to `127.0.0.1:8642`; the browser
   holds **no secret** — Tailscale identity is the auth boundary (D-045 Tier B). CORS is set to
   the Capitol's Tailnet origin only.
