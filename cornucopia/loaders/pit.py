@@ -181,3 +181,22 @@ class PITLoader:
 
     def load_open_interest(self, venue: str, symbol: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
         return self.load(S.CHANNEL_OPEN_INTEREST, venue, symbol, start, end)
+
+    # D3 (Kalshi). Same guarantees as the D1 wrappers — the holdout is checked
+    # before the store is touched and the two-timestamp rule is enforced on
+    # the way out, which for resolutions is the difference between a backtest
+    # and a time machine (D-151).
+    def load_kalshi_book(self, venue: str, symbol: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        return self.load(S.CHANNEL_KALSHI_BOOK, venue, symbol, start, end)
+
+    def load_kalshi_trades(self, venue: str, symbol: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        return self.load(S.CHANNEL_KALSHI_TRADES, venue, symbol, start, end)
+
+    def load_kalshi_resolutions(self, venue: str, symbol: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        """How a market ended, readable no earlier than we polled it.
+
+        The window is a ``known_ts`` window like every other load, so a
+        strategy asking "what had resolved by time T" gets what we could have
+        known at T — not what the venue had settled by then.
+        """
+        return self.load(S.CHANNEL_KALSHI_RESOLUTIONS, venue, symbol, start, end)

@@ -35,7 +35,8 @@
                   "late",
                   "silent",
                   "off",
-                  "never"
+                  "never",
+                  "final"
                 ]
               },
               "symbol": {

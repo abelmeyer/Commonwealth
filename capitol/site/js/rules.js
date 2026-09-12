@@ -257,7 +257,7 @@ var CAPITOL_RULES = {
   ],
   "feed_state_words": {
     "live": "recording", "late": "late", "silent": "silent", "off": "off", "never": "never written",
-    "stale": "stale", "unknown": "unknown"
+    "final": "settled", "stale": "stale", "unknown": "unknown"
   },
   "phase4_sentence": "No pod is live. The first pod arms after Phase 4 acceptance (human-approved).",
   "no_page_yet": "no page for this yet — it arrives in a later round"

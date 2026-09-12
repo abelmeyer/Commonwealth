@@ -159,3 +159,27 @@ def test_a_store_that_blows_up_mid_read_is_unavailable_not_partial(tmp_path):
     assert snapshot.status == "unavailable"
     assert "RuntimeError" in snapshot.note
     assert snapshot.data == {"feeds": []}
+
+
+def test_a_resolved_market_reads_final_not_silent(tmp_path):
+    """A Kalshi market resolves once. Ageing that row would report hundreds of
+    correctly-recorded outcomes as silent feeds a week later — the same false
+    alarm the paused channel used to raise (D-151)."""
+    root = _root(tmp_path)
+    feeds = {
+        ("kalshi", "kalshi_resolutions", "KXFED-26SEP-T4.00"): _ago(days=21),
+        ("kalshi", "kalshi_book", "KXFED-26SEP-T4.25"): _ago(seconds=60),
+    }
+    snapshot = _feeds(root, feeds)
+    by = {f["symbol"]: f for f in snapshot.data["feeds"] if f["channel"] != "trades"}
+    assert by["KXFED-26SEP-T4.00"]["state"] == "final"
+    assert by["KXFED-26SEP-T4.00"]["age_seconds"] > 0, "the age is still reported, just not judged"
+    assert by["KXFED-26SEP-T4.25"]["state"] == "live"
+
+
+def test_an_event_channel_with_no_row_still_reads_never(tmp_path):
+    root = _root(tmp_path)
+    snapshot = _feeds(root, {("kalshi", "kalshi_book", "KXFED-A"): _ago(seconds=5)})
+    # the resolutions feed does not exist at all, so it is simply absent —
+    # `never` is for an EXPECTED feed, and no Kalshi market is in the D1 universe
+    assert all(f["channel"] != "kalshi_resolutions" for f in snapshot.data["feeds"])

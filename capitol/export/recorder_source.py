@@ -46,9 +46,17 @@ STATE_LATE = "late"        # within LATE_MULTIPLE tolerances — a hiccup or a r
 STATE_SILENT = "silent"    # beyond that — the feed has stopped
 STATE_OFF = "off"          # the channel is paused in the universe file (a decision)
 STATE_NEVER = "never"      # an expected feed with no row ever written
-STATES = (STATE_LIVE, STATE_LATE, STATE_SILENT, STATE_OFF, STATE_NEVER)
+STATE_FINAL = "final"      # an event channel that has had its event (see below)
+STATES = (STATE_LIVE, STATE_LATE, STATE_SILENT, STATE_OFF, STATE_NEVER, STATE_FINAL)
 
 LATE_MULTIPLE = 10
+
+#: Channels whose rows are EVENTS, not a heartbeat. A Kalshi market resolves
+#: exactly once; its resolution row is the answer, not a pulse, so ageing it
+#: would report hundreds of correctly-recorded outcomes as silent feeds a week
+#: later — the same false alarm the paused channel used to raise (C25, D-151).
+#: An event channel reads ``final`` once it has a row and ``never`` until then.
+EVENT_CHANNELS = ("kalshi_resolutions",)
 
 FeedId = Tuple[str, str, str]
 
@@ -135,11 +143,13 @@ def _iso(ts: Any) -> str:
     return stamp.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _state(age: "Optional[float]", tolerance: float, paused: bool) -> str:
+def _state(age: "Optional[float]", tolerance: float, paused: bool, event_channel: bool = False) -> str:
     if paused:
         return STATE_OFF
     if age is None:
         return STATE_NEVER
+    if event_channel:
+        return STATE_FINAL
     if age <= tolerance:
         return STATE_LIVE
     if age <= tolerance * LATE_MULTIPLE:
@@ -192,7 +202,7 @@ def read_recorder_state(
             age = max(0.0, (now - last_dt).total_seconds())
             entry["last_known_utc"] = _iso(last_dt)
             entry["age_seconds"] = round(age, 1)
-        entry["state"] = _state(age, tolerance, channel in paused)
+        entry["state"] = _state(age, tolerance, channel in paused, channel in EVENT_CHANNELS)
         feeds.append(entry)
 
     for venue, channel, symbol in universe.expected:

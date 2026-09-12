@@ -81,6 +81,16 @@
         "symbol": "KXCPIYOY-26NOV-T4.1",
         "tolerance_seconds": 600.0,
         "venue": "kalshi"
+      },
+      {
+        "age_seconds": 973194.0,
+        "channel": "kalshi_resolutions",
+        "expected": false,
+        "last_known_utc": "2026-07-31T18:00:04Z",
+        "state": "final",
+        "symbol": "KXFED-26JUL-T4.00",
+        "tolerance_seconds": 7200.0,
+        "venue": "kalshi"
       }
     ]
   },

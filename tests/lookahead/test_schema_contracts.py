@@ -43,6 +43,14 @@ _SAMPLES = {
           "created_time": "2026-08-02T23:59:00Z"}],
         RECEIPT_EPOCH,
     ),
+    # D3 outcomes (D-151). The settlement instant precedes our poll, which is
+    # the whole point: known_ts carries the delay before we could have known
+    # how the market ended.
+    S.CHANNEL_KALSHI_RESOLUTIONS: lambda: KN.normalize_resolutions(
+        [{"ticker": "KXTEST-26AUG-T3.0", "result": "yes",
+          "close_time": "2026-08-02T23:00:00Z"}],
+        RECEIPT_EPOCH,
+    ),
 }
 
 

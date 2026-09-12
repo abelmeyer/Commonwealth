@@ -468,7 +468,10 @@ def test_the_data_page_shows_one_bar_per_asset_class(populated_render):
     assert "3 recording" in markup and "1 late" in markup
     assert "2 recording" in markup and "1 silent" in markup and "1 off" in markup
     # Kalshi markets are grouped by series inside their bar
-    assert "KXFED" in markup and "3 markets" in markup
+    assert "KXFED" in markup and "4 markets" in markup
+    # a resolved market reads "settled", not "silent": its row is the answer,
+    # not a pulse (D-151)
+    assert "1 settled" in markup and ">settled<" in markup
     # a paused channel reads off, never an outage; states come from the store
     assert ">off<" in markup
     assert "aged against the QC tolerances" in markup  # states come from the store (apostrophes are escaped)

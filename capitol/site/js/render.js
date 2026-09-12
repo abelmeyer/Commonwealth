@@ -1193,7 +1193,8 @@
     // "faint", not "empty": .empty is the empty-state block's own class
     var tone = f.state === "live" ? "ok"
       : ((f.state === "late" || f.state === "stale") ? "warn"
-        : (f.state === "off" ? "faint" : (f.state === "silent" ? "bad" : "unavailable")));
+        : ((f.state === "off" || f.state === "final") ? "faint"
+          : (f.state === "silent" ? "bad" : "unavailable")));
     var word = RULES.feed_state_words[f.state] || f.state;
     return '<div class="frow"><div class="fname"><span class="s">' + esc(f.symbol) + '</span><span class="n">'
       + esc(f.venue) + " · " + esc(f.channel) + (f.expected ? " · expected" : "") + "</span></div>"
@@ -1206,7 +1207,7 @@
   function assetClassHtml(c, vm) {
     var chips = ['<span class="sbchip">' + esc(VM.count(c.count)) + (c.count === 1 ? " feed" : " feeds") + "</span>"];
     [["live", "ok", "recording"], ["late", "warn", "late"], ["stale", "warn", "stale"], ["silent", "bad", "silent"],
-      ["never", "bad", "never"], ["off", "empty", "off"]].forEach(function (k) {
+      ["never", "bad", "never"], ["final", "empty", "settled"], ["off", "empty", "off"]].forEach(function (k) {
       if (c.counts[k[0]]) { chips.push('<span class="sbchip ' + (k[1] === "empty" ? "faint" : k[1]) + '">' + esc(VM.count(c.counts[k[0]])) + " " + k[2] + "</span>"); }
     });
     var body;

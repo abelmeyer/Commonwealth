@@ -243,8 +243,9 @@ def populated_world():
             feed("kalshi", "kalshi_book", "KXFED-26SEP-T4.25", "live", False, 600.0, "2026-08-11T00:18:30Z", 88.0),
             feed("kalshi", "kalshi_trades", "KXFED-26SEP-T4.00", "late", False, 600.0, "2026-08-10T23:31:02Z", 2936.0),
             feed("kalshi", "kalshi_book", "KXCPIYOY-26NOV-T4.1", "live", False, 600.0, "2026-08-11T00:18:31Z", 87.0),
+            feed("kalshi", "kalshi_resolutions", "KXFED-26JUL-T4.00", "final", False, 7200.0, "2026-07-31T18:00:04Z", 973194.0),
         ],
-    }, 8)
+    }, 9)
 
     add("tributes", "live", "", {"tributes": [{
         "id": "TG-001",

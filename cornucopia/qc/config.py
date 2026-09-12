@@ -54,6 +54,8 @@ class QCConfig(BaseSettings):
     trades_gap_seconds: float = Field(default=900.0, gt=0)
     slow_gap_seconds: float = Field(default=7200.0, gt=0)     # funding / open_interest
     kalshi_gap_seconds: float = Field(default=600.0, gt=0)    # ~5x the 2-min poll cadence
+    # Resolutions are events, not a heartbeat — see offline_tolerance below.
+    resolution_gap_seconds: float = Field(default=30 * 24 * 3600.0, gt=0)
 
     # Recorder-health cadence (Prefect interval) and nightly QC schedule (cron,
     # evaluated in the node's local timezone by Prefect).
@@ -70,6 +72,13 @@ class QCConfig(BaseSettings):
             return self.trades_gap_seconds
         if channel in (S.CHANNEL_KALSHI_BOOK, S.CHANNEL_KALSHI_TRADES):
             return self.kalshi_gap_seconds
+        if channel == S.CHANNEL_KALSHI_RESOLUTIONS:
+            # A resolution has no cadence to be late for: a market settles
+            # once and that row is the whole feed (D-151). The tolerance here
+            # only bounds the edge-gap arithmetic — the honest reading of
+            # "silence" on this channel is "the market has not ended yet",
+            # which is why the Capitol reports it as `final`, never `silent`.
+            return self.resolution_gap_seconds
         return self.slow_gap_seconds
 
     def tolerances(self) -> dict:

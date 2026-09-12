@@ -43,6 +43,10 @@ NEXT_FUNDING_TS = "next_funding_ts"
 # open interest specifics
 OPEN_INTEREST = "open_interest"
 
+# resolution specifics (D3)
+RESULT = "result"
+SETTLEMENT_PRICE = "settlement_price"
+
 CHANNEL_BOOK = "book_l2"
 CHANNEL_TRADES = "trades"
 CHANNEL_FUNDING = "funding"
@@ -54,7 +58,16 @@ CHANNEL_OPEN_INTEREST = "open_interest"
 # implied-probability transform is a feature, not a recording concern).
 CHANNEL_KALSHI_BOOK = "kalshi_book"
 CHANNEL_KALSHI_TRADES = "kalshi_trades"
+# How a market ENDED — the outcome every D3 hypothesis is scored against
+# (H8 calibration edges, H12 binary-market making). Books and trades say what
+# the market believed; only this says what happened, and without it a D3
+# tribute cannot be judged at all (D-151).
+CHANNEL_KALSHI_RESOLUTIONS = "kalshi_resolutions"
 KALSHI_SIDE_VALUES = ["yes", "no"]
+# The venue's own settlement results. "void" covers a market cancelled or
+# refunded rather than resolved; it is recorded, never dropped, because a
+# voided market is a real event a strategy had a position through.
+KALSHI_RESULT_VALUES = ["yes", "no", "void"]
 
 _UTC_TS = "datetime64[ns, UTC]"
 
@@ -127,6 +140,17 @@ KALSHI_TRADES_SCHEMA = _schema(
     }
 )
 
+KALSHI_RESOLUTIONS_SCHEMA = _schema(
+    {
+        RESULT: pa.Column(str, pa.Check.isin(KALSHI_RESULT_VALUES), nullable=False),
+        # What the YES contract settled at, in the same integer cents as the
+        # book and trade prices: 100 for a YES resolution, 0 for NO. Nullable
+        # because a voided market has no settlement price, and inventing 0 for
+        # one would make a refund indistinguishable from a loss.
+        SETTLEMENT_PRICE: pa.Column(int, [pa.Check.ge(0), pa.Check.le(100)], nullable=True),
+    }
+)
+
 SCHEMAS = {
     CHANNEL_BOOK: BOOK_SCHEMA,
     CHANNEL_TRADES: TRADES_SCHEMA,
@@ -134,6 +158,7 @@ SCHEMAS = {
     CHANNEL_OPEN_INTEREST: OPEN_INTEREST_SCHEMA,
     CHANNEL_KALSHI_BOOK: KALSHI_BOOK_SCHEMA,
     CHANNEL_KALSHI_TRADES: KALSHI_TRADES_SCHEMA,
+    CHANNEL_KALSHI_RESOLUTIONS: KALSHI_RESOLUTIONS_SCHEMA,
 }
 
 

@@ -1014,7 +1014,10 @@
 
   // -------------------------------------------------------------- Data
 
-  var FEED_STATE_ORDER = {live: 0, late: 1, stale: 1, silent: 2, unknown: 3, never: 4, off: 5};
+  var FEED_STATE_ORDER = {live: 0, late: 1, stale: 1, silent: 2, unknown: 3, never: 4, final: 5, off: 6};
+  // States that say nothing about health: a paused channel is a decision, and
+  // an event channel that has had its event is finished, not silent (D-151).
+  var FEED_STATE_NOT_HEALTH = {off: true, final: true};
 
   /**
    * One feed row for the Data page. From recorder.json (D-149) the state is
@@ -1054,8 +1057,11 @@
   function classHealth(feeds, readable) {
     if (!readable) { return {word: "could not read", tone: "unavailable"}; }
     if (!feeds.length) { return {word: "no feed", tone: "empty"}; }
-    var counted = feeds.filter(function (f) { return f.state !== "off"; });
-    if (!counted.length) { return {word: "off", tone: "empty"}; }
+    var counted = feeds.filter(function (f) { return !FEED_STATE_NOT_HEALTH[f.state]; });
+    if (!counted.length) {
+      return feeds.some(function (f) { return f.state === "final"; })
+        ? {word: "settled", tone: "empty"} : {word: "off", tone: "empty"};
+    }
     var live = counted.filter(function (f) { return f.state === "live"; }).length;
     if (live === counted.length) { return {word: "recording", tone: "ok"}; }
     if (live > 0) { return {word: "partial", tone: "warn"}; }
@@ -1092,11 +1098,11 @@
     var readable = recReadable || cornReadable;
     var classes = RULES.asset_classes.map(function (c) {
       var mine = feeds.filter(function (f) { return feedClass(f, RULES.asset_classes) === c.id; }).sort(feedSort);
-      var counts = {live: 0, late: 0, silent: 0, off: 0, never: 0, stale: 0, unknown: 0};
+      var counts = {live: 0, late: 0, silent: 0, off: 0, never: 0, final: 0, stale: 0, unknown: 0};
       var newest = null;
       mine.forEach(function (f) {
         if (counts[f.state] !== undefined) { counts[f.state] += 1; }
-        if (f.state !== "off" && f.last_ms !== null && (newest === null || f.last_ms > newest)) { newest = f.last_ms; }
+        if (!FEED_STATE_NOT_HEALTH[f.state] && f.last_ms !== null && (newest === null || f.last_ms > newest)) { newest = f.last_ms; }
       });
       var groups;
       if (c.grouped_by === "series" && mine.length) {
@@ -1119,7 +1125,7 @@
     }).filter(function (c) { return c.id !== "other" || c.count > 0; });
     var live = feeds.filter(function (f) { return f.state === "live"; }).length;
     var newestAll = null;
-    feeds.forEach(function (f) { if (f.state !== "off" && f.last_ms !== null && (newestAll === null || f.last_ms > newestAll)) { newestAll = f.last_ms; } });
+    feeds.forEach(function (f) { if (!FEED_STATE_NOT_HEALTH[f.state] && f.last_ms !== null && (newestAll === null || f.last_ms > newestAll)) { newestAll = f.last_ms; } });
     var reports = (Array.isArray(corn.data.recent_reports) ? corn.data.recent_reports : []).slice(-40);
     var beats = reports.map(function (r) {
       var rr = isObject(r) ? r : {};
