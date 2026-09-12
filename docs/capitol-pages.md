@@ -39,6 +39,28 @@ remains the fallback on a machine that cannot see the store, and says so. **Equi
 with no feed on purpose**: there is no recorder for D2 and there should not be one — WRDS is queried when
 a study runs — and the honest-empty rule says the class must still appear and state that.
 
+**Every page updates itself, amended 2026-09-12 (D-153).** The operator opened the Capitol,
+read "snapshot 31 minutes ago" and asked for a page that keeps up on its own. It now does, on
+both halves. In the browser, `boot.js` re-reads the page's snapshot files every **30 seconds**
+and re-renders through the same `pageMarkup()` path the first render used — the renderers are
+pure functions of (snapshots, now), so the age line counts up by itself and no renderer had to
+learn that time passes. A tick is skipped, and tried again on the next one, while the reader is
+mid-interaction (a pointer down, focus in a control) or the tab is in the background, where the
+page stops polling entirely until it is looked at again; everything the reader has opened,
+filtered, typed or scrolled is captured and put back around the swap, and anything that could
+*not* be put back postpones the refresh rather than being closed behind them. The swap is
+silent: the Atlas's one-shot arrival (D-147) is suppressed on a refresh, because a refresh is
+not an arrival. On the disk side, `tools/serve_capitol.py --every N` re-runs the exporter on a
+cadence into the directory it is serving, building each export in a staging directory and moving
+it into place so a half-written file is never served. **Three cadences, stacked, and a page is
+never fresher than the one below it**: the recorder writes continuously; the export runs every
+10 minutes (the droplet's `commonwealth-capitol-export.timer`, and `--every 600` on the home
+node); the page re-reads every 30 seconds. When a re-read fails or a snapshot stops parsing, the
+last good render stands and a small **separate** indicator says so — `auto-refresh · refresh
+failed — showing the last good snapshot`. That indicator reports the page's own polling and
+never the data's age: the freshness banner remains the single statement about how old the
+snapshot is, and the two are worded so they cannot be read as each other.
+
 ## How the hand-off works
 
 1. **Brief** (this file): the integrator and operator agree the section for a page.

@@ -12,6 +12,10 @@
  * Behaviour (the needle, filters, tabs, Quantbot) is wired here by event
  * delegation on the rendered markup — never inline handlers — and it is all
  * presentation: nothing here can write anywhere.
+ *
+ * The page also re-reads its own snapshots on a timer and re-renders through
+ * the same pageMarkup() path (D-153) — see § "refreshing" below. That adds no
+ * network surface: a tick calls the same load() as the first render.
  */
 (function () {
   "use strict";
@@ -19,6 +23,16 @@
   var inNode = (typeof require !== "undefined" && typeof module !== "undefined");
   var VM = inNode ? require("./viewmodel.js") : globalThis.CapitolVM;
   var R = inNode ? require("./render.js") : globalThis.CapitolRender;
+
+  /**
+   * How often the page re-reads its snapshots, in milliseconds (D-153).
+   *
+   * 30s is deliberately faster than the exporter's own 10-minute cadence: the
+   * page cannot be fresher than the files on disk, but the reader should never
+   * have to wonder whether what they are looking at is the newest export. The
+   * cost of a tick is twelve conditional GETs against localhost.
+   */
+  var REFRESH_MS = 30000;
 
   var SNAPSHOTS = [
     "meta",
@@ -203,6 +217,23 @@
     return null;
   }
 
+  /**
+   * Run something exactly once per page load.
+   *
+   * bind() runs again after every refresh, because the markup it binds to has
+   * just been replaced. Listeners on `document` and `window` survive that
+   * replacement, so re-registering them would stack a new copy on every tick.
+   * Anything attached above the rendered markup goes through here — and,
+   * because it outlives the elements it acts on, looks its elements up by id
+   * when it fires rather than closing over the ones that existed at bind time.
+   */
+  var boundOnce = {};
+  function once(key, fn) {
+    if (boundOnce[key] === true) { return; }
+    boundOnce[key] = true;
+    fn();
+  }
+
   function reducedMotion() {
     return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
@@ -243,6 +274,10 @@
   }
 
   function bindCommon(host) {
+    once("common", function () { bindHostClicks(host); });
+  }
+
+  function bindHostClicks(host) {
     host.addEventListener("click", function (e) {
       var t = e.target;
       var expand = closest(t, ".row-expand");
@@ -379,6 +414,30 @@
     if (phone) { setGeometry(phone, phoneGeometry(vw, vh)); }
   }
 
+  /**
+   * Escape closes whatever is open, found by id at the moment the key is
+   * pressed. The Escape listener lives on `document` and is registered once,
+   * so it must not hold references to a breakdown panel or a sheet that a
+   * later refresh has already replaced.
+   */
+  function closeOverlays() {
+    var atlas = document.getElementById("atlas");
+    var brk = document.getElementById("brk");
+    if (brk && !brk.hidden) {
+      brk.hidden = true;
+      var chevron = atlas ? atlas.querySelector(".atlas-stage--desktop .dial-open") : null;
+      if (chevron) { chevron.setAttribute("aria-expanded", "false"); chevron.textContent = "▾"; }
+    }
+    var sheet = document.getElementById("sheet");
+    if (sheet && !sheet.hidden) {
+      sheet.hidden = true;
+      var scrim = document.getElementById("sheet-scrim");
+      if (scrim) { scrim.hidden = true; }
+      var bar = atlas ? atlas.querySelector(".sb-bar") : null;
+      if (bar) { bar.setAttribute("aria-expanded", "false"); }
+    }
+  }
+
   function bindAtlas() {
     var atlas = document.getElementById("atlas");
     if (!atlas) { return; }
@@ -388,7 +447,9 @@
     var flashTimer = null;
 
     layoutAtlas();
-    window.addEventListener("resize", layoutAtlas);
+    // layoutAtlas() finds the stage by id every call, so one listener keeps
+    // working across a refresh that replaced the stage it first ran against.
+    once("atlas-resize", function () { window.addEventListener("resize", layoutAtlas); });
 
     function activeStage() {
       var stages = atlas.querySelectorAll(".atlas-stage");
@@ -512,11 +573,10 @@
       open.setAttribute("aria-expanded", show ? "true" : "false");
       open.textContent = show ? "▴" : "▾";
     }, true);
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") {
-        if (brk && !brk.hidden) { brk.hidden = true; var o = atlas.querySelector(".atlas-stage--desktop .dial-open"); if (o) { o.setAttribute("aria-expanded", "false"); o.textContent = "▾"; } }
-        closeSheet();
-      }
+    once("atlas-escape", function () {
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") { closeOverlays(); }
+      });
     });
     // keyboard: focusing a door points the needle at it
     atlas.addEventListener("focusin", function (e) {
@@ -573,8 +633,15 @@
       pill.addEventListener("click", function (e) { e.stopPropagation(); setOpen(panel.hidden); });
       var closeBtn = panel.querySelector(".qb-close");
       if (closeBtn) { closeBtn.addEventListener("click", function () { setOpen(false); }); }
-      document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape" && !panel.hidden) { setOpen(false); }
+      once("qb-escape", function () {
+        document.addEventListener("keydown", function (e) {
+          if (e.key !== "Escape") { return; }
+          var open = document.getElementById("qb-panel");
+          var tab = document.getElementById("qb-pill");
+          if (!open || open.hidden) { return; }
+          open.hidden = true;
+          if (tab) { tab.setAttribute("aria-expanded", "false"); tab.focus(); }
+        });
       });
     }
     // every Quantbot input (panel or sheet) answers the same honest line
@@ -607,8 +674,503 @@
     if (page === "index") { bindAtlas(); }
     if (page === "graveyard") {
       bindTabsFromHash();
-      window.addEventListener("hashchange", bindTabsFromHash);
+      once("hashchange", function () { window.addEventListener("hashchange", bindTabsFromHash); });
     }
+  }
+
+  // ----------------------------------------------------------- refreshing
+  /*
+   * The page re-reads its snapshots every REFRESH_MS and re-renders through
+   * pageMarkup() — the same pure function of (snapshots, now) the first render
+   * used — so the age text ticks on its own without any renderer knowing that
+   * time passes. Three rules govern a tick, and they are the whole design:
+   *
+   *   1. Never lose the reader's place. Everything the reader has touched is
+   *      captured by a key that is stable across renders (an element's id, or
+   *      the id it controls, or its data-tab / data-sheet / filter identity)
+   *      and put back afterwards. A piece of open state with NO such key means
+   *      the tick is skipped while it is open, rather than silently closed.
+   *   2. Never interrupt an interaction. A tick is skipped while the pointer
+   *      is down, while focus sits in a control, and while the tab is hidden —
+   *      a background tab stops polling entirely and resumes on visibilitychange.
+   *   3. Never show stale data as fresh. A tick whose fetch fails, or whose
+   *      snapshot no longer parses, leaves the last good render exactly where
+   *      it is and says so in the live indicator — which reports the PAGE'S
+   *      POLLING, never the data's age. The freshness banner remains the one
+   *      and only statement about how old the snapshot is.
+   *
+   * No spinner, no flash: a silent swap is correct, under reduced motion and
+   * otherwise. With no timers, or with `data-refresh="off"` on the body, none
+   * of this runs and the page is exactly what it was before D-153.
+   */
+
+  var LIVE_ID = "live-refresh";
+  var LIVE_PREFIX = "auto-refresh · ";
+
+  /** Controls whose focus means the reader is mid-interaction. */
+  var INTERACTIVE = {INPUT: true, TEXTAREA: true, BUTTON: true, SELECT: true};
+
+  /**
+   * Elements whose open/closed state is the reader's place on the page.
+   *
+   * This list is the backstop, NOT the rule. The rule is that anything an
+   * `aria-controls` points at is reader state, whatever it is called — the
+   * Data page's asset-class bars open a `.ac-body`, the scoreboard a
+   * `.row-body`, and a list of class names would have to grow with every page
+   * or silently stop restoring one. Only what no control names needs to be
+   * here.
+   */
+  var STATEFUL_CLASSES = ["row-body", "tabpanel", "sheet-body", "sheet", "scrim",
+    "qb-panel", "brk", "sb-row", "score", "dest", "filters"];
+
+  /** Elements whose visible text is behaviour, not render output. */
+  var TEXT_KEEP = ["dial-open"];
+
+  var refresh = {
+    page: null, host: null, names: null, files: null,
+    poll: null, clock: null,
+    lastOkMs: null, failed: false, paused: false, pointerDown: false
+  };
+
+  function hasClass(el, name) {
+    var classes = (el.getAttribute && el.getAttribute("class")) || "";
+    return (" " + classes + " ").indexOf(" " + name + " ") !== -1;
+  }
+
+  function setClass(el, name, on) {
+    var classes = ((el.getAttribute("class") || "").split(/\s+/)).filter(function (c) {
+      return c !== "" && c !== name;
+    });
+    if (on) { classes.push(name); }
+    el.setAttribute("class", classes.join(" "));
+  }
+
+  function anyClass(el, names) {
+    for (var i = 0; i < names.length; i++) { if (hasClass(el, names[i])) { return true; } }
+    return false;
+  }
+
+  function attr(el, name) {
+    var value = el.getAttribute(name);
+    return value === undefined ? null : value;
+  }
+
+  function stateful(el, controlled) {
+    if (attr(el, "aria-expanded") !== null
+      || attr(el, "aria-selected") !== null
+      || attr(el, "aria-pressed") !== null) { return true; }
+    var id = attr(el, "id");
+    if (id && controlled && controlled[id] === true) { return true; }
+    return anyClass(el, STATEFUL_CLASSES);
+  }
+
+  /** Every id some control on this page opens. See STATEFUL_CLASSES. */
+  function controlledIds(root) {
+    var ids = {};
+    eachElement(root, function (el) {
+      var controls = attr(el, "aria-controls");
+      if (controls) { ids[controls] = true; }
+    });
+    return ids;
+  }
+
+  /** The first `aria-controls` anywhere below this element, or "". */
+  function firstControls(el) {
+    var kids = el.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      var controls = attr(kids[i], "aria-controls");
+      if (controls) { return controls; }
+      var deeper = firstControls(kids[i]);
+      if (deeper) { return deeper; }
+    }
+    return "";
+  }
+
+  /**
+   * The key an element keeps across a re-render.
+   *
+   * An id is best, and an `aria-controls` value IS an id, so a disclosure
+   * button is keyed by the body it opens and the row around it by the button
+   * it contains. What is left is keyed by what it shows: a tab by its panel, a
+   * sheet body by its kind, a filter chip by its group and value, an Atlas door
+   * by its destination — scoped to its stage, because the desktop and phone
+   * compositions both draw the same seven doors.
+   *
+   * "" means the element cannot be put back. Rule 1 turns that into a skipped
+   * tick rather than a silently closed panel.
+   */
+  function stateKey(el, ctx) {
+    var id = attr(el, "id");
+    if (id) { return "#" + id; }
+    // the class comes along because two different controls can open the same
+    // panel — on the phone the scoreboard bar and the dial's chevron both name
+    // the sheet, and they do not share a pressed state
+    var controls = attr(el, "aria-controls");
+    if (controls) { return "@" + controls + ":" + (attr(el, "class") || ""); }
+    var dest = attr(el, "data-dest");
+    if (dest !== null) { return "dest:" + ctx.stage + ":" + dest; }
+    var key = attr(el, "data-key");
+    if (key !== null) {
+      return "filter:" + ctx.list + ":" + key + ":" + (attr(el, "data-val") || "");
+    }
+    var tab = attr(el, "data-tab");
+    if (tab !== null) { return "tab:" + tab + ":" + (attr(el, "class") || ""); }
+    var sheet = attr(el, "data-sheet");
+    if (sheet !== null) { return "sheet:" + sheet + ":" + (attr(el, "class") || ""); }
+    var owned = firstControls(el);
+    if (owned) { return "owns:" + owned; }
+    return "";
+  }
+
+  /**
+   * Walk the rendered markup, carrying what a key may need from above it: the
+   * enclosing filter group's list, and the Atlas stage a door belongs to.
+   */
+  function eachElement(el, fn, ctx) {
+    if (!el || el.nodeType !== 1) { return; }
+    var here = ctx || {list: "", stage: ""};
+    if (hasClass(el, "filters")) { here = {list: attr(el, "data-list") || "", stage: here.stage}; }
+    if (hasClass(el, "atlas-stage")) { here = {list: here.list, stage: attr(el, "id") || ""}; }
+    fn(el, here);
+    var kids = el.children || [];
+    for (var i = 0; i < kids.length; i++) { eachElement(kids[i], fn, here); }
+  }
+
+  /** Is this element open — i.e. is the reader using it right now? */
+  function inUse(el) {
+    if (attr(el, "aria-expanded") === "true") { return true; }
+    if (hasClass(el, "open") || hasClass(el, "on")) { return true; }
+    if (el.hidden === true) { return false; }
+    return anyClass(el, ["row-body", "tabpanel", "sheet-body", "sheet", "brk", "qb-panel"]);
+  }
+
+  /**
+   * Everything the reader has done to the markup, keyed for the next render.
+   *
+   * Deliberately NOT captured: the needle's angle and the hover lighting, which
+   * are pointer state that the next pointer move replaces anyway.
+   */
+  function captureState(root, doc) {
+    var state = {items: {}, texts: {}, values: {}, logs: {}, scrolls: {},
+      focus: "", scrollX: 0, scrollY: 0, unkeyed: 0};
+    var controlled = controlledIds(root);
+    eachElement(root, function (el, ctx) {
+      var key = stateKey(el, ctx);
+      if (key === "") {
+        if (inUse(el) && stateful(el, controlled)) { state.unkeyed += 1; }
+        return;
+      }
+      if (stateful(el, controlled)) {
+        state.items[key] = {
+          expanded: attr(el, "aria-expanded"),
+          selected: attr(el, "aria-selected"),
+          pressed: attr(el, "aria-pressed"),
+          sheet: attr(el, "data-sheet"),
+          label: attr(el, "aria-label"),
+          hidden: el.hidden === true,
+          open: hasClass(el, "open"),
+          on: hasClass(el, "on")
+        };
+      }
+      if (anyClass(el, TEXT_KEEP)) { state.texts[key] = el.textContent; }
+      if (attr(el, "id") === "sheet-title") { state.texts[key] = el.textContent; }
+      var tag = String(el.tagName || "").toUpperCase();
+      if ((tag === "INPUT" || tag === "TEXTAREA") && attr(el, "id")) {
+        state.values[attr(el, "id")] = el.value;
+      }
+      if (hasClass(el, "qb-log") && attr(el, "id")) {
+        state.logs[attr(el, "id")] = readLog(el);
+      }
+      if (attr(el, "id") && el.scrollTop) { state.scrolls[attr(el, "id")] = el.scrollTop; }
+    });
+    if (doc && doc.activeElement && attr(doc.activeElement, "id")) {
+      state.focus = attr(doc.activeElement, "id");
+    }
+    state.scrollX = scrollOf("scrollX");
+    state.scrollY = scrollOf("scrollY");
+    return state;
+  }
+
+  /** The Quantbot's conversation, as text — never as markup. */
+  function readLog(log) {
+    var out = {messages: [], scrollTop: log.scrollTop || 0};
+    var kids = log.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      out.messages.push({cls: attr(kids[i], "class") || "", text: kids[i].textContent});
+    }
+    return out;
+  }
+
+  function scrollOf(name) {
+    if (typeof window === "undefined" || !window) { return 0; }
+    return typeof window[name] === "number" ? window[name] : 0;
+  }
+
+  /** Put the reader back where they were. The inverse of captureState. */
+  function restoreState(root, state, doc) {
+    if (!state) { return; }
+    var groups = [];
+    eachElement(root, function (el, ctx) {
+      var key = stateKey(el, ctx);
+      if (key === "") { return; }
+      if (hasClass(el, "filters")) { groups.push(el); }
+      var item = state.items[key];
+      if (item) {
+        if (item.expanded !== null) { el.setAttribute("aria-expanded", item.expanded); }
+        if (item.selected !== null) { el.setAttribute("aria-selected", item.selected); }
+        if (item.pressed !== null) { el.setAttribute("aria-pressed", item.pressed); }
+        if (item.sheet !== null && attr(el, "data-sheet") !== null) {
+          el.setAttribute("data-sheet", item.sheet);
+        }
+        if (item.label !== null && attr(el, "aria-label") !== null) {
+          el.setAttribute("aria-label", item.label);
+        }
+        el.hidden = item.hidden;
+        setClass(el, "open", item.open);
+        setClass(el, "on", item.on);
+        if (item.on && hasClass(el, "dest")) { showSub(el); }
+      }
+      if (Object.prototype.hasOwnProperty.call(state.texts, key)) {
+        el.textContent = state.texts[key];
+      }
+      var id = attr(el, "id");
+      if (!id) { return; }
+      if (Object.prototype.hasOwnProperty.call(state.values, id)) { el.value = state.values[id]; }
+      if (Object.prototype.hasOwnProperty.call(state.logs, id)) { writeLog(el, state.logs[id]); }
+      if (Object.prototype.hasOwnProperty.call(state.scrolls, id)) {
+        el.scrollTop = state.scrolls[id];
+      }
+    });
+    // A filter group's chips are restored above; which rows that hides is
+    // derived, so it is recomputed rather than remembered.
+    groups.forEach(function (group) {
+      try { applyFilters(group); } catch (e) { /* a group with no list is a no-op */ }
+    });
+    if (state.focus && doc && typeof doc.getElementById === "function") {
+      var focusEl = doc.getElementById(state.focus);
+      if (focusEl && typeof focusEl.focus === "function") { focusEl.focus(); }
+    }
+    if (typeof window !== "undefined" && window && typeof window.scrollTo === "function") {
+      window.scrollTo(state.scrollX, state.scrollY);
+    }
+  }
+
+  /**
+   * A refresh is not a first load, so it must not replay the arrival (D-147).
+   *
+   * The CSS gives the Atlas, its stages, the doors and the hero map a one-shot
+   * entrance — `reveal`, and `door-in` staggered 50ms per door — and gives the
+   * breakdown, the sheet and the Quantbot panel a `pop` when they appear. All
+   * of that is keyed to the element existing, so a re-render replays it: the
+   * doors would fly in every thirty seconds. Since the CSS cannot know a swap
+   * from an arrival, the swap says so here, inline, on the markup it just put
+   * in place. A panel that is still closed keeps its pop, because the reader
+   * has not seen it yet and it should play when they open it.
+   *
+   * The decorative loops (the breathing ring and stars) are left alone; under
+   * prefers-reduced-motion the stylesheet has already switched them off.
+   */
+  var ENTRANCE_CLASSES = ["atlas", "atlas-stage", "dest", "arena-map"];
+  var POP_CLASSES = ["brk", "sheet", "qb-panel"];
+
+  function quietEntrances(root) {
+    eachElement(root, function (el) {
+      if (!el.style) { return; }
+      if (anyClass(el, ENTRANCE_CLASSES) || (anyClass(el, POP_CLASSES) && el.hidden !== true)) {
+        el.style.animation = "none";
+      }
+    });
+  }
+
+  /** A selected door on the phone shows its line; mirrors the click handler. */
+  function showSub(door) {
+    var kids = door.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      if (hasClass(kids[i], "sub")) { kids[i].hidden = false; }
+    }
+  }
+
+  /** Re-create the Quantbot's messages from text. No markup is ever replayed. */
+  function writeLog(log, saved) {
+    if (!saved || !saved.messages.length || !log.ownerDocument) { return; }
+    var doc = log.ownerDocument;
+    saved.messages.forEach(function (message) {
+      var node = doc.createElement("div");
+      node.className = message.cls;
+      node.textContent = message.text;
+      log.appendChild(node);
+    });
+    log.scrollTop = saved.scrollTop;
+  }
+
+  /**
+   * Why this tick must not happen, or "" if it may.
+   *
+   * Returned as a reason rather than a boolean because the live indicator
+   * says something different for "the reader is busy" than for "hidden tab".
+   */
+  function refreshBlockedBy(doc, pointerDown, root) {
+    if (!doc) { return "document"; }
+    if (doc.hidden === true) { return "hidden"; }
+    if (pointerDown === true) { return "pointer"; }
+    var el = doc.activeElement;
+    while (el && el.nodeType === 1) {
+      if (INTERACTIVE[String(el.tagName || "").toUpperCase()] === true) { return "focus"; }
+      el = el.parentNode;
+    }
+    if (root && captureState(root, doc).unkeyed > 0) { return "unrestorable"; }
+    return "";
+  }
+
+  /**
+   * Did this tick fail? A file that was readable and no longer parses is a
+   * failure; a file that has been absent all along is not (load() answers null
+   * for both, and the difference is what the previous good read saw).
+   */
+  function tickFailed(previous, next, names) {
+    if (!next || !names || !names.length) { return true; }
+    var readable = false;
+    for (var i = 0; i < names.length; i++) {
+      var name = names[i];
+      var now = next[name];
+      var before = previous ? previous[name] : undefined;
+      if (now !== null && now !== undefined) { readable = true; }
+      if (before !== null && before !== undefined && (now === null || now === undefined)) {
+        return true;
+      }
+    }
+    return !readable;
+  }
+
+  function ago(seconds) {
+    var s = Math.max(0, Math.round(seconds || 0));
+    if (s < 5) { return "just now"; }
+    if (s < 60) { return s + "s ago"; }
+    var m = Math.round(s / 60);
+    if (m < 60) { return m + "m ago"; }
+    return Math.round(m / 60) + "h ago";
+  }
+
+  /**
+   * What the live indicator says. It is about this page's polling and nothing
+   * else — never about how old the snapshot is, which is the freshness
+   * banner's job and is rendered from the snapshot itself.
+   */
+  function liveText(state) {
+    var mode = state && state.mode;
+    if (mode === "failed") {
+      return LIVE_PREFIX + "refresh failed — showing the last good snapshot";
+    }
+    if (mode === "paused") { return LIVE_PREFIX + "paused while you are using the page"; }
+    var age = ago(state && state.ageSeconds);
+    return LIVE_PREFIX + "live · " + (age === "just now" ? "just updated" : "updated " + age);
+  }
+
+  /** The indicator lives OUTSIDE #app, so a re-render never removes it. */
+  function liveNode(doc) {
+    var el = doc.getElementById(LIVE_ID);
+    if (el) { return el; }
+    var host = doc.getElementById("app");
+    if (!host || !host.parentNode) { return null; }
+    el = doc.createElement("p");
+    el.id = LIVE_ID;
+    el.className = "footnote live-refresh";
+    host.parentNode.appendChild(el);
+    return el;
+  }
+
+  function paintLive() {
+    if (typeof document === "undefined") { return; }
+    var el = liveNode(document);
+    if (!el) { return; }
+    var mode = refresh.failed ? "failed" : (refresh.paused ? "paused" : "live");
+    var age = refresh.lastOkMs === null ? 0 : (Date.now() - refresh.lastOkMs) / 1000;
+    el.setAttribute("data-refresh-state", mode);
+    el.textContent = liveText({mode: refresh.failed ? "failed" : (refresh.paused ? "paused" : "ok"),
+      ageSeconds: age});
+  }
+
+  /** One tick: fetch, decide, and either swap the markup or say why not. */
+  function refreshTick() {
+    if (!refresh.host) { return; }
+    var blocked = refreshBlockedBy(document, refresh.pointerDown, refresh.host);
+    if (blocked !== "") {
+      refresh.paused = (blocked !== "hidden");
+      paintLive();
+      return;
+    }
+    loadAll(refresh.names).then(function (files) {
+      if (tickFailed(refresh.files, files, refresh.names)) {
+        refresh.failed = true;
+        paintLive();
+        return;
+      }
+      // The fetch was asynchronous: the reader may have started something
+      // while it was in flight, so the interaction rules are asked again.
+      if (refreshBlockedBy(document, refresh.pointerDown, refresh.host) !== "") {
+        refresh.paused = true;
+        paintLive();
+        return;
+      }
+      var state = captureState(refresh.host, document);
+      var markup = pageMarkup(refresh.page, files, new Date().toISOString());
+      refresh.host.innerHTML = markup;
+      // Putting the reader back is best-effort: if it throws, the data on
+      // screen is still fresh and correct, so the tick is still a success —
+      // the loss is the reader's place, not the truth of the page.
+      try {
+        restoreState(refresh.host, state, document);
+        quietEntrances(refresh.host);
+      } catch (e) { /* the new markup stands, in its default state */ }
+      try { bind(refresh.page, refresh.host); } catch (e) { /* the markup stands */ }
+      refresh.files = files;
+      refresh.failed = false;
+      refresh.paused = false;
+      refresh.lastOkMs = Date.now();
+      paintLive();
+    }).catch(function () {
+      refresh.failed = true;
+      paintLive();
+    });
+  }
+
+  function stopTimers() {
+    if (refresh.poll !== null) { clearInterval(refresh.poll); refresh.poll = null; }
+    if (refresh.clock !== null) { clearInterval(refresh.clock); refresh.clock = null; }
+  }
+
+  function startTimers() {
+    stopTimers();
+    refresh.poll = setInterval(refreshTick, REFRESH_MS);
+    // the indicator's own clock: text only, no motion, and it stops with the tab
+    refresh.clock = setInterval(paintLive, 1000);
+  }
+
+  /**
+   * Start the loop. Absent timers, or `data-refresh="off"` on the body, and
+   * nothing here happens at all — no indicator, no listeners, no ticks.
+   */
+  function startRefresh(page, host, names, files) {
+    if (typeof setInterval !== "function" || typeof clearInterval !== "function") { return; }
+    if (document.body && document.body.getAttribute("data-refresh") === "off") { return; }
+    refresh.page = page;
+    refresh.host = host;
+    refresh.names = names;
+    refresh.files = files;
+    refresh.lastOkMs = Date.now();
+    document.addEventListener("pointerdown", function () { refresh.pointerDown = true; }, true);
+    document.addEventListener("pointerup", function () { refresh.pointerDown = false; }, true);
+    document.addEventListener("pointercancel", function () { refresh.pointerDown = false; }, true);
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden === true) {
+        stopTimers();   // a background tab does not poll
+      } else {
+        startTimers();
+        refreshTick();  // and catches up the moment it comes back
+      }
+    });
+    if (document.hidden !== true) { startTimers(); }
+    paintLive();
   }
 
   function start() {
@@ -622,6 +1184,7 @@
       host.innerHTML = pageMarkup(page, files, nowIso);
       body.setAttribute("data-ready", "1");
       try { bind(page, host); } catch (e) { /* behaviour is optional; the markup stands */ }
+      try { startRefresh(page, host, names, files); } catch (e) { /* so is refreshing */ }
     });
   }
 
@@ -636,7 +1199,17 @@
   var api = {
     SNAPSHOTS: SNAPSHOTS,
     PAGE_NEEDS: PAGE_NEEDS,
-    pageMarkup: pageMarkup
+    pageMarkup: pageMarkup,
+    // the refresh loop's decidable parts, so the suite can drive each rule
+    // directly instead of inferring it from a rendered page
+    REFRESH_MS: REFRESH_MS,
+    LIVE_ID: LIVE_ID,
+    captureState: captureState,
+    restoreState: restoreState,
+    refreshBlockedBy: refreshBlockedBy,
+    tickFailed: tickFailed,
+    liveText: liveText,
+    quietEntrances: quietEntrances
   };
   if (inNode) { module.exports = api; }
   globalThis.CapitolBoot = api;

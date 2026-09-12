@@ -52,6 +52,7 @@ Everything below is either DONE (with the decision or PR that proves it) or LEFT
 - ✅ Lifecycle: Cryochamber states, revival predicates, Warden (Phase 6 partial); Mentors draft-only (#64); allocator (#60).
 - ✅ Records: Supabase system-of-record, Slack alerts, MLflow trial counter, manifest linter.
 - ✅ The Capitol: seven pages faithful to the operator's canvases, fluid on every screen, layout screen in CI, motion done (D-141/D-146/D-147, PR #129). The Data page reads the **store itself** and groups feeds by asset class (D-149). Reads only; nothing on it can move capital.
+- ✅ The Capitol keeps itself current (D-153, 2026-09-12): the page re-renders every 30s through the same pure renderer — so the snapshot age ticks by itself — without losing an open row, tab, filter, chat or scroll position, skipping the tick while the reader is interacting or the tab is in the background, and holding the last good render (saying so in a separate live indicator) when a re-read fails. `tools/serve_capitol.py --every N` re-exports atomically into the directory it serves; the droplet's own 10-minute export timer is unchanged. Network surface unchanged: still one `fetch("./data/<name>.json")`.
 - ✅ Decisions that were blocking: district order D3 → D2 → D1 (D-143); equities data source (WRDS, closes D-007); crypto recorder disposition (D-144).
 
 **Left before "running on paper" — in order**
