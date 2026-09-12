@@ -126,6 +126,11 @@ def _write_world(root, repo_root, qc_reports):
     shutil.copytree(repo_root / "tests" / "lookahead", root / "tests" / "lookahead")
     (root / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy(repo_root / "docs" / "redteam-report.md", root / "docs" / "redteam-report.md")
+    # the WRDS licensed-dataset record, plus the machine-local artefact that
+    # proves the membership query runs — the world where D2's research data is
+    # fully readable, which no CI machine has (D-154)
+    shutil.copy(repo_root / "docs" / "wrds.md", root / "docs" / "wrds.md")
+    _write_d2_universe(root)
     (root / "tests" / "fillsim_validation").mkdir(parents=True, exist_ok=True)
     shutil.copy(
         repo_root / "tests" / "fillsim_validation" / "REPORT.md",
@@ -134,11 +139,42 @@ def _write_world(root, repo_root, qc_reports):
     return root
 
 
+
+def _write_d2_universe(root):
+    """District 2's membership table, with deliberately recognisable tickers.
+
+    The names are famous failures and one survivor precisely so that the
+    licence guard has something to catch: ``test_research_datasets.py`` asserts
+    none of them ever reaches ``datasets.json``. Coverage is counts and spans.
+    """
+    import pandas as pd
+
+    path = root / "data" / "d2" / "universe.csv.gz"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(
+        {
+            "venue": ["ALPACA"] * 4,
+            "symbol": ["ENRNQ", "LEHMQ", "WCOEQ", "AAPL"],
+            "listed_ts": pd.to_datetime(
+                ["1986-07-01", "1994-02-01", "1989-11-10", "1980-12-12"], utc=True
+            ),
+            "delisted_ts": pd.to_datetime(
+                ["2004-01-15", "2008-09-17", "2002-07-22", None], utc=True
+            ),
+        }
+    ).to_csv(path, index=False, compression="infer")
+    return path
+
+
 def _export(root, out_dir):
     context = ExportContext(
         repo_root=root,
         offline=False,
-        config=CapitolConfig(SUPABASE_URL="https://x.invalid", SUPABASE_SERVICE_KEY="k"),
+        config=CapitolConfig(
+            SUPABASE_URL="https://x.invalid",
+            SUPABASE_SERVICE_KEY="k",
+            WRDS_USERNAME="a-wrds-account",
+        ),
         client_factory=lambda cfg: FakeSupabaseClient(
             {"verdicts": VERDICT_ROWS, "trials": TRIAL_ROWS}
         ),

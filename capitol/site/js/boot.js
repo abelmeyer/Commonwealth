@@ -46,7 +46,8 @@
     "safeguards",
     "spend",
     "trials",
-    "registry"
+    "registry",
+    "datasets"
   ];
 
   var PAGE_NEEDS = {
@@ -55,7 +56,7 @@
     testing: ["meta", "tributes", "verdicts", "trials"],
     research: ["meta", "tributes", "verdicts", "registry"],
     graveyard: ["meta", "tributes", "verdicts", "registry"],
-    data: ["meta", "cornucopia", "recorder", "calibration", "fillsim", "safeguards", "spend", "trials"],
+    data: ["meta", "cornucopia", "recorder", "datasets", "calibration", "fillsim", "safeguards", "spend", "trials"],
     ledger: ["meta", "spend"],
     arenamap: ["meta", "arena_map", "cornucopia"],
     cockpit: ["meta", "cornucopia", "spend", "trials"],

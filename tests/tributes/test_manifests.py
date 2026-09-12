@@ -38,11 +38,24 @@ RULES_TEXT = {
         "Deepest venue impounds information first",
         "Thin venues follow; likely NOT tradeable after fees",
     ),
+    # H8's registered row names three limbs; T-0006 implements the first and
+    # says so. Quoting the whole row verbatim is what keeps a narrowing
+    # honest: a tribute may take one of the named limbs, never add one.
+    "kalshi_longshot_fade": (
+        "Retail lottery preference; slow updating vs. public nowcasts; segmented markets pricing the same event",
+        "Fade extremes; follow nowcast gaps; trade cross-market disagreement toward the deeper market",
+    ),
 }
 
 
-def test_expected_manifest_count():
-    assert len(MANIFESTS) == 4, f"expected the four slate drafts, found {MANIFESTS}"
+def test_every_manifest_is_a_registered_slate_draft():
+    """One map, one count. A new manifest lands here or fails — which is the
+    point: a tribute whose name is not a registered hypothesis has no
+    pre-registration behind it."""
+    assert len(MANIFESTS) == len(RULES_TEXT), (
+        f"expected one manifest per registered slate draft ({sorted(RULES_TEXT)}), "
+        f"found {[p.name for p in MANIFESTS]}"
+    )
 
 
 @pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.name)

@@ -1,0 +1,18 @@
+{
+  "data": {
+    "access": "licensed academic \u2014 research only, never traded",
+    "datasets": [],
+    "sentence": "queried at research time, never recorded \u2014 District 2 is paper-only by design"
+  },
+  "name": "datasets",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "note": "docs/wrds.md could not be read from this machine, so which research datasets are licensed is unknown here \u2014 NOT 'District 2 has no research data'",
+    "source": "fixture",
+    "status": "unavailable"
+  },
+  "schema_version": 1
+}

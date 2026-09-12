@@ -909,6 +909,185 @@ def build_registry(ctx: ExportContext) -> Snapshot:
     )
 
 
+
+# --------------------------------------------------------------------------
+# Research datasets — WRDS/CRSP, licensed to query and never recorded (D-154)
+# --------------------------------------------------------------------------
+
+#: RULES §1 fixes District 2's locked holdout for every tribute, and
+#: ``districts/d2/wrds_source.py`` refuses any read that touches it *before the
+#: SQL is sent* (D-142). It is a constant of the pre-registration, not a
+#: measurement, so it is stated rather than derived — and stating it on every
+#: dataset is the point: the page has to show that the window is refused at the
+#: source, not merely excluded afterwards.
+D2_HOLDOUT = {"district": "D2", "start": "2024-07-01", "end": "2026-06-30",
+              "refused_at_source": True}
+
+#: The licence line, verbatim, on every dataset. Short enough to sit in a row
+#: and unambiguous enough that nobody has to look it up.
+RESEARCH_ACCESS_LINE = "licensed academic — research only, never traded"
+
+#: Why there is no feed here, in the page's own words.
+RESEARCH_SENTENCE = (
+    "queried at research time, never recorded — District 2 is paper-only by design"
+)
+
+DATASET_READY = "ready"
+DATASET_LICENSED = "licensed"
+DATASET_UNAVAILABLE = "unavailable"
+
+#: The one dataset a local artefact can currently vouch for.
+#: ``universe_loader`` builds District 2's membership table from
+#: ``crsp.dsenames`` and nothing else (``WRDSEquityDataSource.listings``), so
+#: that table proves *that* query works and makes no claim about ``crsp.dsf``
+#: or ``crsp.dsedelist``. Claiming otherwise would be exactly the kind of
+#: inferred green this contract exists to prevent.
+_UNIVERSE_EVIDENCE_DATASET = "crsp.dsenames"
+
+
+def _dataset_entries(inventory: "Mapping[str, Any]") -> "list[dict]":
+    """One entry per licensed dataset, in the inventory's own order.
+
+    A library the doc names tables for becomes one dataset per table
+    (``crsp.dsf``, ``crsp.dsenames``, …) because that is the grain District 2
+    queries at and the grain a licence question is actually asked at; a library
+    the doc names no tables for stays one dataset. Anything the preflight did
+    not find is not licensed and is not here at all.
+    """
+    present = {name.lower() for name in inventory.get("present") or ()}
+    entries: "list[dict]" = []
+    for library in inventory.get("libraries") or ():
+        name = str(library.get("library") or "").lower()
+        if not name or name not in present:
+            continue
+        tables = [str(t) for t in (library.get("tables") or ())]
+        hypotheses = [str(h) for h in (library.get("hypotheses") or ())]
+        # a library on the pre-registered D2 slate carries D2's locked holdout
+        district = "D2" if hypotheses else ""
+        for dataset_id in ([f"{name}.{table}" for table in tables] or [name]):
+            entry = {
+                "id": dataset_id,
+                "label": dataset_id,
+                "library": name,
+                "what": str(library.get("what") or ""),
+                "used_for": str(library.get("who") or ""),
+                "access": RESEARCH_ACCESS_LINE,
+                "note": RESEARCH_SENTENCE,
+            }
+            if district:
+                entry["district"] = district
+                entry["holdout"] = dict(D2_HOLDOUT)
+            if hypotheses:
+                entry["hypotheses"] = list(hypotheses)
+            entries.append(entry)
+    return entries
+
+
+def build_datasets(ctx: ExportContext) -> Snapshot:
+    """The research data District 2 may query but never records (D-142, D-154).
+
+    Equities has no feed and never will: CRSP is not a tape we run, it is a
+    library we hold a reader's card for, and the card says research only. So
+    this snapshot answers a different question from ``recorder.json`` — not
+    "what is arriving?" but "what are we licensed to ask for, and what can this
+    machine prove it can ask?".
+
+    Three per-dataset states, kept apart for the same reason the envelope keeps
+    ``empty`` and ``unavailable`` apart:
+
+    * ``ready`` — a local artefact on THIS machine proves the query runs.
+    * ``licensed`` — the licence is real and credentials are configured here,
+      but nothing has been pulled yet.
+    * ``unavailable`` — no credentials on this machine, so we could not look.
+      CI and the droplet live here, and that must not read as "not licensed".
+
+    **Not one CRSP row, ticker or permno may appear in this file.** It is
+    published. Coverage is counts and date spans computed by
+    ``local_sources.read_d2_universe_summary``, which has no code path that
+    returns a row; ``tests/capitol/test_research_datasets.py`` builds this
+    snapshot over a table of recognisable tickers and asserts none of them
+    reaches the JSON.
+    """
+    source = f"{local_sources.WRDS_DOC_PATH} (the licensed-library record) + local research artefacts"
+    empty_data = {"datasets": [], "access": RESEARCH_ACCESS_LINE, "sentence": RESEARCH_SENTENCE}
+    try:
+        inventory = local_sources.read_wrds_inventory(ctx.repo_root)
+    except SourceUnavailable as exc:
+        return _unavailable(
+            "datasets",
+            source,
+            f"{exc}. Absence here means 'we could not read which datasets are licensed', "
+            "NOT 'District 2 has no research data'.",
+            empty_data,
+        )
+
+    entries = _dataset_entries(inventory)
+    if not entries:
+        return Snapshot(
+            name="datasets",
+            status=STATUS_EMPTY,
+            rows_key="datasets",
+            source=source,
+            data=empty_data,
+            note=(
+                "the WRDS inventory was read and records no licensed library yet. Fills when "
+                "`python tools/check_wrds_access.py` has run on the machine with the account "
+                "and its Present/Absent verdict is written into docs/wrds.md."
+            ),
+        )
+
+    # Does this machine hold the artefact that proves the membership query runs?
+    universe: "Optional[Mapping[str, Any]]" = None
+    universe_note = None
+    try:
+        universe = local_sources.read_d2_universe_summary(ctx.repo_root)
+    except SourceUnavailable as exc:
+        universe_note = str(exc)
+
+    configured = ctx.config.wrds_configured()
+    no_credentials_note = (
+        "licensed, but no WRDS credentials are configured on this machine, so we could not "
+        "look. This is the expected state in CI and on the droplet — it means 'not looked at "
+        "here', NOT 'not licensed'."
+    )
+    for entry in entries:
+        proves_it = entry["id"] == _UNIVERSE_EVIDENCE_DATASET
+        if proves_it and universe is not None:
+            entry["status"] = DATASET_READY
+            entry["coverage"] = dict(universe)
+            entry["evidence"] = local_sources.D2_UNIVERSE_PATH
+        elif not configured:
+            # No credentials is the *prior* fact: without them nothing here
+            # could have been pulled, so the missing artefact is a consequence
+            # and not the reason. Reporting the missing file instead would drop
+            # the one sentence that keeps "we could not look from this machine"
+            # apart from "this dataset is not licensed".
+            entry["status"] = DATASET_UNAVAILABLE
+            entry["status_note"] = no_credentials_note
+        else:
+            entry["status"] = DATASET_LICENSED
+            entry["status_note"] = (
+                universe_note + "." if proves_it and universe_note else
+                "licensed and credentials are configured on this machine; nothing has been "
+                "pulled to a local artefact yet."
+            )
+
+    data = {
+        "datasets": entries,
+        "access": RESEARCH_ACCESS_LINE,
+        "sentence": RESEARCH_SENTENCE,
+    }
+    recorded = inventory.get("recorded_date")
+    return Snapshot(
+        name="datasets",
+        status=STATUS_LIVE,
+        rows_key="datasets",
+        source=source,
+        data=data,
+        as_of=f"{recorded}T00:00:00Z" if recorded else None,
+    )
+
+
 #: Every source-fed builder, in the order the CLI reports them. ``arena_map``
 #: and ``meta`` are derived from these and are built last, by the runner.
 BUILDERS: "Sequence[Callable[[ExportContext], Snapshot]]" = (
@@ -922,4 +1101,5 @@ BUILDERS: "Sequence[Callable[[ExportContext], Snapshot]]" = (
     build_safeguards,
     build_spend,
     build_registry,
+    build_datasets,
 )

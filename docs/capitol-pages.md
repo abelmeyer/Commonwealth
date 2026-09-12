@@ -39,6 +39,33 @@ remains the fallback on a machine that cannot see the store, and says so. **Equi
 with no feed on purpose**: there is no recorder for D2 and there should not be one — WRDS is queried when
 a study runs — and the honest-empty rule says the class must still appear and state that.
 
+**The Data page, amended again 2026-09-12 (D-154): equities shows its research datasets.** Where the
+other classes show feeds, equities shows what District 2 holds an academic licence to *query* — read
+from the new `datasets.json` snapshot, which is built from `docs/wrds.md`'s own library table and the
+Present/Absent verdict its preflight wrote. The class bar carries a **RESEARCH** tag (a calm violet
+marker, deliberately not one of the health colours) whose title says what it means: *this data is
+queried for research and is never traded on*. Its state word is its own — **"not recorded"** — because
+a research class is neither recording nor silent, and a health word would be a claim about a feed that
+does not exist; `viewmodel.js` gives it that word directly instead of running `classHealth`, so it never
+enters the recording health counts and is unaffected by whether the recorder can be read at all.
+Opening the bar lists each dataset with its label, state, coverage, licence line and the sentence that
+says it plainly: *queried at research time, never recorded — District 2 is paper-only by design*.
+
+Each dataset carries one of three states, kept apart for the same reason `empty` and `unavailable` are:
+**ready** (a machine-local artefact proves the query runs — today, the D2 membership table the universe
+loader writes), **licensed** (credentials are configured here and nothing has been pulled yet) and
+**could not look** (no WRDS credentials on this machine — the state in CI and on the droplet, and never
+a claim that the dataset is unlicensed). Every row also states the D2 holdout RULES §1 fixes
+(2024-07-01 → 2026-06-30), which `districts/d2/wrds_source.py` refuses *before any SQL is sent*.
+
+**Where the numbers come from, and what can never appear.** The WRDS licence is academic — research
+only, no redistribution (D-142) — and `datasets.json` is published. So coverage on this page is
+**counts and date spans exclusively**: listing intervals, distinct tickers, how many carry a delisting
+date, and the first and last listing dates. **No CRSP row, ticker, symbol or permno appears anywhere on
+this page or in the snapshot behind it**, the schema closes the `coverage` object so an added key cannot
+smuggle an identifier through, and `tests/capitol/test_research_datasets.py` builds the snapshot over a
+table of recognisable tickers and asserts none of them reaches the JSON.
+
 **Every page updates itself, amended 2026-09-12 (D-153).** The operator opened the Capitol,
 read "snapshot 31 minutes ago" and asked for a page that keeps up on its own. It now does, on
 both halves. In the browser, `boot.js` re-reads the page's snapshot files every **30 seconds**
@@ -138,12 +165,26 @@ readable at 30px.
    paper in separate sections, never one table.
 2. **Attribution per fill** (SPEC §12): predicted vs realized for gross alpha, fees, slippage,
    funding, net — every gap with its written explanation. This is the flagship artifact.
-3. **All-time / all transactions** with filters (strategy, district, live/paper, date range) — the
-   page the scoreboard button opens (operator).
+3. **All-time / all transactions** with filters (strategy, district, **asset class**, live/paper,
+   date range) — the page the scoreboard button opens (operator). The asset-class group was added
+   2026-09-12 (D-154) so this page and the Data page name the world identically: its options come
+   from the same `asset_classes` table in `rules.js`, via the exported `assetClassFor(venue,
+   channel)` that the Data page's feed grouping also calls — one mapping, two callers. Its filter
+   *values* are the class ids that function returns, not the display labels, so a transaction row
+   can be tagged straight from it with nothing in between to drift. **District and asset class are
+   separate axes and are labelled so they cannot be read as one** (a district is an organisational
+   unit; an asset class is what is traded — D3 is prediction markets *today*, which is not the same
+   claim). Equities carries the RESEARCH tag here too, because nothing traded will ever appear under
+   it. The rail describes the world, so every declared class shows in all three data worlds; there
+   are no transaction rows yet (no pod is live), so the rail is operable but filters nothing, and
+   the row-side `data-class` attribute belongs to whoever builds the transaction row renderer.
 4. Risk: limits vs usage (gross, per-name, daily loss), staleness state, kill-switch state,
    reconciliation status — displayed, never controllable from here.
 5. Equity curve, live vs paper as two charts (one axis each; never dual-axis).
-**Empty**: "No pod is live. First pod arms after Phase 4 acceptance (human-approved, D-016)."
+**Empty**: "No pod is live. First pod arms after Phase 4 acceptance (human-approved, D-016)." That
+sentence is the *nothing-exists-at-all* state; "transactions exist but none matches this filter" is a
+different fact and gets its own line (`.sb-empty--filter`, written by `applyFilters`), so the two are
+never blurred.
 
 ## 3. Testing — the Arena & the Gauntlet — `testing.html` (BUILT 2026-09-10, D-141; `gauntlet.html` kept as a legacy view)
 
