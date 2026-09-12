@@ -1492,7 +1492,9 @@ body[data-page="arenamap"] .page-sub { display: none; }
 .alertchip--unavailable .alertchip-dot { background: var(--tone-unavailable); }
 .alertchip--warn { border-color: rgba(226, 168, 63, 0.45); }
 .alertchip--bad { border-color: rgba(226, 99, 95, 0.55); }
-.alertchip--sm { padding: 4px 9px; font-size: 10.5px; gap: 6px; }
+/* 11px is the floor the whole site holds to (D-140): the compact chip gets
+   its size back from padding and letter-spacing, never from type. */
+.alertchip--sm { padding: 4px 9px; font-size: 11px; letter-spacing: 0.01em; gap: 6px; }
 .topbar-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .wordmark .alertchip { margin-top: 6px; }
 .ptop .alertchip { flex: 0 0 auto; }
