@@ -870,19 +870,34 @@ and the refusal is the signal to look.
 
 ## Look at the Capitol on the home node
 
-Serves the freshly exported snapshots on <http://localhost:8765/>. The first
-line frees the port if an earlier session left a server on it — without it the
-new server dies with `Address already in use` and **the browser keeps showing
-the older page**, which is what happened on 2026-09-10. The exporter writes
-straight into `capitol/site/data/` (`--out`), the directory the pages fetch
-from; that directory's own `.gitignore` keeps every snapshot out of git. The
-earlier `ln -sfn` route is gone: `capitol/site/data/` is a real tracked
-directory, so the link landed *inside* it and every page fetched a 404 and
-showed "could not read" everywhere (2026-09-12). The server is
-`tools/serve_capitol.py`, not `python3 -m http.server`: it answers every
-request with `Cache-Control: no-store`, because Safari kept running a cached
-`boot.js` across reloads and showed the old scaled-frame Atlas an hour after
-the fluid one had been pulled (2026-09-12, D-147). Ctrl-C stops it.
+Serves the snapshots on <http://localhost:8765/> and keeps re-exporting them
+while it runs, so the page you leave open stays current. The first line frees
+the port if an earlier session left a server on it — without it the new server
+dies with `Address already in use` and **the browser keeps showing the older
+page**, which is what happened on 2026-09-10. The exporter writes straight into
+`capitol/site/data/`, the directory the pages fetch from; that directory's own
+`.gitignore` keeps every snapshot out of git. The earlier `ln -sfn` route is
+gone: `capitol/site/data/` is a real tracked directory, so the link landed
+*inside* it and every page fetched a 404 and showed "could not read" everywhere
+(2026-09-12). The server is `tools/serve_capitol.py`, not `python3 -m
+http.server`: it answers every request with `Cache-Control: no-store`, because
+Safari kept running a cached `boot.js` across reloads and showed the old
+scaled-frame Atlas an hour after the fluid one had been pulled (2026-09-12,
+D-147). Ctrl-C stops it.
+
+`--every 600` (D-153) re-runs the exporter once at startup and then every ten
+minutes, into the directory being served — so there is no separate export step
+any more. **Three clocks are involved and they are independent.** The recorder
+on the droplet writes the tape continuously. The *export* turns that tape into
+the JSON files: every 10 minutes on the droplet (`commonwealth-capitol-export.timer`,
+untouched by this flag) and, with `--every 600`, every 10 minutes here as well.
+The *page* re-reads whichever files are on its own server every 30 seconds and
+re-renders, which is what makes the "snapshot N minutes ago" line count up by
+itself instead of freezing at whatever it said when you opened the tab. A page
+can never be fresher than the last export, so matching the two cadences is the
+point; a smaller `--every` only costs exporter runs, it does not make the tape
+newer. Each export prints one line saying what it wrote, or why it failed —
+and a failed export keeps the last good snapshot and keeps serving it.
 
 `--recorder-url` is what makes the Data page truthful on this machine
 (D-149). The recorder's tape and the nightly reports live on the droplet;
@@ -890,10 +905,10 @@ without the flag your laptop can only report its own empty store and its own
 August reports. With it, the droplet's `recorder.json` and `cornucopia.json`
 are fetched over the tailnet and shown as they are there — and if the droplet
 cannot be reached, the local files stand and say so in words. Drop the flag
-if you are off the tailnet.
+if you are off the tailnet. On the **home node**:
 
 ```
-cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export --out capitol/site/data --recorder-url http://commonwealth-recorder.tail9df440.ts.net/data && python tools/serve_capitol.py 8765
+cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python tools/serve_capitol.py 8765 --every 600 --recorder-url http://commonwealth-recorder.tail9df440.ts.net/data
 ```
 
 ## Run the Capitol's layout screen (D-147)
