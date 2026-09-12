@@ -402,3 +402,53 @@ def test_the_new_checks_are_all_blocking(tmp_path):
 
     for name in ("check_recorder_feeds", "check_tribute_tape", "check_audit_credentials"):
         assert required_by_name.get(name) is True, f"{name} is not load-bearing"
+
+
+# --- the Supabase expectation: registration vs the deferred phases -----------
+#
+# D-148 established on the record that none of the six unapplied migrations
+# blocks a registration or a verdict write. The first version of this check
+# derived its expectation from every migration file and STOPped on five
+# Phase 5-7 tables — a preflight contradicting its own project's decision, and
+# an operator told to apply migrations deliberately deferred.
+
+def _supabase_probe(monkeypatch, absent):
+    """Drive check_supabase with credentials and a scripted table probe."""
+    import tools.preflight_first_trial as P
+
+    class _Config:
+        supabase_url = "https://example.supabase.co"
+        supabase_service_key = "service-key-never-printed"
+
+    import intake.config
+    monkeypatch.setattr(intake.config, "IntakeConfig", lambda *a, **k: _Config())
+    monkeypatch.setattr(
+        P, "expected_tables",
+        lambda _dir: list(P.REGISTRATION_TABLES) + ["pods", "allocations", "regime_readings"],
+    )
+    monkeypatch.setattr(
+        P, "_http_get_status",
+        lambda url, headers: 404 if any(f"/{t}?" in url for t in absent) else 200,
+    )
+    return P
+
+
+def test_missing_later_phase_tables_are_a_caveat_not_a_stop(monkeypatch, tmp_path):
+    P = _supabase_probe(monkeypatch, absent=["pods", "allocations", "regime_readings"])
+    result = P.check_supabase(_context(tmp_path))
+    assert result.status == P.WARN, "the deferred Phase 5-7 tables must not block trial #1"
+    assert "later-phase" in result.headline
+    assert result.data["blocking_absent"] == []
+    assert set(result.data["deferred_absent"]) == {"pods", "allocations", "regime_readings"}
+
+
+def test_a_missing_registration_table_still_stops_the_run(monkeypatch, tmp_path):
+    P = _supabase_probe(monkeypatch, absent=["verdicts"])
+    result = P.check_supabase(_context(tmp_path))
+    assert result.status == P.STOP, "a table the registration itself writes is blocking"
+    assert result.data["blocking_absent"] == ["verdicts"]
+
+
+def test_a_complete_schema_passes(monkeypatch, tmp_path):
+    P = _supabase_probe(monkeypatch, absent=[])
+    assert P.check_supabase(_context(tmp_path)).status == P.OK
