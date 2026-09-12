@@ -511,5 +511,7 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   anchors, overlaps, overflow, sub-11px, duplicate ids, errors) as CI job `capitol-layout` — its first run
   found ten faults at 1024px and in the could-not-read world, all fixed; restrained motion (eased hovers,
   lit spoke + grown dot on the hovered door, doors settle in 50ms apart, ring and stars breathe, all off
-  under reduced motion). Operator approved the wiring plan and asked for the PR. **Next:** PR opened;
-  wiring phase in plan mode (D2 universe loader from CRSP → C25 → exporter ⊘ fields → trial #1 end to end).
+  under reduced motion). Operator approved the wiring plan and asked for the PR. **PR #129 opened**
+  (https://github.com/abelmeyer/Commonwealth/pull/129), session watching its CI. **Next:** wiring phase in
+  plan mode (D2 universe loader from CRSP → C25 → exporter ⊘ fields → trial #1 end to end); after the merge
+  the operator runs the D-144 VPS block.
