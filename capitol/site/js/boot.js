@@ -104,7 +104,8 @@
       parts.push('<div class="atlas-below">');
       parts.push(guard("Provenance", function () { return R.provenanceFooter(files.meta); }));
       parts.push("</div>");
-      parts.push(R.quantbot());
+      // the Quantbot lives inside the stages here (the desktop panel, the
+      // phone pill and sheet); a page-level copy would duplicate its ids
       return parts.join("");
     }
 
@@ -316,6 +317,18 @@
       var w = parseFloat(stage.getAttribute("data-w"));
       var h = parseFloat(stage.getAttribute("data-h"));
       var k = phone ? vw / w : Math.min(vw / w, vh / h, 1.2);
+      if (phone) {
+        // The canvas's phone stage is one 844px screen. A shorter phone
+        // gets a shorter stage rather than a pill below the fold, and a
+        // stage never shorter than its doors plus the pill's thumb zone.
+        var need = 0, dests = stage.querySelectorAll(".dest .lab");
+        Array.prototype.forEach.call(dests, function (lab) {
+          var bottom = parseFloat(lab.style.top) + lab.offsetHeight;
+          if (bottom > need) { need = bottom; }
+        });
+        h = Math.max(need + 92, Math.min(h, Math.floor(vh / k)));
+      }
+      stage.style.height = h + "px";
       stage.style.transform = "scale(" + k + ")";
       stage.style.marginLeft = Math.max(0, (vw - w * k) / 2) + "px";
       stage.setAttribute("data-k", String(k));

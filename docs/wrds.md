@@ -51,6 +51,11 @@ fine for backtests, useless for trading), and anything outside the licence.
 ## What we can do with it, in order
 
 1. **Run `tools/check_wrds_access.py`** (block below) — the inventory decides the rest.
+   *Done 2026-09-12 on the home node:* `WRDS: connected`, 334 libraries visible. Present: `crsp`,
+   `comp`, `ibes`, `ff`, `tfn`, `wrdssec`, `taqmsec`, `optionm`, `trace`. Absent: `audit`. Read probe
+   `crsp.dsf` on 2023-01-03 → 9,493 rows. **Verdict: READY FOR D2 RESEARCH.** So every dataset the
+   slate's hypotheses need is licensed — including intraday TAQ and OptionMetrics, which were the
+   two in doubt — and nothing on the D2 path needs to be bought.
 2. **Point District 2 at CRSP.** `districts/d2/wrds_source.py` implements the `EquityDataSource`
    seam D-007 left open: `listings()` from `crsp.dsenames` (common shares, three major exchanges,
    survivorship-safe intervals), `daily_bars()` from `crsp.dsf` in the D2 bar schema, `delistings()`

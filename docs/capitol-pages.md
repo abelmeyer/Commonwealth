@@ -14,12 +14,17 @@ design that starts from this brief ships. Every section below is a contract: wha
 the few things it must show, how it behaves, what it shows when the data does not exist yet, and
 where each number comes from.
 
-## Status (2026-09-10)
+## Status (2026-09-12)
 
-All seven pages are built (D-141) from the Claude Design project "The Commonwealth Atlas review",
-on real snapshots, inside the tested five-script architecture. The design files stay the visual
-reference; this document is now the record of what each page shows and where its numbers come
-from. To see them: run the exporter, then serve `capitol/site/` (docs/runbook.md § "The Capitol").
+All seven pages are **faithful ports** of their canvases in the Claude Design project "The
+Commonwealth Atlas review" (D-141 built them; D-146 re-cut each from its `*.dc.html` after the
+operator noticed the first build was an interpretation). Only three deviations are allowed and
+they are the same on every page: real snapshot numbers where the canvas had placeholders, the ⊘
+glyph where a figure is unavailable, and no text under 11px. The layout audit (16 pages × desktop
+1440 / phone 390 × empty, populated and unavailable worlds) is clean. **A visible change now starts
+in the canvas and is then ported** — the canvases are the visual spec; this document is the record
+of what each page shows and where each number comes from. To see them: run the exporter, then serve
+`capitol/site/` (docs/runbook.md § "Look at the Capitol on the home node").
 
 ## How the hand-off works
 

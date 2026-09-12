@@ -140,7 +140,8 @@
 | ~~RULES.md holdout lock~~ | ✅ RESOLVED 2026-07-21 — holdout locked, RULES.md BINDING (D-027). Future RULES changes require a dated Amendment | — |
 | ~~D-006 / D-035 venue decision~~ | ✅ RESOLVED 2026-08-03 — **Kraken ratified (D-036)**; universe flipped to Kraken spot; SPEC v1.4. Old `docs/D-006-venue-analysis.md` superseded by D-034/D-035/D-036 | — |
 | **Restart the 72h recording run** | Nothing blocks it — venue decided, code ready, zero credentials. First run died on lid-close; the clock restarts from relaunch | **User** → on the home node: `git checkout main && git pull && python run_recorder.py` (keep the lid open / `caffeinate -is`) |
-| D-007 equity data source | Analysis DONE (EODHD ~$22/mo, docs/D-007-equity-data-analysis.md). **DEFERRED by the operator 2026-08-05 (D-063)** — off the active queue; D2 is not being built | **Nobody, for now.** Re-raise on the first D2/equities task (a D2 loader track, `config/d2_universe.yaml`, or any `district: D2` tribute); free-trial delisted-ticker check runs before any spend |
+| ~~D-007 equity data source~~ | ✅ RESOLVED 2026-09-12 — **WRDS/CRSP (D-142)**, academic licence, $0; preflight on the home node: 334 libraries, CRSP/Compustat/IBES/TAQ/OptionMetrics/TRACE present, `READY FOR D2 RESEARCH`. EODHD analysis superseded | — |
+| **Apply the trades-only recorder on the VPS (D-144)** | First run aborted on two hand-copied untracked files | **User** → re-run the block in docs/runbook.md § D-144 (moves the files aside first) and paste the verdict lines |
 | ~~London Strategic Edge free API key~~ | ✅ RESOLVED 2026-09-06 — key in the home-node `.env` (operator: "LSE key in") | — |
 | ~~Run the LSE probe~~ | ✅ DONE 2026-09-06 (D-134): DELISTED FAIL — D2 stays on D-007; LSE kept for the release calendar (C21) + fundamentals cross-check | — |
 | **Quantbot — Round 14 Track CB** (D-131) | Build work: exporter snapshot + Capitol page + proxy + Hermes profile + red-team test; mandate written (`docs/steward-mandate.md`) | **User** → launch a worker session from the Round 14 charter in `docs/parallel-tracks.md`, or tell the integrator to build it in-line |
@@ -484,3 +485,17 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   **Ledger** ported from `Ledger.dc.html` (three-column grid, gauge geometry r=104/20 ticks, the
   running-cost line with its items, the canvas's phone order). **Next:** Research, Data, Testing,
   Graveyard, Trading from their canvases; operator runs the WRDS, Capitol and VPS blocks.
+- **2026-09-12 (cont. 6)** — Operator: "finalize the visual layer; fix any errors; optimise the layout for
+  space on computer and mobile; then we wire up the rest." Research, Testing, Data, Graveyard and Trading
+  re-cut as faithful ports of their canvases (72589f3); the layout audit (16 pages × 1440/390 × three worlds:
+  console errors, sideways scroll, overflow, sub-11px text, duplicate ids) is clean; two real errors fixed —
+  the index emitted the Quantbot twice (duplicate ids, a second pill on short phones) and the phone Atlas
+  stage was a fixed 844px, so the pill sat below the fold on shorter phones (now fits the viewport, floored
+  at the doors + thumb zone) → **D-146**. Operator results pasted: WRDS preflight ✅ READY FOR D2 RESEARCH
+  (inventory in `docs/wrds.md`; D-007 row closed); Capitol block ✅ (pre-port pages seen, re-run needed);
+  VPS trades-only block ❌ untracked files → block re-issued. **Next (the wiring phase, plan mode first):**
+  (a) D2 universe loader from `crsp.dsenames` replacing the `config/d2_universe.yaml` fixture, written to
+  `data/`, never committed; (b) C25 — QC/Health treat a deliberately paused feed as `expected: false`;
+  (c) the exporter's remaining ⊘ fields wired to their sources so the pages fill as the system runs;
+  (d) trial #1 through Arena → gauntlet → MLflow → Capitol end to end; (e) PR for this branch when the
+  operator says so. Tests: capitol, capitol_site, districts, tools all green.

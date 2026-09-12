@@ -616,9 +616,22 @@ D-114 redeploy (unset `RECORDER_BOOK_MAX_DEPTH`, set
 of it is usable — and none of that is on the D3-live / D2-research path
 (D-143). Buy it when a book-dependent tribute is scheduled, not before.
 
-**Apply the trades-only recorder.** Run on the **home node**. Expected:
-`active`, then `[trades]` echoed from the deployed config, then a `Mem:` line.
+**Apply the trades-only recorder.** Run on the **home node**, **after this
+branch has merged to `main`** — the droplet tracks `main`, and `channels:
+[trades]` lives on the branch until then (run early, the echoed line reads
+`[l2_book, trades]`, which is the tell). Expected: `active`, then `[trades]`
+echoed from the deployed config, then a `Mem:` line.
+The block first moves two files aside: `tools/stream_window.py` and
+`tools/qc_clock_audit.py` were copied onto the droplet by hand on 2026-09-06
+(operator-log) and are now tracked on the branch, so `git pull` refuses to
+overwrite them (that refusal is what the 2026-09-12 run hit). They go to
+`/root/untracked/`, nothing is deleted, and the pulled copies are the same
+files.
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && systemctl enable --now commonwealth-recorder && systemctl restart commonwealth-recorder && sleep 5 && systemctl is-active commonwealth-recorder && grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels && free -m | head -2 && df -h / | tail -1'
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && mkdir -p /root/untracked && for f in tools/stream_window.py tools/qc_clock_audit.py; do if [ -f "$f" ] && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then mv "$f" /root/untracked/; fi; done; git pull --ff-only --quiet && systemctl enable --now commonwealth-recorder && systemctl restart commonwealth-recorder && sleep 5 && systemctl is-active commonwealth-recorder && grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels && free -m | head -2 && df -h / | tail -1'
 ```
+
+If it prints `error: Your local changes to the following files would be
+overwritten` instead, a tracked file was edited by hand on the droplet; paste
+the file names and a `git stash` block will be issued for exactly those.
