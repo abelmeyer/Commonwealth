@@ -18,6 +18,27 @@ related: [D-048, D-050, D-037, D-046, D-113, D-116]
 > **Exception, 2026-08-10: Round 13 below is LIVE** — the operator surfaced
 > the need (visual layer, D-118) and chose the path.
 
+## Round 15 — wiring, in parallel (LIVE, chartered 2026-09-12)
+
+Four workers, launched together on the operator's word ("can we get some parallel runs going for
+anything that is necessary to finish this project"). Each is based on the head of PR #130 and
+opens its own PR against `main`. **Every track owns a disjoint file set** — the one shared file
+is `DECISIONS.md`, where each worker appends its own reserved number at the end of the file and
+the integrator resolves the append-conflict at merge.
+
+| Track | Branch | Owns | Reserved |
+|---|---|---|---|
+| **W1 · the Capitol refreshes itself** — the page re-renders on a timer without losing the reader's place, and `tools/serve_capitol.py --every N` re-exports behind it, so "snapshot 31 minutes ago" stops being a number you have to refresh by hand | `claude/capitol-live-refresh` | `capitol/site/js/boot.js`, `tools/serve_capitol.py`, `tests/capitol_site/` | D-153 |
+| **W2 · WRDS shows up on the Data page, marked RESEARCH** — a `datasets.json` snapshot describing the data we hold a licence to *query* but never record, and the equities class rendering it with a RESEARCH tag. Counts and spans only: not one CRSP row may enter a published artefact (D-142) | `claude/data-page-research-datasets` | `capitol/export/`, `rules.js`/`viewmodel.js`/`render.js`, `capitol.css` | D-154 |
+| **W3 · the Warden's real dependencies** — `PredicateEvaluator` and `CryochamberRegistry` exist nowhere, so `flows.warden.default_dependencies()` cannot be built and no frozen tribute can revive for real. Fail-closed is the rule: a predicate whose reading is missing does not hold | `claude/warden-predicate-evaluator` | `lifecycle/`, `flows/warden.py`, `deploy/commonwealth-warden.*` | D-155 |
+| **W4 · trial #1 rehearsal** — walk `intake.register --dry-run` and `funnel.run --dry-run`, fix what they surface, complete `tools/preflight_first_trial.py`, and exercise the funnel's shape in CI on a fixture tribute so the real run spends its trial on the first try | `claude/trial-one-rehearsal` | `tools/preflight_first_trial.py`, `funnel/`, `intake/`, `tests/funnel|tools|intake` | D-156 |
+
+Boundaries that matter this round: W1 owns `boot.js` **except** the `SNAPSHOTS` and `PAGE_NEEDS`
+lists, which W2 edits to admit its new snapshot; W4 may not touch anything under `tributes/` (a
+registered manifest is a pre-registration artefact) and may not add a fake-LLM path into the
+gauntlet; no worker edits `RULES.md`, and the integrator keeps `SPEC.md`, `PROGRESS.md` and the
+`cornucopia/recorder|kalshi|qc` packages.
+
 ## Round 14 — the Quantbot (LIVE, chartered 2026-09-06, D-131)
 
 **Track CB — the Quantbot: Hermes as a read-only, citing chat over project state, inside the Capitol.**

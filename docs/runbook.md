@@ -442,16 +442,38 @@ How to read it:
 | `code=killed, status=9/KILL` + a kernel line naming the process | OOM on the 1 GB box (D-071) |
 | `another recorder (pid N) already holds` | a stale `data/recorder.pid` |
 
-The fix for the first case — the only one that is a single line — deletes the
-dead setting, restarts both units, waits past the 10-second hold-off, and
-prints what happened:
+**Confirmed on 2026-09-12**: the paste was the first case, word for word —
+`ValidationError … book_record_depth=10 exceeds book_max_depth=3`,
+`RECORDER_BOOK_MAX_DEPTH=3`, `channels: [trades]`, `NRestarts=429`,
+`SubState=auto-restart`, and `commonwealth-kalshi` `inactive`. It also showed
+**`/dev/vda1 24G 23G 256M 99%`** — the box that has already died of disk-full
+twice was 256 MB from doing it again, and a recorder cannot start into that
+even with a valid config.
+
+So the fix block does both, in one pass: it frees the two things that are
+always safe to free (the systemd journal, which had been absorbing 52,000
+crash-loop restarts, and the apt cache), then deletes the dead setting,
+restarts both units, waits past the 10-second hold-off, and prints what
+happened. `df` prints before and after, so the paste says how much the
+cleanup actually bought. `.env` is copied to `.env.bak` first. Run on the
+**home node**:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && sed -i "/^RECORDER_BOOK_MAX_DEPTH=/d" .env && systemctl restart commonwealth-recorder && systemctl enable --now commonwealth-kalshi && sleep 15; systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; systemctl show commonwealth-recorder -p NRestarts --value; tail -8 data/recorder.log; tail -4 data/kalshi.log'
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && df -h / | tail -1 && cp .env .env.bak && journalctl --vacuum-size=100M > /dev/null 2>&1 && apt-get -qq clean && sed -i "/^RECORDER_BOOK_MAX_DEPTH=/d" .env && systemctl restart commonwealth-recorder && systemctl enable --now commonwealth-kalshi && sleep 15; df -h / | tail -1; systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; systemctl show commonwealth-recorder -p NRestarts --value; tail -8 data/recorder.log; tail -4 data/kalshi.log'
 ```
 
-Expected: `active`, `active`, a restart count that stops climbing, and
-`added kraken: 3 symbols, channels=['trades']` in the recorder log.
+Expected: two `df` lines with the second one freer, then `active`, `active`,
+a restart count that stops climbing, and `added kraken: 3 symbols,
+channels=['trades']` in the recorder log.
+
+**Read the second `df` line before anything else.** Trades-only recording is
+about 2 MB a day (198,832 trades over 72 hours was 4.9 MB, D-144), so a
+couple of gigabytes free is comfortable for months — but if the cleanup
+freed little and the box is still near 99%, the store itself is the problem,
+not the log, and the next step is `tools/archive_store.py --cutoff <date>
+--archive --prune` (archive first, verify, then delete — never the other way
+round), **not** `tools/rebuild_store.py`, which copies the store and needs
+room for a second copy that does not exist.
 
 ## ⚠️ Did the OOM kill the recorder? (D-071)
 
