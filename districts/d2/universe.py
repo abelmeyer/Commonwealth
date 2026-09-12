@@ -70,6 +70,27 @@ class D2Universe:
     def from_listings(cls, venue: str, listings: Sequence[Listing]) -> "D2Universe":
         return cls(venue, listings)
 
+    @classmethod
+    def from_store(cls, path: "Path | str | None" = None) -> "D2Universe":
+        """The real CRSP membership table written by ``universe_loader``.
+
+        ``from_config`` reads the five-name illustrative fixture; this reads
+        ``data/d2/universe.csv.gz`` — every common-share listing interval
+        CRSP knows about, delisted names included. The file is gitignored and
+        machine-local by licence (D-142), so a missing one raises
+        ``FileNotFoundError`` naming the loader rather than falling back to
+        the fixture: a survivorship-safe universe must never silently become
+        a five-name toy.
+        """
+        from .universe_loader import DEFAULT_TABLE_PATH, frame_to_listings, read_table
+
+        frame = read_table(DEFAULT_TABLE_PATH if path is None else path)
+        listings = frame_to_listings(frame)
+        venues = {l.venue for l in listings}
+        if len(venues) > 1:
+            raise ValueError(f"universe table mixes venues {sorted(venues)}; expected exactly one")
+        return cls(venues.pop() if venues else "ALPACA", listings)
+
     @property
     def pit(self) -> PITUniverse:
         """The underlying ``cornucopia.loaders.PITUniverse`` (escape hatch for

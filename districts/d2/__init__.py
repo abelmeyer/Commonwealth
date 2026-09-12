@@ -4,9 +4,13 @@ Public surface:
 
 * ``D2District`` — the SPEC §4 ``District`` protocol implementation
   (district.py), composing everything below.
-* ``D2Universe`` / ``load_listings`` — PIT membership over
-  ``config/d2_universe.yaml``, wrapping ``cornucopia.loaders.PITUniverse``
-  (universe.py).
+* ``D2Universe`` / ``load_listings`` — PIT membership, wrapping
+  ``cornucopia.loaders.PITUniverse`` (universe.py): ``from_config`` reads the
+  five-name illustrative fixture in ``config/d2_universe.yaml``,
+  ``from_store`` the real CRSP table.
+* ``universe_loader`` — writes that real table once from CRSP to
+  ``data/d2/universe.csv.gz``, which is gitignored and stays on the machine
+  that pulled it (WRDS academic licence, D-142).
 * ``EquityDataSource`` / ``FixtureEquityDataSource`` — the D-007 seam: the
   interface a real survivorship-free data source implements, and today's
   deterministic fixture placeholder (datasource.py).
@@ -21,6 +25,7 @@ from .datasource import EquityDataSource, FixtureEquityDataSource
 from .district import D2District
 from .execute import PaperExecutionAdapter
 from .universe import D2Universe, load_listings
+from .universe_loader import LicenceViolation
 
 __all__ = [
     "D2CostModel",
@@ -28,6 +33,7 @@ __all__ = [
     "D2Universe",
     "EquityDataSource",
     "FixtureEquityDataSource",
+    "LicenceViolation",
     "NYSECalendar",
     "PaperExecutionAdapter",
     "load_listings",

@@ -645,6 +645,37 @@ ssh -i ~/.ssh/commonwealth root@64.225.31.215 'tailscale serve --http=80 off'
 The two setup blocks, the licence rules and the per-dataset two-timestamp mapping live in
 `docs/wrds.md`. Preflight: `python tools/check_wrds_access.py` on the home node.
 
+## Pull District 2's real universe from CRSP (D-152)
+
+Until this runs, District 2's universe is the five-name illustrative fixture in
+`config/d2_universe.yaml` — two survivors and three famous failures, there to
+prove the survivorship machinery works, not to be traded on. This block
+replaces it with the real thing: every common-share listing interval CRSP
+knows about on NYSE, AMEX and Nasdaq, **delisted names included**, which is
+the whole point — a universe built from today's survivors would make every
+backtest look better than the world was.
+
+It runs on the **home node**, because that is where the WRDS credentials live
+(`WRDS_USERNAME` in `.env`, the password only in `~/.pgpass`). The table it
+writes is licensed academic data: it goes to `data/d2/universe.csv.gz`, which
+is gitignored, and the writer refuses outright to write anywhere inside the
+repository that is not `data/`. It is this machine's copy, never committed and
+never shared — a second machine re-runs this block. The query takes a few
+minutes; nothing it prints is a data row, only counts and date spans.
+
+```
+cd ~/Commonwealth && git pull --ff-only && source .venv/bin/activate && python -m districts.d2.universe_loader
+```
+
+Expected: one `wrote data/d2/universe.csv.gz` line, then a summary reading
+roughly `N listing intervals · N distinct tickers · N with a delisting date ·
+first listed 1925-12-31 · last listed <recent>`. A count in the tens of
+thousands with a large delisted share is right; a few hundred means the query
+came back thin and is worth reporting back. If it fails with `the wrds package
+is not installed`, run `pip install -r requirements-wrds.txt` first; if it
+fails on credentials, `python tools/check_wrds_access.py` is the preflight that
+says which half is missing. Add `--dry-run` to count without writing.
+
 ## Update the home node to a branch (D-145) — `checkout` is not `pull`
 
 `git checkout <branch>` on a branch that **already exists locally** leaves it at
