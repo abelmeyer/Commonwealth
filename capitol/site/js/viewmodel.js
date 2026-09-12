@@ -1046,12 +1046,26 @@
       expected: ff.expected !== false, last_seen: text(ff.last_seen_utc), last_ms: seen,
       age_text: ageH === null ? MISSING : humanAge(ageH), state: state, source: "nightly"};
   }
-  function feedClass(f, classes) {
+  /**
+   * venue/channel → asset-class id, from the ONE table in rules.js.
+   *
+   * Exported because the Trading page's transaction filter classifies rows the
+   * same way the Data page classifies feeds (D-154). A second mapping is how
+   * the two pages would start naming the world differently, so there is one
+   * function and two callers.
+   */
+  function assetClassFor(venue, channel) {
+    var v = String(venue || "").toLowerCase();
+    var ch = String(channel || "");
+    var classes = RULES.asset_classes;
     for (var i = 0; i < classes.length; i++) {
       var c = classes[i];
-      if (c.venues.indexOf(f.venue.toLowerCase()) !== -1 || c.channels.indexOf(f.channel) !== -1) { return c.id; }
+      if (c.venues.indexOf(v) !== -1 || c.channels.indexOf(ch) !== -1) { return c.id; }
     }
     return "other";
+  }
+  function feedClass(f, classes) {
+    return assetClassFor(f.venue, f.channel);
   }
   /** The health word for a class, from its feeds' states (paused feeds do not count). */
   function classHealth(feeds, readable) {
@@ -1330,6 +1344,12 @@
   function trading(files) {
     var tr = tributes(files.tributes);
     var env = envelope(files.tributes, "tributes");
+    // The declared asset classes, from the same rules.js table the Data page
+    // groups feeds by. "other" is the Data page's catch-all for something
+    // unexpected turning up on the tape, not a class anything is traded in, so
+    // it is not offered here. A declared class with no transactions still
+    // appears — the rail describes the world, not today's rows.
+    var assetClasses = RULES.asset_classes.filter(function (c) { return c.id !== "other"; });
     return {
       tributes: tr,
       drafts: tr.cards.length,
@@ -1345,9 +1365,30 @@
         {label: "Funding", note: "carry and financing over the hold"},
         {label: "Net", note: "what actually reached the account", total: true}
       ],
+      // District and asset class are NOT the same axis and must not read as
+      // if they were. D3 happens to be prediction markets today and D1 crypto,
+      // but a district is an organisational unit and an asset class is what is
+      // being traded — the two compose, and either could change without the
+      // other. So both groups stay, the district group keeps its codes, and
+      // the class group carries full words plus a title that says which is
+      // which (D-154).
       filters: [
         {key: "strategy", label: "Strategy", opts: ["All", "Drafts (" + count(tr.cards.length) + ")"]},
-        {key: "district", label: "District", opts: ["All", "D1", "D2", "D3"]},
+        {key: "district", label: "District", hint: "organisational unit — not the asset class",
+         opts: ["All", "D1", "D2", "D3"]},
+        // `vals` are the filter values the rows will be tagged with; they are
+        // the class IDS from assetClassFor(), not the display labels, so a row
+        // can be tagged straight from that function with no translation step
+        // in between for the two to drift apart on.
+        {key: "class", label: "Asset class", hint: "what is traded — not the district",
+         opts: ["All"].concat(assetClasses.map(function (c) { return c.label; })),
+         vals: [""].concat(assetClasses.map(function (c) { return c.id; })),
+         // one entry per option, aligned by index, so the renderer can mark the
+         // research class without re-deriving anything
+         meta: [{}].concat(assetClasses.map(function (c) {
+           return {tag: c.kind === "research" ? c.tag : "",
+             tag_meaning: c.kind === "research" ? c.tag_meaning : ""};
+         }))},
         {key: "book", label: "Book", opts: ["All", "Live", "Paper"]},
         {key: "range", label: "Range", opts: ["All time", "30d", "7d"]}
       ],
@@ -1402,6 +1443,7 @@
     ledger: ledger,
     research: research,
     dataPage: dataPage,
+    assetClassFor: assetClassFor,
     gateCells: gateCells,
     testing: testing,
     graveyard: graveyard,

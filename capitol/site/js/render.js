@@ -1715,11 +1715,22 @@
       + '</p><span class="stamp">fills · ' + esc(vm.stamp) + "</span></div></div></section>");
 
     var filters = vm.filters.map(function (g) {
-      return '<div class="filtergroup"><span class="label">' + esc(g.label) + "</span>"
-        + '<div class="filters" data-list="tx-list">' + g.opts.map(function (o, i) {
+      var meta = Array.isArray(g.meta) ? g.meta : [];
+      return '<div class="filtergroup"><span class="label"'
+        + (g.hint ? ' title="' + esc(g.hint) + '"' : "") + ">" + esc(g.label) + "</span>"
+        + '<div class="filters" data-list="tx-list" aria-label="Filter transactions by '
+        + esc(g.label.toLowerCase()) + '">' + g.opts.map(function (o, i) {
+          var m = meta[i] || {};
+          // the research class is marked wherever it is named, so a reader
+          // never takes "Equities" here for something that will be traded
+          var tag = m.tag ? '<span class="actag actag--sm" title="' + esc(m.tag_meaning) + '">'
+            + esc(m.tag) + "</span>" : "";
+          // a group may set its own filter values (the class group uses ids);
+          // otherwise the label is the value, as every group did before
+          var val = Array.isArray(g.vals) ? g.vals[i] : (i === 0 ? "" : o);
           return '<button class="filter" type="button" aria-pressed="' + (i === 0 ? "true" : "false")
-            + '" data-key="' + (i === 0 ? "all" : esc(g.key)) + '" data-val="' + esc(i === 0 ? "" : o) + '">'
-            + esc(o) + "</button>";
+            + '" data-key="' + (i === 0 ? "all" : esc(g.key)) + '" data-val="' + esc(val) + '">'
+            + esc(o) + tag + "</button>";
         }).join("") + "</div></div>";
     }).join("");
     parts.push('<section class="sect">' + sectionHead("3", "All-time transactions", "ledger · " + vm.stamp)
@@ -1727,7 +1738,8 @@
       + '<div class="filterbar">' + filters + '<span class="grow"></span><span class="lcard-num">0 of 0 transactions</span></div>'
       + '<div class="txrow txrow--head"><div>Time</div><div>Strategy</div><div>District</div><div>Instrument</div>'
       + '<div>Book</div><div>Side</div><div class="r">Size</div><div class="r">Price</div><div class="r">Fees</div></div>'
-      + '<div id="tx-list"><div class="empty">' + stardot("faint") + "<p>" + esc(vm.sentence) + "</p>"
+      + '<div id="tx-list"><p class="sb-empty sb-empty--filter" hidden></p>'
+      + '<div class="empty">' + stardot("faint") + "<p>" + esc(vm.sentence) + "</p>"
       + '<span class="stamp">' + esc(vm.stamp) + "</span></div></div></div></section>");
 
     var limits = vm.limits.map(function (l) {

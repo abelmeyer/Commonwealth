@@ -143,12 +143,26 @@ readable at 30px.
    paper in separate sections, never one table.
 2. **Attribution per fill** (SPEC §12): predicted vs realized for gross alpha, fees, slippage,
    funding, net — every gap with its written explanation. This is the flagship artifact.
-3. **All-time / all transactions** with filters (strategy, district, live/paper, date range) — the
-   page the scoreboard button opens (operator).
+3. **All-time / all transactions** with filters (strategy, district, **asset class**, live/paper,
+   date range) — the page the scoreboard button opens (operator). The asset-class group was added
+   2026-09-12 (D-154) so this page and the Data page name the world identically: its options come
+   from the same `asset_classes` table in `rules.js`, via the exported `assetClassFor(venue,
+   channel)` that the Data page's feed grouping also calls — one mapping, two callers. Its filter
+   *values* are the class ids that function returns, not the display labels, so a transaction row
+   can be tagged straight from it with nothing in between to drift. **District and asset class are
+   separate axes and are labelled so they cannot be read as one** (a district is an organisational
+   unit; an asset class is what is traded — D3 is prediction markets *today*, which is not the same
+   claim). Equities carries the RESEARCH tag here too, because nothing traded will ever appear under
+   it. The rail describes the world, so every declared class shows in all three data worlds; there
+   are no transaction rows yet (no pod is live), so the rail is operable but filters nothing, and
+   the row-side `data-class` attribute belongs to whoever builds the transaction row renderer.
 4. Risk: limits vs usage (gross, per-name, daily loss), staleness state, kill-switch state,
    reconciliation status — displayed, never controllable from here.
 5. Equity curve, live vs paper as two charts (one axis each; never dual-axis).
-**Empty**: "No pod is live. First pod arms after Phase 4 acceptance (human-approved, D-016)."
+**Empty**: "No pod is live. First pod arms after Phase 4 acceptance (human-approved, D-016)." That
+sentence is the *nothing-exists-at-all* state; "transactions exist but none matches this filter" is a
+different fact and gets its own line (`.sb-empty--filter`, written by `applyFilters`), so the two are
+never blurred.
 
 ## 3. Testing — the Arena & the Gauntlet — `testing.html` (BUILT 2026-09-10, D-141; `gauntlet.html` kept as a legacy view)
 

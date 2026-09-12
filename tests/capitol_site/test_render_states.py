@@ -591,3 +591,80 @@ def test_the_data_page_classes_say_no_feed_in_the_empty_world_and_could_not_read
     assert "could not read" in unavailable
     assert "data/arctic/" in unavailable or "could not be parsed" in unavailable
     assert "could not read" not in empty
+
+
+# --------------------------------------------------------- the Trading rail
+
+@requires_node
+@pytest.mark.parametrize("world", WORLDS)
+def test_the_transaction_filter_rail_offers_every_declared_asset_class(world):
+    """The Trading page names the world the way the Data page does (D-154).
+
+    The rail describes the world, not today's rows: a declared asset class
+    appears whether or not anything has ever traded in it, in all three data
+    worlds, because whether a class exists is not a fact about the snapshot.
+    """
+    markup = render_world(world)["pages"]["trading"]
+    assert "Asset class" in markup
+    for value, label in (("prediction", "Prediction markets"), ("crypto", "Crypto"),
+                         ("equities", "Equities")):
+        assert f'data-key="class" data-val="{value}"' in markup, (world, value)
+        assert label in markup, (world, label)
+    # the rail is wired to the same list, and therefore the same existing
+    # applyFilters delegation, as every other group
+    assert markup.count('data-list="tx-list"') >= 5
+
+
+@requires_node
+def test_the_asset_class_filter_values_are_the_ids_the_shared_mapping_returns(populated_render):
+    """The filter value a row must carry is the id ``assetClassFor`` returns, so
+    a row can be tagged straight from that function. A label here would need a
+    translation step, and that step is where the two pages would drift apart."""
+    markup = populated_render["pages"]["trading"]
+    assert 'data-val="prediction"' in markup
+    assert 'data-val="Prediction markets"' not in markup
+
+
+@requires_node
+def test_district_and_asset_class_are_kept_as_separate_axes(populated_render):
+    """D3 is prediction markets today and D1 crypto, but a district is an
+    organisational unit and an asset class is what is traded. Both groups stay,
+    they compose, and neither is labelled so it could be read as the other."""
+    markup = populated_render["pages"]["trading"]
+    assert "District" in markup and "Asset class" in markup
+    # the district group still offers its codes, untouched
+    for code in ("D1", "D2", "D3"):
+        assert f'data-key="district" data-val="{code}"' in markup, code
+    # and each group says which axis it is
+    assert "organisational unit — not the asset class" in markup
+    assert "what is traded — not the district" in markup
+
+
+@requires_node
+@pytest.mark.parametrize("world", WORLDS)
+def test_the_equities_filter_carries_the_research_tag(world):
+    """Equities must never read as something that will be traded here: D2 is
+    paper-only by design and CRSP is research-licensed (D-142)."""
+    markup = render_world(world)["pages"]["trading"]
+    rail = markup.split("Asset class")[1]
+    equities = rail.split('data-val="equities"')[1]
+    assert "RESEARCH" in equities.split("</button>")[0]
+    assert "queried for research and is never traded on" in equities.split("</button>")[0]
+
+
+@requires_node
+@pytest.mark.parametrize("world", WORLDS)
+def test_a_filter_matching_nothing_can_say_so_apart_from_nothing_existing(world):
+    """Two different facts, and the page must not blur them.
+
+    "No pod is live, so there are no transactions at all" is the standing
+    empty state. "Transactions exist but none matches this filter" is a
+    statement about the filter. ``applyFilters`` already distinguishes them but
+    needs somewhere to write the second one; without this element the day
+    transactions arrive is the day the distinction silently stops existing.
+    """
+    markup = render_world(world)["pages"]["trading"]
+    tx = markup.split('id="tx-list"')[1]
+    assert 'class="sb-empty sb-empty--filter" hidden' in tx
+    # and the all-empty sentence is still the one shown today
+    assert "No pod is live" in tx
