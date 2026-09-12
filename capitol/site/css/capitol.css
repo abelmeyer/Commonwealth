@@ -1473,3 +1473,47 @@ body[data-page="arenamap"] .page-sub { display: none; }
   .dsrow { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .dsrow .r { justify-content: flex-start; }
 }
+
+/* --- the alert chip and board (D-158) -------------------------------------
+   The chip lives in the chrome on every page, desktop and phone, because a
+   card can be scrolled past and the operator asked to know without looking.
+   Its tone is the worst thing currently true; `unavailable` is its own tone,
+   never green, because a board that could not be read is not all clear. */
+.alertchip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--line-glass); background: var(--glass); backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px); text-decoration: none; color: var(--ink);
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.02em; white-space: nowrap;
+  transition: border-color 160ms ease, background 160ms ease; }
+.alertchip:hover, .alertchip:focus-visible { border-color: var(--accent); }
+.alertchip-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tone-empty); flex: 0 0 auto; }
+.alertchip--ok .alertchip-dot { background: var(--tone-ok); }
+.alertchip--warn .alertchip-dot { background: var(--tone-warn); }
+.alertchip--bad .alertchip-dot { background: var(--tone-bad); box-shadow: 0 0 0 4px rgba(226, 99, 95, 0.18); }
+.alertchip--unavailable .alertchip-dot { background: var(--tone-unavailable); }
+.alertchip--warn { border-color: rgba(226, 168, 63, 0.45); }
+.alertchip--bad { border-color: rgba(226, 99, 95, 0.55); }
+/* 11px is the floor the whole site holds to (D-140): the compact chip gets
+   its size back from padding and letter-spacing, never from type. */
+.alertchip--sm { padding: 4px 9px; font-size: 11px; letter-spacing: 0.01em; gap: 6px; }
+.topbar-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wordmark .alertchip { margin-top: 6px; }
+.ptop .alertchip { flex: 0 0 auto; }
+
+.alerts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.alert { border: 1px solid var(--line-glass); border-left-width: 3px; border-radius: 10px; padding: 12px 14px; background: var(--glass); }
+.alert--bad { border-left-color: var(--tone-bad); }
+.alert--warn { border-left-color: var(--tone-warn); }
+.alert-head { display: flex; align-items: center; gap: 8px; }
+.alert-title { font-family: var(--display); font-size: 14px; color: var(--ink); }
+.alert-where { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--tone-empty); }
+.alert-means { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }
+.alert-do { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink); }
+.alert-do-label { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-right: 4px; }
+.alert-detail { margin: 6px 0 0; padding-left: 18px; font-family: var(--mono); font-size: 11px; color: var(--tone-empty); }
+.alert-clear { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.alert-clear p { margin: 0; font-size: 13px; color: var(--ink-soft); }
+
+@media (max-width: 1200px) {
+  .alert-where { margin-left: 0; width: 100%; }
+  .alert-head { flex-wrap: wrap; }
+}

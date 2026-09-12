@@ -668,3 +668,56 @@ def test_a_filter_matching_nothing_can_say_so_apart_from_nothing_existing(world)
     assert 'class="sb-empty sb-empty--filter" hidden' in tx
     # and the all-empty sentence is still the one shown today
     assert "No pod is live" in tx
+
+
+# --- the alert board and its chip (D-158) ------------------------------------
+#
+# The operator's ask was "tell me something is wrong without me going to look".
+# So the chip has to be on every page in the chrome, and it must never read as
+# calm when the board could not be read.
+
+@requires_node
+def test_the_alert_chip_is_on_every_page_in_all_three_worlds():
+    for world in WORLDS:
+        pages = render_world(world)["pages"]
+        for name, html in pages.items():
+            assert "alertchip" in html, f"{world}/{name} has no alert chip"
+
+
+@requires_node
+def test_the_populated_world_says_needs_you_and_names_the_feed():
+    html = render_world("populated")["pages"]["data"]
+    assert "needs you" in html
+    assert "alertchip--bad" in html
+    assert "1 expected feed has gone quiet" in html
+    assert "kraken SOL-USD trades" in html
+    assert "runbook" in html, "an alert without somewhere to go gets ignored"
+
+
+@requires_node
+def test_the_atlas_carries_the_chip_on_desktop_and_on_the_phone():
+    html = render_world("populated")["pages"]["index"]
+    desk = html.split('atlas-stage--phone')[0]
+    phone = html.split('atlas-stage--phone')[1]
+    assert "alertchip" in desk, "the desktop Atlas must carry it"
+    assert "alertchip" in phone, "the phone Atlas must carry it too"
+    assert "alertchip--sm" in phone, "the phone chip is the compact one"
+
+
+@requires_node
+def test_an_unreadable_board_never_reads_as_all_clear():
+    html = render_world("unavailable")["pages"]["data"]
+    assert "could not read" in html.lower()
+    assert "alertchip--unavailable" in html
+    # the WORD the chip shows is never the calm one; the sentence may well say
+    # "which is NOT the same as all clear", and that is the point
+    assert 'class="alertchip-word">could not read<' in html
+    assert 'class="alertchip-word">all clear<' not in html
+
+
+@requires_node
+def test_the_empty_world_states_its_two_absences_rather_than_passing():
+    html = render_world("empty")["pages"]["data"]
+    assert "No audit has ever run" in html
+    assert "The store holds no feed at all" in html
+    assert 'class="alertchip-word">all clear<' not in html

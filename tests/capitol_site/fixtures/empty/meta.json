@@ -11,6 +11,12 @@
         "status": "empty"
       },
       {
+        "name": "alerts",
+        "note": "nothing has run here yet, so the board's two lines are both about absence",
+        "rows": 2,
+        "status": "empty"
+      },
+      {
         "name": "arena_map",
         "note": "no records anywhere yet \u2014 the season has not started",
         "rows": 0,

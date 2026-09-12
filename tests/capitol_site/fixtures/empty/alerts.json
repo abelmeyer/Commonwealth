@@ -1,0 +1,39 @@
+{
+  "data": {
+    "alerts": [
+      {
+        "do": "Install the QC timer: runbook \u00a7 \"Install the standing units on the droplet\".",
+        "id": "qc.never",
+        "means": "Nothing has checked the recorded data for gaps. The 72-hour acceptance is evidenced by these audits, not by the recorder being switched on.",
+        "severity": "warn",
+        "title": "No audit has ever run",
+        "where": "the droplet"
+      },
+      {
+        "do": "Start the recorder: runbook \u00a7 \"Restart the recorder\".",
+        "id": "recorder.stopped",
+        "means": "The recorder has never written here. Nothing is lost yet, and nothing is being captured either.",
+        "severity": "warn",
+        "title": "The store holds no feed at all",
+        "where": "the droplet"
+      }
+    ],
+    "clear_sentence": "",
+    "counts": {
+      "blocking": 0,
+      "warn": 2
+    },
+    "state": "warn"
+  },
+  "name": "alerts",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "note": "nothing has run here yet, so the board's two lines are both about absence",
+    "source": "fixture",
+    "status": "empty"
+  },
+  "schema_version": 1
+}

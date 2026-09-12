@@ -21,6 +21,7 @@ from capitol.export.arena_map import build_arena_map
 from capitol.export import remote
 from capitol.export.envelope import STATUS_LIVE, Snapshot, write_snapshot
 from capitol.export.provenance import build_provenance, parse_utc, utc_now_iso
+from capitol.export.alerts import build_alerts
 from capitol.export.snapshots import BUILDERS, ExportContext
 
 #: Bumped when the envelope or the file set changes shape. The site pins this;
@@ -41,6 +42,7 @@ SNAPSHOT_NAMES: "Tuple[str, ...]" = (
     "registry",
     "datasets",
     "arena_map",
+    "alerts",
     "meta",
 )
 
@@ -179,6 +181,7 @@ def export_all(
         built, remote_note = _adopt_remote(built, recorder_url, fetcher)
     by_name = {snapshot.name: snapshot for snapshot in built}
     built.append(build_arena_map(by_name, generated_at_utc))
+    built.append(build_alerts(by_name, generated_at_utc))
     built.append(build_meta(tuple(built), continuity_clock(by_name.get("cornucopia"))))
     snapshots = tuple(built)
 

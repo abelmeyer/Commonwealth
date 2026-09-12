@@ -67,6 +67,11 @@
         "name": "trials",
         "rows": 1,
         "status": "live"
+      },
+      {
+        "name": "alerts",
+        "rows": 2,
+        "status": "live"
       }
     ]
   },

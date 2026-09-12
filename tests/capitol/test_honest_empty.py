@@ -18,7 +18,7 @@ from capitol.export.runner import SNAPSHOT_NAMES
 
 #: Derived from the other snapshots and real on day one: the map exists, the
 #: index exists. Everything else must degrade.
-ALWAYS_LIVE = ("arena_map", "meta")
+ALWAYS_LIVE = ("arena_map", "alerts", "meta")
 
 
 def _documents(export):

@@ -5,6 +5,12 @@
     },
     "files": [
       {
+        "name": "alerts",
+        "note": "the snapshots this board is derived from could not be read on this machine, so it cannot say whether anything needs you \u2014 which is NOT the same as all clear",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
         "name": "arena_map",
         "note": "no snapshot could be assembled: every upstream source failed to read",
         "rows": 0,

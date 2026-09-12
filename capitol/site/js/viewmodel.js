@@ -861,6 +861,7 @@
       dests: destinations(files),
       board: scoreboard(files.tributes),
       fresh: freshness(files.meta, nowIso),
+      alerts: alerts(files),
       dial: {
         money: usd(money),
         money_tone: tone(money),
@@ -1146,6 +1147,42 @@
     };
   }
 
+  // ------------------------------------------------------------- alerts
+  //
+  // One question, asked on every page: does anything need the operator right
+  // now? `alerts.json` has already done the deriving (D-158); this turns it
+  // into the chip's word, tone and count. The one rule worth restating here:
+  // an unreadable board is `unknown`, never `clear` — "we could not look" and
+  // "nothing is wrong" are the two facts this project never collapses.
+
+  function alerts(files) {
+    var env = envelope(files && files.alerts, "alerts");
+    var data = env.data || {};
+    // `live` and `empty` both carry a real answer — the exporter emits live,
+    // and a world where nothing has run yet still says WHY in its own state.
+    // Only `unavailable` (or a malformed file) is "we could not look".
+    var readable = (env.state === "live" || env.state === "empty")
+      && typeof data.state === "string";
+    var state = readable ? data.state : "unknown";
+    var counts = data.counts || {};
+    var items = readable && Array.isArray(data.alerts) ? data.alerts : [];
+    return {
+      readable: readable,
+      state: state,
+      word: RULES.alert_words[state] || RULES.alert_words.unknown,
+      tone: RULES.alert_tones[state] || RULES.alert_tones.unknown,
+      blocking: Number(counts.blocking || 0),
+      warn: Number(counts.warn || 0),
+      count: items.length,
+      items: items,
+      sentence: readable
+        ? (state === "clear" ? RULES.alert_clear_sentence : "")
+        : RULES.alert_unknown_sentence,
+      note: env.note || "",
+      stamp: stampText("alerts", env)
+    };
+  }
+
   function dataPage(files, nowIso) {
     var corn = envelope(files.cornucopia, "cornucopia");
     var rec = envelope(files.recorder, "recorder");
@@ -1181,7 +1218,8 @@
           if (!byKey[key]) { byKey[key] = {label: key, feeds: []}; order.push(key); }
           byKey[key].feeds.push(f);
         });
-        groups = order.sort().map(function (k) { return {label: k, count: byKey[k].feeds.length, feeds: byKey[k].feeds}; });
+        groups = order.sort().map(function (k) { return {
+      label: k, count: byKey[k].feeds.length, feeds: byKey[k].feeds}; });
       } else {
         groups = mine.length ? [{label: "", count: mine.length, feeds: mine}] : [];
       }
@@ -1215,6 +1253,7 @@
     var meta = envelope(files.meta, "meta");
     var clock = isObject(meta.data.clock) ? meta.data.clock : {};
     return {
+      alerts: alerts(files),
       corn: corn,
       recorder: {state: rec.state, note: rec.note, as_of: text(rec.data.as_of), readable: recReadable},
       feed_source: feedSource,
@@ -1442,6 +1481,7 @@
     atlas: atlas,
     ledger: ledger,
     research: research,
+    alerts: alerts,
     dataPage: dataPage,
     assetClassFor: assetClassFor,
     gateCells: gateCells,

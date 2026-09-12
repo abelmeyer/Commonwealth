@@ -1,4 +1,4 @@
-# The Capitol snapshot contract — v1.3 (BINDING)
+# The Capitol snapshot contract — v1.4 (BINDING)
 
 *Written by the integrator 2026-08-11 so the exporter and the site can be
 built in parallel without drift. Both halves are written against THIS file.
@@ -69,6 +69,23 @@ Zone ids, in ring order: `cornucopia_feeds`, `arena`, `gauntlet`, `bench`,
 set, never hidden. **`filled` = a real record; `hollow` = a slot that does
 not exist yet (its `milestone` says what fills it); `accent` = touched in the
 last 24h.**
+
+### `alerts.json` (v1.4, 2026-09-12) — what needs a human
+
+Derived, like `arena_map.json`: it opens nothing and asks nobody, so the board
+and the pages it summarises can never disagree about the same fact. `data`
+carries `state` (`blocking` / `warn` / `clear` — the worst thing currently
+true), `counts`, and `alerts[]`, each with an `id`, a `severity`, a `title`,
+what it `means` in the operator's own language, what to `do` about it naming a
+runbook section, and `where` — the machine whose answer counts.
+
+**A check that could not be made raises an alert of its own.** An unreadable
+recorder, an absent audit, a missing input: each becomes a `warn` worded as
+ignorance rather than passing quietly. The failure this file exists to prevent
+is a calm green word over a dead tape, and the cheapest way to build one is to
+score an absent input as a pass. The status is therefore always `live`: "we
+checked and nothing needs you" is an answer, not an absence, and `clear` is
+only ever reached by checks that actually ran.
 
 ### `cornucopia.json`
 `data`: `{"latest_report": {"date": str, "ok": bool, "gap_count": int, "missing_feeds": [str], "edge_notes": [str]} | {}, "recent_reports": [{"date": str, "ok": bool, "gap_count": int}], "feeds": [{"venue": str, "symbol": str, "channel": str, "expected": bool, "last_seen_utc": str|omitted}]}`

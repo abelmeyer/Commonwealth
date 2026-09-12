@@ -36,6 +36,7 @@
 
   var SNAPSHOTS = [
     "meta",
+    "alerts",
     "arena_map",
     "cornucopia",
     "recorder",
@@ -51,22 +52,22 @@
   ];
 
   var PAGE_NEEDS = {
-    index: ["meta", "cornucopia", "tributes", "verdicts", "spend", "trials"],
-    trading: ["meta", "tributes"],
-    testing: ["meta", "tributes", "verdicts", "trials"],
-    research: ["meta", "tributes", "verdicts", "registry"],
-    graveyard: ["meta", "tributes", "verdicts", "registry"],
-    data: ["meta", "cornucopia", "recorder", "datasets", "calibration", "fillsim", "safeguards", "spend", "trials"],
-    ledger: ["meta", "spend"],
-    arenamap: ["meta", "arena_map", "cornucopia"],
-    cockpit: ["meta", "cornucopia", "spend", "trials"],
-    tributes: ["meta", "tributes"],
-    calibration: ["meta", "calibration"],
-    fillsim: ["meta", "fillsim"],
-    safeguards: ["meta", "safeguards"],
-    gauntlet: ["meta", "verdicts"],
-    killwall: ["meta", "verdicts", "tributes"],
-    glossary: ["meta"]
+    index: ["alerts", "meta", "cornucopia", "tributes", "verdicts", "spend", "trials"],
+    trading: ["alerts", "meta", "tributes"],
+    testing: ["alerts", "meta", "tributes", "verdicts", "trials"],
+    research: ["alerts", "meta", "tributes", "verdicts", "registry"],
+    graveyard: ["alerts", "meta", "tributes", "verdicts", "registry"],
+    data: ["alerts", "meta", "cornucopia", "recorder", "datasets", "calibration", "fillsim", "safeguards", "spend", "trials"],
+    ledger: ["alerts", "meta", "spend"],
+    arenamap: ["alerts", "meta", "arena_map", "cornucopia"],
+    cockpit: ["alerts", "meta", "cornucopia", "spend", "trials"],
+    tributes: ["alerts", "meta", "tributes"],
+    calibration: ["alerts", "meta", "calibration"],
+    fillsim: ["alerts", "meta", "fillsim"],
+    safeguards: ["alerts", "meta", "safeguards"],
+    gauntlet: ["alerts", "meta", "verdicts"],
+    killwall: ["alerts", "meta", "verdicts", "tributes"],
+    glossary: ["alerts", "meta"]
   };
 
   /** The crumb each star-map page shows after ATLAS. */
@@ -127,9 +128,12 @@
 
     if (starMap) {
       parts.push(R.sky(page));
-      parts.push(R.topbar(fresh, PAGE_TITLES[page]));
+      parts.push(R.topbar(fresh, PAGE_TITLES[page], VM.alerts(files)));
     } else if (page !== "arenamap") {
-      parts.push(R.freshnessBanner(fresh));
+      // the secondary pages have no crumb bar, so the chip rides beside the
+      // freshness banner — every page carries it, which is the whole point
+      parts.push('<div class="topbar-right topbar-right--bare">'
+        + R.alertChip(VM.alerts(files), true) + R.freshnessBanner(fresh) + "</div>");
     }
 
     if (page === "ledger") {
@@ -153,7 +157,7 @@
           VM.incidents(files, nowIso)
         );
       }));
-      parts.push(R.topbar(fresh, PAGE_TITLES[page]));
+      parts.push(R.topbar(fresh, PAGE_TITLES[page], VM.alerts(files)));
       parts.push(guard("Health", function () {
         return R.incidentsSection(VM.incidents(files, nowIso));
       }));

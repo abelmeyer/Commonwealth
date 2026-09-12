@@ -1,0 +1,39 @@
+{
+  "data": {
+    "alerts": [
+      {
+        "do": "Run the export where data/qc/ lives, or install the QC timer.",
+        "id": "qc.unreadable",
+        "means": "The audit's reports are not on this machine, so nothing here has checked the recorded data for gaps. Not a verdict \u2014 an absence of one.",
+        "severity": "warn",
+        "title": "Could not read the nightly audit",
+        "where": "the droplet"
+      },
+      {
+        "do": "Run the export on the recorder node, or point it at the droplet with --recorder-url.",
+        "id": "recorder.unreadable",
+        "means": "This machine cannot see the store, so it cannot say whether anything is being recorded. It does NOT mean the recorder has stopped.",
+        "severity": "warn",
+        "title": "Could not read the recorder",
+        "where": "the recorder node"
+      }
+    ],
+    "clear_sentence": "",
+    "counts": {
+      "blocking": 0,
+      "warn": 2
+    },
+    "state": "warn"
+  },
+  "name": "alerts",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "note": "the snapshots this board is derived from could not be read on this machine, so it cannot say whether anything needs you \u2014 which is NOT the same as all clear",
+    "source": "fixture",
+    "status": "unavailable"
+  },
+  "schema_version": 1
+}
