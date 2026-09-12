@@ -115,3 +115,24 @@ def test_an_empty_crsp_answer_writes_an_empty_table_rather_than_guessing(tmp_pat
     path, frame = UL.write_table(UL.load_from_wrds(source=source), tmp_path / "u.csv.gz")
     assert frame.empty and path.is_file()
     assert UL.summarize(frame) == "0 listings"
+
+
+def test_the_username_is_read_from_the_env_file_not_only_the_environment(tmp_path, monkeypatch):
+    """The first real run failed here: the operator's `.env` carried
+    WRDS_USERNAME and the loader, reading only os.environ, told them to set
+    the thing they had already set."""
+    monkeypatch.delenv("WRDS_USERNAME", raising=False)
+    (tmp_path / ".env").write_text("SOMETHING=else\nWRDS_USERNAME=abel_duke\n", encoding="utf-8")
+    assert UL.username_from_env_file(tmp_path) == "abel_duke"
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert UL.username_from_env_file(empty) is None
+    monkeypatch.setenv("WRDS_USERNAME", "from_environment")
+    assert UL.username_from_env_file(empty) == "from_environment"
+
+
+def test_a_quoted_username_loses_its_quotes(tmp_path, monkeypatch):
+    monkeypatch.delenv("WRDS_USERNAME", raising=False)
+    (tmp_path / ".env").write_text('WRDS_USERNAME="quoted_user"\n', encoding="utf-8")
+    assert UL.username_from_env_file(tmp_path) == "quoted_user"
