@@ -825,3 +825,57 @@ rather than an ambiguous "maybe still starting" — read it with the
 If it prints `error: Your local changes to the following files would be
 overwritten` instead, a tracked file was edited by hand on the droplet; paste
 the file names and a `git stash` block will be issued for exactly those.
+
+## Rehearse trial #1 before you spend it (D-156)
+
+Registering T-0002 crystallizes its holdout dates at that instant and cannot be
+undone (RULES §1, D-120); the gauntlet then spends trial number 1 of a counter
+that only ever goes up. Everything below is the rehearsal for those two acts,
+and none of it registers anything, spends anything, or writes anything. Run it
+on the **home node**, from the checkout that will do the real run.
+
+Note the shape (D-150): the **action** half — get the latest code, enter the
+virtualenv — is `&&`-joined so a failed step stops there, and the three
+**verification** commands after it are `;`-joined. That is deliberate: **each of
+the three is expected to exit non-zero on a machine that is not yet ready**, and
+a chain that stopped at the first would hide the other two answers, which are
+the point of running it.
+
+```
+cd ~/Commonwealth && git pull --ff-only && source .venv/bin/activate; python tools/preflight_first_trial.py --skip-tests; python -m intake.register tributes/microstructure/T-0002-order-flow-imbalance.md --dry-run; python -m funnel.run T-0002 --dry-run
+```
+
+**What each line should say.**
+
+The **preflight** prints fourteen check lines and one verdict. Expect `NOT
+READY` today, and read *which* lines are red rather than the verdict alone —
+every line names the machine that can answer it. `recorder feeds` and `T-0002's
+trades tape` say `the droplet (the recorder node — D-053)`: they read
+`data/capitol/recorder.json`, which only exists where the store is, so on the
+home node they read `could not check`. That is the correct answer here, not a
+fault. `step-1 audit credentials` will read `2 of 2 absent: ANTHROPIC_API_KEY,
+LLMCLIENTS_LIVE_ENABLED` — that is the one blocking line only you can clear, and
+it is checked by presence, never by value. To see the tape's real state, first
+run `python -m capitol.export --recorder-url <droplet>` so this machine holds
+the droplet's snapshot instead of its own blind view (D-149).
+
+The **intake dry run** prints `tribute : T-0002`, `district : D1`, `status :
+draft`, then three `DRY RUN — nothing written` lines naming what registration
+would do. It must NOT print a `⚠️ this manifest already carries a crystallized
+holdout snapshot` block: that would mean T-0002 has already been registered and
+the real run would MOVE its boundary, which is a methodological event, not a
+re-run. If you see it, stop and report it.
+
+The **gauntlet dry run** is expected to stop at `REFUSED AT THE HOLDOUT
+BOUNDARY` with exit code 4, saying the manifest carries no `holdout_snapshot`.
+That is the correct answer until registration happens, and it is the proof the
+boundary is enforced at the read rather than assumed. After you register, this
+line walks further and stops at the next honest refusal — exit 5 `MLFLOW
+UNREACHABLE` if the counter is not up, exit 7 `NO DATA` if this machine has no
+recorded tape, exit 3 if the two audit settings are still absent. No exit code
+from this line spends a trial; only a run without `--dry-run` does.
+
+If the first line fails with `Could not open requirements file` or an import
+error, the checkout is behind — `git pull --ff-only` on its own, then re-run. If
+`source .venv/bin/activate` fails, the virtualenv is elsewhere; run the three
+python lines with the interpreter you normally use.

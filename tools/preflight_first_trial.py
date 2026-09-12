@@ -12,12 +12,20 @@ early makes the project's own record wrong.
 So this script exists to answer one question out loud, in plain English:
 **is the machine actually in the state the operator believes it is in?**
 
-It checks eleven things across six areas — the recording clock, the trial
-counter, the system of record, the tribute manifest, the safety machinery, and
-the cost model — and it reports each one independently. A check that cannot
-run says "could not check, because X". A "could not check" is NEVER shown as a
-pass and never lets the verdict read READY: conflating "fine" with "unknown"
-is the exact failure this whole project is built to avoid.
+It checks fourteen things across seven areas — the recording clock, the trial
+counter, the system of record, the tribute manifest, the safety machinery, the
+cost model, and the gauntlet's first gate — and it reports each one
+independently. A check that cannot run says "could not check, because X". A
+"could not check" is NEVER shown as a pass and never lets the verdict read
+READY: conflating "fine" with "unknown" is the exact failure this whole project
+is built to avoid.
+
+Every check also names **which machine can answer it**. Most of these questions
+are not askable on the home node — the tape is on the droplet (D-053, D-144) —
+and a laptop reporting "no recorder process" is describing itself, not the
+recorder. A red line that names its machine reads as "ask this somewhere else"
+rather than as "something is broken", which is the difference between a
+preflight an operator trusts and one they learn to ignore.
 
 STRICTLY READ-ONLY. It writes no file, registers nothing, restarts nothing,
 sends no mutating request, and never opens the ArcticDB market-data store
@@ -50,7 +58,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -91,6 +99,16 @@ CRYSTALLIZED_FIELDS = (
 #: HTTP timeout for every network read here, seconds. Short on purpose: a
 #: preflight that hangs is a preflight nobody runs.
 HTTP_TIMEOUT = 6.0
+
+#: Which machine can answer a question. The preflight is run on the home node
+#: and several of its questions are simply not askable there — the tape lives
+#: on the droplet (D-053, D-144), and a laptop reporting "no recorder process"
+#: is describing itself, not the recorder. Every check names the machine whose
+#: answer counts, so a red line reads as "ask this somewhere else" rather than
+#: as "something is broken".
+MACHINE_RECORDER = "the droplet (the recorder node — D-053)"
+MACHINE_REGISTRAR = "the machine that will register T-0002 (the home node)"
+MACHINE_ANY = "any checkout of this repo"
 
 #: Status vocabulary. Four values, and the fourth is the important one.
 OK = "ok"            # checked, and fine
@@ -187,22 +205,26 @@ class CheckResult:
     detail: List[str] = field(default_factory=list)
     fix: List[str] = field(default_factory=list)      # what to do if not OK
     data: Dict[str, Any] = field(default_factory=dict)
+    machine: str = MACHINE_ANY                        # who can answer this one
 
     def as_dict(self) -> Dict[str, Any]:
         return {
             "key": self.key, "group": self.group, "title": self.title,
             "status": self.status, "headline": self.headline, "means": self.means,
             "detail": list(self.detail), "fix": list(self.fix), "data": self.data,
+            "machine": self.machine,
         }
 
 
 def _unknown(key: str, group: str, title: str, because: str, *,
-             means: str = "", fix: Optional[List[str]] = None) -> CheckResult:
+             means: str = "", fix: Optional[List[str]] = None,
+             machine: str = MACHINE_ANY, data: Optional[Dict[str, Any]] = None) -> CheckResult:
     """The honest answer when a source is unavailable. Never a pass."""
     return CheckResult(
         key=key, group=group, title=title, status=UNKNOWN,
         headline=f"could not check, because {because}",
-        means=means, fix=fix or [], data={"reason": because},
+        means=means, fix=fix or [], data=dict(data or {}, reason=because),
+        machine=machine,
     )
 
 
@@ -410,6 +432,7 @@ RECORD = "THE SYSTEM OF RECORD — can the registration be written down?"
 TRIBUTE = "THE TRIBUTE — is T-0002 in a registrable state?"
 SAFETY = "THE SAFETY MACHINERY"
 COSTS = "THE COST MODEL — which cost regime will this run use?"
+GAUNTLET = "THE GAUNTLET'S FIRST GATE — is there a model to audit with?"
 
 
 def check_recorder(ctx: "Context") -> CheckResult:
@@ -1148,6 +1171,356 @@ def check_cost_model(ctx: "Context") -> CheckResult:
                             "numbers."] if unvalidated else [])
 
 
+# --- checks: IS THE RECORDER ACTUALLY RECORDING? -----------------------------
+
+#: The Capitol's own recorder snapshot (capitol/CONTRACT.md §recorder.json,
+#: v1.2, D-149). Read as a FILE, never by opening the store: this tool does not
+#: touch ArcticDB, and opening an ``lmdb://`` URI would create one.
+RECORDER_SNAPSHOT = REPO_ROOT / "data" / "capitol" / "recorder.json"
+
+#: The channel T-0002 actually reads. The manifest computes OFI "on
+#: EventContext trade events only", so the book's health is not this tribute's
+#: question — and since D-144 the recorder does not record a book at all.
+TRIBUTE_CHANNEL = "trades"
+
+#: Feed states that mean a feed is not delivering (capitol/export/recorder_source.py).
+DEAD_STATES = ("silent", "never")
+
+#: What the operator log records as the last moment anything was recorded
+#: (ops/operator-log.md, 2026-09-12; DECISIONS D-150). Quoted so the preflight
+#: says it out loud rather than making the operator infer it from an age.
+RECORDER_DOWN_SINCE = "2026-08-24"
+
+
+def read_recorder_snapshot(path: Path) -> "Tuple[Optional[Dict[str, Any]], Optional[str]]":
+    """The snapshot's ``(payload, problem)``. Pure, so it tests without a file."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None, f"there is no {_rel(path)} on this machine"
+    except OSError as exc:
+        return None, f"{_rel(path)} could not be read ({exc.__class__.__name__})"
+    try:
+        payload = json.loads(raw)
+    except ValueError as exc:
+        return None, f"{_rel(path)} is not valid JSON ({exc})"
+    if not isinstance(payload, dict):
+        return None, f"{_rel(path)} is not a snapshot object"
+    return payload, None
+
+
+def summarize_feeds(feeds: "Sequence[Mapping[str, Any]]",
+                    channel: Optional[str] = None) -> "Dict[str, List[Mapping[str, Any]]]":
+    """Expected feeds grouped by state, optionally narrowed to one channel."""
+    grouped: "Dict[str, List[Mapping[str, Any]]]" = {}
+    for feed in feeds:
+        if not feed.get("expected"):
+            continue
+        if channel is not None and feed.get("channel") != channel:
+            continue
+        grouped.setdefault(str(feed.get("state", "unknown")), []).append(feed)
+    return grouped
+
+
+def _feed_label(feed: "Mapping[str, Any]") -> str:
+    return f"{feed.get('venue')}.{feed.get('symbol')} {feed.get('channel')}"
+
+
+def check_recorder_feeds(ctx: "Context") -> CheckResult:
+    """Is the recorder WRITING — per feed — or merely running?
+
+    ``check_recorder`` above asks systemd whether a process exists. That is a
+    different question, and on 2026-09-12 the two answers disagreed in the way
+    that matters: the unit was `activating` (a crash loop, D-150) for nineteen
+    days while nothing at all reached the tape. A live process is not a live
+    feed, and only the tape can say which feeds are arriving.
+    """
+    key, title = "clock.feeds", "recorder feeds"
+    means = ("Per-feed proof that rows are actually landing. A running recorder "
+             "that writes nothing looks identical to a healthy one from the "
+             "outside; this reads the newest row each feed has written.")
+    fix_export = [
+        "On the droplet: `python -m capitol.export` writes the snapshot from the store "
+        "itself. On the home node: `python -m capitol.export --recorder-url <droplet>` "
+        "fetches the droplet's own snapshot instead of this machine's blind view (D-149).",
+    ]
+    payload, problem = read_recorder_snapshot(ctx.recorder_snapshot)
+    if problem is not None:
+        return _unknown(key, CLOCK, title, problem, means=means,
+                        machine=MACHINE_RECORDER, fix=fix_export)
+
+    provenance = payload.get("provenance") or {}
+    status = str(provenance.get("status", "")).lower()
+    note = str(provenance.get("note") or "").strip()
+    def _data(**extra: Any) -> Dict[str, Any]:
+        # One expression, no ``.update()``: the read-only source guard in
+        # tests/tools/test_preflight_first_trial.py bans every write-capable
+        # method name, and that strictness is worth more than the convenience.
+        return {"snapshot": _rel(ctx.recorder_snapshot), "snapshot_status": status,
+                "as_of": provenance.get("as_of"), **extra}
+
+    data: Dict[str, Any] = _data()
+    if status == "unavailable":
+        return _unknown(key, CLOCK, title,
+                        f"the snapshot itself says unavailable — {note or 'no note given'}",
+                        means=means, machine=MACHINE_RECORDER, data=data, fix=fix_export)
+    if status == "empty":
+        return CheckResult(
+            key, CLOCK, title, STOP,
+            "the store opened and lists NO feed — nothing has ever been recorded here",
+            means=means, machine=MACHINE_RECORDER, data=data,
+            detail=[note] if note else [],
+            fix=["This is 'we looked and there is nothing', not 'we could not look'. "
+                 "Find out why the recorder has never written before registering anything."],
+        )
+
+    feeds = (payload.get("data") or {}).get("feeds") or []
+    grouped = summarize_feeds(feeds)
+    counts = {state: len(rows) for state, rows in sorted(grouped.items())}
+    dead = [f for state in DEAD_STATES for f in grouped.get(state, ())]
+    data = _data(counts=counts, expected_feeds=sum(counts.values()),
+                 dead=[_feed_label(f) for f in dead])
+
+    if not counts:
+        return CheckResult(
+            key, CLOCK, title, STOP,
+            "the snapshot carries no EXPECTED feed at all — the universe file and the "
+            "tape do not describe the same system",
+            means=means, machine=MACHINE_RECORDER, data=data,
+            fix=["Check config/d1_universe.yaml against what the recorder is subscribed to."],
+        )
+
+    tally = ", ".join(f"{n} {state}" for state, n in counts.items())
+    detail = [f"expected feeds by state: {tally}"]
+    for feed in dead[:6]:
+        detail.append(f"  {_feed_label(feed):<34} {feed.get('state')}"
+                      + (f"  last row {feed.get('last_known_utc')}"
+                         if feed.get("last_known_utc") else "  no row ever"))
+    if len(dead) > 6:
+        detail.append(f"  … and {len(dead) - 6} more")
+
+    if dead:
+        return CheckResult(
+            key, CLOCK, title, STOP,
+            f"{len(dead)} of {sum(counts.values())} expected feeds are not delivering "
+            f"({', '.join(sorted(set(str(f.get('state')) for f in dead)))})",
+            means=means, machine=MACHINE_RECORDER, data=data, detail=detail,
+            fix=[f"Nothing has been recorded since {RECORDER_DOWN_SINCE} "
+                 "(ops/operator-log.md). The droplet's crash loop and its 99%-full disk are "
+                 "one operator block — docs/runbook.md § \"`activating` means a crash loop\". "
+                 "Fix that first; a tribute registered now has a holdout with nothing in it."],
+        )
+    late = grouped.get("late", [])
+    if late:
+        return CheckResult(
+            key, CLOCK, title, WARN,
+            f"every expected feed has written, but {len(late)} is/are late",
+            means=means, machine=MACHINE_RECORDER, data=data, detail=detail,
+        )
+    return CheckResult(key, CLOCK, title, OK,
+                       f"all {sum(counts.values())} expected feeds are delivering",
+                       means=means, machine=MACHINE_RECORDER, data=data, detail=detail)
+
+
+def check_tribute_tape(ctx: "Context") -> CheckResult:
+    """Does the D1 trades tape cover the window T-0002 would actually read?
+
+    T-0002 computes OFI on trade events, so this asks about the **trades**
+    channel and nothing else. The window is not a parameter of the manifest: a
+    D1 tribute reads everything from the beginning of recording up to the
+    instant it registers, and everything after that instant is its forward
+    holdout (RULES §1). Two consequences the operator needs in one line:
+
+    * in-sample ends where the tape ends, not where the clock is, and
+    * **the forward holdout starts empty and stays empty while the recorder is
+      down** — registering into a dead recorder buys a holdout with no data in
+      it, which is the one thing a single-shot final test cannot be given twice.
+    """
+    key, title = "clock.tribute_tape", "T-0002's trades tape"
+    means = ("The tribute reads trade prints from the start of recording up to "
+             "the moment it registers; everything after that is its locked "
+             "holdout. So the tape's end date is the in-sample end date, and "
+             "the holdout is whatever the recorder captures AFTER registration.")
+    payload, problem = read_recorder_snapshot(ctx.recorder_snapshot)
+    if problem is not None:
+        return _unknown(key, CLOCK, title, problem, means=means, machine=MACHINE_RECORDER,
+                        fix=["Same snapshot as the check above; see its note."])
+
+    provenance = payload.get("provenance") or {}
+    status = str(provenance.get("status", "")).lower()
+    if status in ("unavailable", "empty"):
+        return _unknown(key, CLOCK, title,
+                        f"the recorder snapshot is {status}, so the tape's extent is unknown",
+                        means=means, machine=MACHINE_RECORDER,
+                        data={"snapshot_status": status})
+
+    feeds = (payload.get("data") or {}).get("feeds") or []
+    grouped = summarize_feeds(feeds, channel=TRIBUTE_CHANNEL)
+    trades = [f for rows in grouped.values() for f in rows]
+    newest = _newest_row(trades)
+    stale_hours = _hours_since(newest, ctx.now)
+    data: Dict[str, Any] = {
+        "channel": TRIBUTE_CHANNEL,
+        "feeds": [_feed_label(f) for f in trades],
+        "states": {s: len(r) for s, r in sorted(grouped.items())},
+        "newest_row_utc": newest.isoformat() if newest else None,
+        "stale_hours": round(stale_hours, 1) if stale_hours is not None else None,
+    }
+    if not trades:
+        return CheckResult(
+            key, CLOCK, title, STOP,
+            f"the universe declares no expected {TRIBUTE_CHANNEL} feed, so T-0002 has no "
+            "tape to read at all",
+            means=means, machine=MACHINE_RECORDER, data=data,
+            fix=["T-0002 computes OFI on trade events. Without a trades feed there is no "
+                 "tribute to run — check config/d1_universe.yaml."],
+        )
+
+    detail = []
+    for feed in sorted(trades, key=_feed_label):
+        detail.append(f"  {_feed_label(feed):<34} {feed.get('state'):<7} "
+                      + (f"last row {feed.get('last_known_utc')}"
+                         if feed.get("last_known_utc") else "no row ever"))
+    never = grouped.get("never", [])
+    dead = [f for state in DEAD_STATES for f in grouped.get(state, ())]
+
+    if never and len(never) == len(trades):
+        return CheckResult(
+            key, CLOCK, title, STOP,
+            "no trade print has EVER been recorded for any declared symbol",
+            means=means, machine=MACHINE_RECORDER, data=data, detail=detail,
+            fix=["There is no in-sample data. Register nothing until the recorder has run."],
+        )
+    if dead:
+        headline = (f"the trades tape has stopped: newest print is "
+                    f"{newest:%Y-%m-%d %H:%M} UTC"
+                    if newest else "the trades tape has stopped")
+        if stale_hours is not None:
+            headline += f", {stale_hours / 24:.0f} days ago"
+        return CheckResult(
+            key, CLOCK, title, STOP, headline,
+            means=means, machine=MACHINE_RECORDER, data=data,
+            detail=detail + [
+                f"nothing has been recorded since {RECORDER_DOWN_SINCE} (ops/operator-log.md)",
+                "IN-SAMPLE: ends where the tape ends, whatever today's date is.",
+                "HOLDOUT: starts at the registration instant. While the recorder is down "
+                "it collects NOTHING, and RULES §1 allows exactly one judgment run against "
+                "it. A tribute registered now would be judged on an empty holdout.",
+            ],
+            fix=["Fix the recorder BEFORE registering, not after: the holdout boundary is "
+                 "crystallized at registration and cannot be moved (RULES §1, D-120). "
+                 "docs/runbook.md § \"`activating` means a crash loop\" is the one block."],
+        )
+    status_word = OK if not grouped.get("late") else WARN
+    headline = (f"all {len(trades)} declared trades feeds are current"
+                if status_word == OK else
+                f"{len(grouped.get('late', []))} of {len(trades)} trades feeds are late")
+    if newest:
+        headline += f"; newest print {newest:%Y-%m-%d %H:%M} UTC"
+    return CheckResult(key, CLOCK, title, status_word, headline,
+                       means=means, machine=MACHINE_RECORDER, data=data, detail=detail)
+
+
+def _newest_row(feeds: "Sequence[Mapping[str, Any]]") -> "Optional[dt.datetime]":
+    """The newest ``last_known_utc`` across these feeds, or ``None``."""
+    stamps = [parse_timestamp(f.get("last_known_utc")) for f in feeds]
+    real = [s for s in stamps if s is not None]
+    return max(real) if real else None
+
+
+# --- checks: THE GAUNTLET'S FIRST GATE ---------------------------------------
+
+#: The two settings ``llmclients`` resolves before it will make a live call.
+#: ``LLMCLIENTS_LIVE_ENABLED`` is the ``live_enabled`` field of
+#: ``AnthropicClientConfig`` (``env_prefix="LLMCLIENTS_"``), which also reads
+#: ``.env``; ``ANTHROPIC_API_KEY`` is read by the client itself.
+AUDIT_ENV_VARS = ("ANTHROPIC_API_KEY", "LLMCLIENTS_LIVE_ENABLED")
+
+ENV_FILE = REPO_ROOT / ".env"
+
+
+def env_var_presence(names: "Sequence[str]", environ: "Mapping[str, str]",
+                     env_file_text: Optional[str]) -> "Dict[str, Dict[str, bool]]":
+    """Where each name is SET — never what it is set to.
+
+    Presence only, deliberately. A preflight that printed an API key into a
+    terminal (and into whatever the operator pastes it into) would be a worse
+    failure than the one it is checking for. ``.env`` is consulted because
+    ``AnthropicClientConfig`` reads it, so a key present only there is a real
+    answer — but the value is never parsed out, only the assignment.
+    """
+    lines = (env_file_text or "").splitlines()
+    result: "Dict[str, Dict[str, bool]]" = {}
+    for name in names:
+        in_env_file = any(
+            line.lstrip().lstrip("export").lstrip().startswith(f"{name}=")
+            and line.lstrip().startswith(("export", name))
+            for line in lines
+            if not line.lstrip().startswith("#")
+        )
+        result[name] = {
+            "in_environment": bool(environ.get(name, "").strip()),
+            "in_env_file": in_env_file,
+        }
+    return result
+
+
+def check_audit_credentials(ctx: "Context") -> CheckResult:
+    """Are the two settings SPEC §8 step 1 needs present? Presence only, never value.
+
+    This check reports absence; it never sets, guesses, defaults or infers
+    either setting. The gauntlet's refusal without them is by design
+    (``funnel.run``: "a gauntlet that silently skipped its own first gate would
+    be worse than no gauntlet"), and the point of naming them here is that the
+    operator learns it before the run rather than from the refusal.
+    """
+    key, title = "gauntlet.audit_env", "step-1 audit credentials"
+    means = ("SPEC §8 step 1 is an LLM audit of the tribute. Which model runs "
+             "it, and on whose credentials, is a human decision — the code "
+             "refuses to pick one. These two settings are that decision.")
+    try:
+        text = ctx.env_file.read_text(encoding="utf-8")
+    except OSError:
+        text = None
+    presence = env_var_presence(AUDIT_ENV_VARS, os.environ, text)
+    missing = [n for n in AUDIT_ENV_VARS
+               if not (presence[n]["in_environment"] or presence[n]["in_env_file"])]
+    data = {"env_file_present": text is not None, "vars": presence, "missing": missing}
+
+    detail = []
+    for name in AUDIT_ENV_VARS:
+        where = [source for source, flag in
+                 (("environment", presence[name]["in_environment"]),
+                  (".env", presence[name]["in_env_file"])) if flag]
+        detail.append(f"  {name:<26} {'set in ' + ' and '.join(where) if where else 'ABSENT'}")
+
+    if missing:
+        return CheckResult(
+            key, GAUNTLET, title, STOP,
+            f"{len(missing)} of 2 absent: {', '.join(missing)}",
+            means=means, machine=MACHINE_REGISTRAR, data=data, detail=detail + [
+                "REGISTRATION does not need these; `python -m intake.register` writes the "
+                "tribute row and crystallizes the holdout without a model.",
+                "THE GAUNTLET does. `python -m funnel.run` refuses at step 1 without them, "
+                "before it spends a trial — that refusal is the design, not a fault.",
+            ],
+            fix=["Put them in .env on the machine that will run the gauntlet (never "
+                 "committed; .env is gitignored):",
+                 "    ANTHROPIC_API_KEY=...",
+                 "    LLMCLIENTS_LIVE_ENABLED=true",
+                 "This preflight reports only whether they are SET — it never reads, prints "
+                 "or transmits a value, and it never sets one."],
+        )
+    return CheckResult(
+        key, GAUNTLET, title, OK,
+        "both settings are present (value never read)",
+        means=means, machine=MACHINE_REGISTRAR, data=data, detail=detail + [
+            "presence only: this tool does not read, print or validate the key, so a "
+            "present-but-wrong key still fails at the run. That is the run's job.",
+        ],
+    )
+
+
 # --- the runner --------------------------------------------------------------
 
 @dataclass
@@ -1157,12 +1530,20 @@ class Context:
     manifest_path: Path
     qc_dir: Path
     skip_tests: bool = False
+    #: The Capitol's recorder snapshot, read as a file. NEVER the store itself:
+    #: opening an ``lmdb://`` URI creates one (D-149), and this tool writes
+    #: nothing.
+    recorder_snapshot: Path = RECORDER_SNAPSHOT
+    #: Consulted for the presence of a setting, never for its value.
+    env_file: Path = ENV_FILE
 
 
 #: (function, required). ``required`` means: if this cannot be checked, the
 #: machine cannot be certified ready — an unknown here forces NOT READY.
 CHECKS: "Tuple[Tuple[Callable[[Context], CheckResult], bool], ...]" = (
     (check_recorder, True),
+    (check_recorder_feeds, True),
+    (check_tribute_tape, True),
     (check_zero_gap_window, True),
     (check_qc_latest, True),
     (check_trial_counter, True),
@@ -1173,7 +1554,38 @@ CHECKS: "Tuple[Tuple[Callable[[Context], CheckResult], bool], ...]" = (
     (check_lookahead_suite, True),
     (check_repo_state, False),
     (check_cost_model, True),
+    (check_audit_credentials, True),
 )
+
+
+#: Which machine can answer each check, by key. Held here rather than repeated
+#: at every ``return CheckResult(...)`` inside a check — several checks have
+#: six or seven exits and the machine is a property of the QUESTION, not of the
+#: answer, so one table cannot drift the way seven literals can. A check that
+#: sets its own ``machine`` keeps it.
+MACHINE_BY_KEY: Dict[str, str] = {
+    "clock.recorder": MACHINE_RECORDER,
+    "clock.feeds": MACHINE_RECORDER,
+    "clock.tribute_tape": MACHINE_RECORDER,
+    "clock.window": MACHINE_RECORDER,
+    "clock.qc_report": MACHINE_RECORDER,
+    "trials.counter": MACHINE_REGISTRAR,
+    "sor.supabase": MACHINE_REGISTRAR,
+    "gauntlet.audit_env": MACHINE_REGISTRAR,
+    "tribute.lint": MACHINE_ANY,
+    "tribute.prereg": MACHINE_ANY,
+    "safety.killswitch": MACHINE_ANY,
+    "safety.lookahead": MACHINE_ANY,
+    "safety.repo": MACHINE_ANY,
+    "costs.spreads": MACHINE_ANY,
+}
+
+
+def _stamp_machine(result: CheckResult) -> CheckResult:
+    """Fill in the answering machine for a check that did not name one."""
+    if result.machine == MACHINE_ANY and result.key in MACHINE_BY_KEY:
+        result.machine = MACHINE_BY_KEY[result.key]
+    return result
 
 
 def run_checks(ctx: Context, checks=CHECKS) -> "List[Tuple[CheckResult, bool]]":
@@ -1186,7 +1598,7 @@ def run_checks(ctx: Context, checks=CHECKS) -> "List[Tuple[CheckResult, bool]]":
     results: List[Tuple[CheckResult, bool]] = []
     for fn, required in checks:
         try:
-            results.append((fn(ctx), required))
+            results.append((_stamp_machine(fn(ctx)), required))
         except Exception as exc:  # noqa: BLE001 - a check that dies is an unknown, not a pass
             results.append((
                 _unknown(getattr(fn, "__name__", "check"), "UNGROUPED",
@@ -1291,8 +1703,12 @@ def render_text(ctx: Context, results: "Sequence[Tuple[CheckResult, bool]]",
                 out.append(f"      {line}")
             else:
                 out.extend(_wrap(line))
-        if result.status != OK and result.means:
-            out.extend(_wrap(f"what this is: {result.means}"))
+        if result.status != OK:
+            # Named on every non-OK line, because "this machine cannot answer
+            # that" and "the answer is bad" look identical without it.
+            out.extend(_wrap(f"answerable on: {result.machine}"))
+            if result.means:
+                out.extend(_wrap(f"what this is: {result.means}"))
     out.append("")
 
     actionable = [r for r, _ in results if r.status != OK and r.fix]

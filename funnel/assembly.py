@@ -472,7 +472,7 @@ def plan(
     binding = binding_for(frontmatter)
     window = readable_window(frontmatter, start=data_start, end=data_end)
 
-    registry = registry if registry is not None else TrialRegistry()
+    registry = registry if registry is not None else _build_registry()
     trials_before = _read_counter(registry, str(frontmatter["family"]), str(frontmatter["district"]))
 
     gate = audit_gate(llm_config)
@@ -506,6 +506,36 @@ def plan(
     )
 
 
+def _build_registry() -> TrialRegistry:
+    """Construct the trial counter, or refuse the run with the counter's reason.
+
+    ``_read_counter`` below already turns an unreadable counter into a
+    :class:`TrialCounterUnavailable`, but only once a registry EXISTS.
+    Constructing one imports mlflow and resolves the tracking URI, and on a
+    machine where mlflow is not installed — or where the configured URI cannot
+    be resolved — that failed as a traceback out of ``cornucopia.trials``,
+    several frames below anything ``funnel.run`` catches. The operator saw a
+    stack trace where this module's contract promises a refusal, and "MLflow is
+    down" is precisely the condition CLAUDE.md says must stop a run in words
+    rather than in a crash.
+
+    Same exception as an unreadable count on purpose: from the run's point of
+    view "there is no counter" and "the counter would not answer" are one fact,
+    and the funnel's response to both is identical — do not run experiments,
+    fix MLflow first.
+    """
+    try:
+        return TrialRegistry()
+    except Exception as exc:  # noqa: BLE001 - any failure means there is no counter
+        raise TrialCounterUnavailable(
+            f"the MLflow trial counter could not be constructed: {type(exc).__name__}: "
+            f"{exc}. CLAUDE.md: if MLflow is down, do not run experiments — fix MLflow "
+            "first. The trial counter is sacred, and a sweep run while it is unreachable "
+            "produces results N never saw, which lowers the bar for every tribute "
+            "afterwards. Nothing ran and no trial was spent."
+        ) from exc
+
+
 def _read_counter(registry: TrialRegistry, family: str, district: str) -> int:
     """Read N, or refuse the run. Same contract as ``TributeFunnel._read_counter``.
 
@@ -526,24 +556,126 @@ def _read_counter(registry: TrialRegistry, family: str, district: str) -> int:
         ) from exc
 
 
-def build_store(arctic_uri: Optional[str] = None) -> Any:
-    """The recorded-data store the recorder writes to.
+def _lmdb_path(uri: str) -> "Optional[Path]":
+    """The directory an ``lmdb://`` URI points at, or ``None`` for any other."""
+    return Path(uri[len("lmdb://"):]) if uri.startswith("lmdb://") else None
+
+
+class LazyStore:
+    """The recorded-data store, opened at FIRST USE rather than at build time.
+
+    Two things depend on the lateness, and both are about telling the truth in
+    the right order.
+
+    **The refusal order this module documents is the one the operator sees.**
+    ``funnel.run`` builds the store before it calls :func:`plan`, and an eager
+    store put "this machine has no tape" in front of every refusal above it —
+    an unregistered holdout, an unreadable trial counter, a manifest with no
+    mechanism. Those are the answers the operator actually needs from a dry
+    run, and they were unreachable on any machine that is not the recorder
+    node. Opening at first use puts the store back where step 6 of the list
+    above says it is: last.
+
+    **A dry run must not create a store.** ``arcticdb.Arctic("lmdb://…")``
+    CREATES the directory it is pointed at, so constructing one eagerly turned
+    ``--dry-run`` — a command whose banner promises nothing is written — into
+    the act of writing an empty ArcticDB store onto a laptop that should never
+    have one. That is the same trap D-149 found in ``recorder.json``'s reader
+    and fixed there the same way: check the directory BEFORE opening the
+    library, because the alternative silently converts "we could not look" into
+    "the recorder has never written".
+
+    The surface is whatever :class:`cornucopia.loaders.store.ArcticStore`
+    exposes; ``__getattr__`` forwards it rather than restating it, so a method
+    added there needs no change here.
+    """
+
+    def __init__(self, uri: str) -> None:
+        self._uri = uri
+        self._store: Any = None
+
+    @property
+    def uri(self) -> str:
+        return self._uri
+
+    def open(self) -> Any:
+        """The real store, opened once. Any failure to open is a refusal."""
+        if self._store is None:
+            self._store = _open_store(self._uri)
+        return self._store
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):                      # never open for dunder/private probing
+            raise AttributeError(name)
+        return getattr(self.open(), name)
+
+    def __repr__(self) -> str:                        # pragma: no cover - diagnostics
+        state = "open" if self._store is not None else "not yet opened"
+        return f"<LazyStore {self._uri!r} ({state})>"
+
+
+def _open_store(uri: str) -> Any:
+    """Open the recorded-data store, or refuse with a reason and a machine.
+
+    Every failure here is a :class:`funnel.data.DataUnavailable`, because from
+    the funnel's point of view they are all one fact — there is no tape to read
+    on this machine — and a traceback out of a native library is not an answer
+    an operator can act on.
+    """
+    from funnel.data import DataUnavailable
+
+    path = _lmdb_path(uri)
+    if path is not None and not path.is_dir():
+        raise DataUnavailable(
+            f"there is no recorded-data store at {path} on this machine, so there is no "
+            "tape to run a gauntlet over. This is not an error to route around: the "
+            "recorder writes on the droplet (D-053, D-144), and this command is truthful "
+            "only where the store is.\n"
+            "  * on the droplet: run it there, or point --arctic-uri at the store\n"
+            "  * on the home node or CI: expected — nothing was created. Opening an "
+            "lmdb URI CREATES the directory, so it was checked first rather than opened "
+            "(the same trap D-149 fixed in recorder.json's reader)."
+        )
+    try:
+        from cornucopia.loaders.store import ArcticStore
+    except ImportError as exc:
+        raise DataUnavailable(
+            f"the recorded-data store could not be imported ({type(exc).__name__}: {exc})"
+        ) from exc
+    try:
+        return ArcticStore(uri)
+    except ImportError as exc:
+        raise DataUnavailable(
+            "arcticdb is not installed on this machine, so the recorded-data store could "
+            f"not be opened ({exc}). That is the recorder node's dependency, not this "
+            "command's: install requirements.txt on the node that holds the tape, or run "
+            "the gauntlet where the tape is. Nothing was created."
+        ) from exc
+    except Exception as exc:  # noqa: BLE001 - a native store; any failure is "no tape here"
+        raise DataUnavailable(
+            f"the recorded-data store at {uri} could not be opened "
+            f"({type(exc).__name__}: {exc}). Nothing was created."
+        ) from exc
+
+
+def build_store(arctic_uri: Optional[str] = None) -> "LazyStore":
+    """The recorded-data store the recorder writes to, opened on first use.
 
     ``arcticdb`` is imported lazily inside ``ArcticStore`` (D-031), so nothing
     in this module forces a native dependency on a machine that only wants to
-    read the code.
+    read the code — and nothing here opens, creates or touches the store until
+    something actually reads from it.
     """
-    from cornucopia.loaders.store import ArcticStore
     from cornucopia.recorder.config import RecorderConfig
 
-    uri = arctic_uri or RecorderConfig().arctic_uri
-    return ArcticStore(uri)
+    return LazyStore(arctic_uri or RecorderConfig().arctic_uri)
 
 
 __all__ = [
     "AuditGate",
     "DEFAULT_STARTING_CASH",
     "GitState",
+    "LazyStore",
     "RunPlan",
     "SLIPPAGE_MODEL",
     "audit_gate",
