@@ -9,8 +9,15 @@ tribute via revival. ``sweep_once`` below is the whole loop as a pure
 function: no Prefect, no lifecycle import, no network — everything is
 injected, so it is deterministic and fully covered under test
 (``tests/flows/test_warden.py``). ``deploy.py`` is the only place this logic
-is ever wrapped in ``@flow``/``@task`` and pointed at the real ``lifecycle``
-package.
+is ever wrapped in ``@flow``/``@task``.
+
+``default_dependencies`` is where the loop meets the real system — the
+committed Cryochamber, the Observatory's readings, the reviver — and it is
+built lazily and inertly so that merely *describing* the deployment needs
+none of them (D-112). Two things run it: the Prefect deployment in
+``deploy.py``, and ``_main`` below, which is the ``ExecStart`` of
+``deploy/commonwealth-warden.service`` — the nightly systemd timer that is
+how the droplet actually runs its standing jobs (D-150).
 
 Per-tribute atomicity: each tribute's outcome is decided by at most one call
 to ``reviver.revive(tribute_id)``. If that call raises — the production
@@ -175,28 +182,75 @@ def run_once(
     return result
 
 
-def default_dependencies():  # pragma: no cover - exercised only against a real lifecycle/
-    """Production dependency bundle. Imports ``lifecycle`` lazily — this
-    function is never called by ``tests/flows/`` and is not required to
-    succeed for the rest of this package to import or be tested; it exists so
-    that once ``lifecycle/`` lands, wiring the real Warden deployment is a
-    one-line change in ``deploy.py``.
+def default_dependencies() -> dict:
+    """Production dependency bundle: the real Cryochamber, the real predicate
+    evaluator, the real reviver, the real alerter.
+
+    Every heavy import is made inside this function and every object it builds
+    is inert until used — no file is opened, no client constructed, no
+    credential read — so ``flows.deploy.build_deployments`` can describe the
+    nightly deployment on a machine with none of the service dependencies
+    installed (D-112, proved by ``tests/flows/test_no_live_infrastructure.py``).
+
+    What each piece is, and where it reads from:
+
+    * ``registry`` — ``lifecycle.warden.CryochamberRegistry``: the tributes
+      whose committed manifest says ``status: cryo`` (SPEC §7). The manifests,
+      not Supabase, because a revival predicate is pre-registration and
+      belongs in git where changing it is a reviewable diff.
+    * ``predicate_checker`` — ``lifecycle.predicates.PredicateEvaluator``: one
+      readings snapshot per sweep, taken from the Observatory's append-only
+      regime journal as of the run instant (the two-timestamp rule), and
+      evaluated through the existing ``evaluate_predicate``. **Fail closed**:
+      a predicate whose reading is missing, unmeasurable, stale or unreadable
+      raises rather than answering, ``sweep_once`` records that tribute as
+      failed, and nothing is revived on it.
+    * ``reviver`` — ``lifecycle.revival.CryochamberReviver``: the single
+      all-or-nothing call this module makes per tripped tribute. It refuses
+      (``RevivalWindowNotConfigured``) until an operator states the gauntlet
+      data window, because SPEC §9's re-run window is a decision, not a
+      default.
+    * ``alerter`` — the one-way Slack webhook (D-019/D-043).
     """
-    from lifecycle.predicates import PredicateEvaluator  # type: ignore[import-not-found]
-    from lifecycle.revival import revive as _revive
-    from lifecycle.warden import CryochamberRegistry  # type: ignore[import-not-found]
+    import os
+
+    from lifecycle.predicates import PredicateEvaluator
+    from lifecycle.revival import CryochamberReviver
+    from lifecycle.warden import CryochamberRegistry
 
     from cornucopia.recorder.alerts import SlackAlerter
 
-    class _Reviver:
-        def revive(self, tribute_id: str) -> None:
-            _revive(tribute_id)
-
-    import os
+    registry = CryochamberRegistry()
 
     return {
-        "registry": CryochamberRegistry(),
+        "registry": registry,
         "predicate_checker": PredicateEvaluator(),
-        "reviver": _Reviver(),
+        "reviver": CryochamberReviver(registry),
         "alerter": SlackAlerter(os.environ.get("WARDEN_SLACK_WEBHOOK_URL")),
     }
+
+
+def _main() -> int:  # pragma: no cover - exercised only as a systemd ExecStart
+    """Entry point for ``deploy/commonwealth-warden.service``: one nightly
+    sweep against the real Cryochamber, then exit.
+
+    Mirrors ``flows.qc_flow._main``. Uses ``sweep_once`` rather than
+    ``run_once`` so the summary is printed for every run — including one with
+    failures — and the exit code carries the verdict: 0 iff no tribute failed
+    evaluation or revival, so a bad night shows up in ``systemctl --failed``
+    and the journal as well as in the one-way alert.
+    """
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    deps = default_dependencies()
+    result = sweep_once(
+        deps["registry"], deps["predicate_checker"], deps["reviver"], deps["alerter"]
+    )
+    print(result.summary())
+    for outcome in result.outcomes:
+        if outcome.error:
+            print(f"  FAILED {outcome.tribute_id}: {outcome.error}")
+    return 0 if result.ok else 1
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(_main())

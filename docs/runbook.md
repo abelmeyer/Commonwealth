@@ -694,29 +694,48 @@ INCONCLUSIVE; the parser stays unchanged until it does.
 
 ## Install the standing units on the droplet — the "§deploy" block (B2)
 
-Two timers watch what the recorder and the poller are doing. Neither exists on
-the droplet yet, which is why a crash loop ran 52,000 times in August with
-nobody to notice (D-150), and why no nightly QC report has been written since.
-They are `oneshot` units: the timer *is* the schedule, and nothing here ever
-touches the recorder process (that invariant is enforced by a test in
-`tests/flows/`).
+Three timers watch what the recorder and the poller are doing and what the
+Cryochamber is holding. None of them exists on the droplet yet, which is why a
+crash loop ran 52,000 times in August with nobody to notice (D-150), and why no
+nightly QC report has been written since. They are `oneshot` units: the timer
+*is* the schedule, and nothing here ever touches the recorder process (that
+invariant is enforced by a test in `tests/flows/`).
 
 | unit | what it does | cadence |
 |---|---|---|
 | `commonwealth-recorder-health.timer` | reads the **store** and alerts when a feed has gone quiet — the check the recorder's own process cannot make about itself | every 15 min |
 | `commonwealth-qc.timer` | the nightly audit: gaps, schema, missing feeds → `data/qc/YYYY-MM-DD.{md,json}` (and from there, the Capitol's Data page) | 03:30 UTC |
+| `commonwealth-warden.timer` | the nightly Cryochamber sweep: for every frozen tribute, does every one of its pre-registered revival conditions hold tonight? → `data/warden.log` | 04:00 UTC |
 
-Run on the **home node**. Expected: two `active (waiting)` lines and the next
+The Warden runs half an hour after QC on purpose, so it judges data QC has just
+checked. It is the one unit here that can *change* something — a frozen tribute
+whose conditions all hold is re-entered to the Arena, which spends an MLflow
+trial — so it is deliberately conservative in two ways. A predicate whose
+reading is missing, unusable or more than two days old does **not** count as
+satisfied: the tribute stays frozen, the run exits non-zero, and the alert
+fires (D-155). And until `WARDEN_REVIVAL_DATA_START` is set in
+`/opt/commonwealth/.env`, the last step — the re-entry itself — refuses rather
+than guessing how far back the re-run should reach. Everything up to that point
+still runs, so the sweep is useful before that decision is made.
+
+Run on the **home node**. Expected: three `active (waiting)` lines and the next
 fire times.
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now commonwealth-qc.timer commonwealth-recorder-health.timer; systemctl is-active commonwealth-qc.timer; systemctl is-active commonwealth-recorder-health.timer; systemctl list-timers --no-pager | head -5'
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer deploy/commonwealth-warden.service deploy/commonwealth-warden.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now commonwealth-qc.timer commonwealth-recorder-health.timer commonwealth-warden.timer; systemctl is-active commonwealth-qc.timer; systemctl is-active commonwealth-recorder-health.timer; systemctl is-active commonwealth-warden.timer; systemctl list-timers --no-pager | head -6'
 ```
 
 To see the first health pass without waiting 15 minutes:
 
 ```
 ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl start commonwealth-recorder-health.service; sleep 5; tail -12 data/recorder_health.log'
+```
+
+To see a Warden sweep without waiting for 04:00 — safe to run at any time, and
+with the Cryochamber empty it reports `0 evaluated` and exits 0:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl start commonwealth-warden.service; sleep 5; tail -20 data/warden.log'
 ```
 
 ## The pending Supabase migrations — the "§migrations" block (B1)

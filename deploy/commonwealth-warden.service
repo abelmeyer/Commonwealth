@@ -1,0 +1,42 @@
+# Commonwealth nightly Warden sweep (SPEC §9, §16 loop 4) — one pass, then exit.
+# Triggered by commonwealth-warden.timer; never run this service directly on a
+# loop of its own (Type=oneshot has no restart policy — the timer IS the
+# schedule). Runs `flows.warden`, which sweeps every tribute whose committed
+# manifest says `status: cryo`, evaluates its revival predicates against the
+# Observatory's recorded readings, and — only when ALL of a tribute's
+# predicates hold at once (SPEC §7's worked example) — alerts and re-enters it
+# to the Arena.
+#
+# Install (files only — nothing here runs itself):
+#   cp deploy/commonwealth-warden.service deploy/commonwealth-warden.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now commonwealth-warden.timer
+#
+# Exit code is 0 iff no tribute failed evaluation or revival, so a night where
+# a reading was missing, unusable or stale shows up in `systemctl --failed` and
+# the journal as well as in the one-way Slack alert (D-043). That is the
+# fail-closed rule made operationally visible: a predicate whose reading cannot
+# be obtained does NOT hold, the tribute stays frozen, and the run goes red —
+# it is never quietly treated as untripped, and never as satisfied (D-155).
+#
+# A revival spends an MLflow trial, so the unit deliberately cannot perform one
+# until an operator states the gauntlet data window (WARDEN_REVIVAL_DATA_START
+# in /opt/commonwealth/.env; see docs/runbook.md). Without it the sweep still
+# evaluates every predicate and alerts — it just refuses the last step rather
+# than guessing the window it would re-run on.
+#
+# This unit never touches the recorder process (flows/__init__.py invariant 1)
+# and moves no capital (invariant 3) — it reads the manifests and the
+# Observatory's journal, and calls revival.
+
+[Unit]
+Description=Commonwealth nightly Warden sweep (SPEC §16 loop 4)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/commonwealth
+EnvironmentFile=-/opt/commonwealth/.env
+ExecStart=/opt/commonwealth/.venv/bin/python -m flows.warden
+StandardOutput=append:/opt/commonwealth/data/warden.log
+StandardError=append:/opt/commonwealth/data/warden.log

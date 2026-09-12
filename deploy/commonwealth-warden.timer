@@ -1,0 +1,26 @@
+# Fires commonwealth-warden.service nightly at 04:00 UTC. The time below must
+# match the Prefect deployment's cron in flows/deploy.py ("0 4 * * *") —
+# systemd timers don't read Python, so if that ever changes, update this file
+# to match by hand.
+#
+# 04:00 is half an hour after the nightly QC audit (commonwealth-qc.timer,
+# 03:30 UTC) on purpose: the Warden evaluates predicates against data QC has
+# just checked, so a night whose feeds were broken is a night QC has already
+# flagged. The Warden's own freshness bound
+# (lifecycle.predicates.DEFAULT_MAX_READING_AGE, two days) is the second line
+# of that defence — a reading older than two nightly runs is refused rather
+# than compared.
+#
+# Install: see commonwealth-warden.service's header comment (both files
+# together).
+
+[Unit]
+Description=Nightly Commonwealth Warden sweep (04:00 UTC daily)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
