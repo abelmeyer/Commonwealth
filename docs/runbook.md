@@ -581,11 +581,40 @@ and the refusal is the signal to look.
 Serves the freshly exported snapshots on <http://localhost:8765/>. The first
 line frees the port if an earlier session left a server on it — without it the
 new server dies with `Address already in use` and **the browser keeps showing
-the older page**, which is what happened on 2026-09-10. Ctrl-C stops it.
+the older page**, which is what happened on 2026-09-10. The exporter writes
+straight into `capitol/site/data/` (`--out`), the directory the pages fetch
+from; that directory's own `.gitignore` keeps every snapshot out of git. The
+earlier `ln -sfn` route is gone: `capitol/site/data/` is a real tracked
+directory, so the link landed *inside* it and every page fetched a 404 and
+showed "could not read" everywhere (2026-09-12). Ctrl-C stops it.
 
 ```
-cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export && ln -sfn "$PWD/data/capitol" "$PWD/capitol/site/data" && cd capitol/site && python3 -m http.server 8765
+cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export --out capitol/site/data && cd capitol/site && python3 -m http.server 8765
 ```
+
+## Run the Capitol's layout screen (D-147)
+
+Loads every page in a headless Chromium at thirteen screen sizes in all three
+data worlds and fails on mis-spacing a screenshot review catches by eye:
+chrome off its edge anchor, overlapping labels, sideways scroll, overflowing
+cells, text under 11px, duplicate ids, console errors. CI runs it as
+`capitol-layout` whenever `capitol/site/` changes; run it yourself before
+committing a Capitol change. One-time setup on the **home node** (≈ 1 min,
+downloads a Chromium into Playwright's own cache):
+
+```
+cd ~/Commonwealth && source .venv/bin/activate && pip install playwright && python -m playwright install chromium
+```
+
+Then, every time (≈ 2½ min). Expected last line: `capitol layout audit: 174
+page loads across 3 worlds, 0 finding(s)`; any `FAIL` line names the world,
+the screen, the page and the fault.
+
+```
+cd ~/Commonwealth && source .venv/bin/activate && python tools/capitol_layout_audit.py
+```
+
+Add `--shots data/layout-shots` to save a screenshot of every load.
 
 ## Crypto on the VPS — what it records now, and what a bigger box would buy (D-144)
 

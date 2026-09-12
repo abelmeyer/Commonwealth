@@ -584,17 +584,34 @@
 
   // ------------------------------------------------------------- Atlas
   // A faithful port of Atlas.dc.html (the operator's Claude Design canvas,
-  // project "The Commonwealth Atlas review"): the same 1440×900 and 390×844
-  // stages, the same geometry, type, colours and copy. Only three things
-  // differ from the canvas, on purpose: every number is a snapshot value or
-  // a RULE (the canvas carried placeholders); a source that could not be
-  // read shows ⊘; text never drops below 11px (D-140).
+  // project "The Commonwealth Atlas review"): the same geometry, type,
+  // colours and copy. Only three things differ from the canvas, on purpose:
+  // every number is a snapshot value or a RULE (the canvas carried
+  // placeholders); a source that could not be read shows ⊘; text never
+  // drops below 11px (D-140).
+  //
+  // The canvas drew two fixed frames (1440×900, 390×844). The stage here is
+  // fluid (D-147): it fills the viewport, the chrome (scoreboard, wordmark,
+  // Quantbot) anchors to the screen edges at its natural size, and only the
+  // orrery — dial, doors, spokes — scales. Every position below is written
+  // against three CSS variables the boot script sets from the real viewport
+  // (--cx, --cy, --k), so a resize moves the stage without re-rendering it
+  // and the type never scales. On a 1440×900 viewport the result is the
+  // canvas, pixel for pixel.
 
   var DEG = Math.PI / 180;
-  var ATLAS_DESK = {w: 1440, h: 900, cx: 930, cy: 460, ring: 160, destR: 330, labelW: 170};
-  var ATLAS_PHONE = {w: 390, h: 844, cx: 195, cy: 440, ring: 102, destR: 140, labelW: 96};
+  var ATLAS_DESK = {ring: 160, destR: 330, dial: 360, haze: 760, letterR: 180};
+  var ATLAS_PHONE = {ring: 102, destR: 140, dial: 230, haze: 460, letterR: 118};
   var DEST_ANGLES = [180, 128.57, 77.14, 25.71, -25.71, -77.14, -128.57];
   var DEST_ANGLES_PHONE = [167.14, 115.71, 64.29, 12.86, -38.57, -90, -141.43];
+
+  /** "calc(var(--cx) + var(--k) * 12.3px - 8px)" — a stage coordinate; the
+   *  fixed part, if any, starts with its own operator. */
+  function cv(axis, units, fixed) {
+    var out = "calc(var(--" + axis + ") + var(--k) * " + f1(units) + "px";
+    if (fixed) { out += " " + fixed; }
+    return out + ")";
+  }
 
   /** The canvas's own star generator (LCG seed 11): the same sky, exactly. */
   function atlasStars() {
@@ -625,42 +642,56 @@
     }
     return t;
   }
+  // the arc widens when the orrery shrinks below the canvas (--ks = min(k, 1))
+  // so eighteen letters at a fixed 13px never crowd a smaller ring
   function lettersHtml(radius, cls) {
     var word = "COMMONWEALTH ATLAS";
     var out = "";
     for (var i = 0; i < word.length; i++) {
       var ch = word.charAt(i) === " " ? "&nbsp;" : word.charAt(i);
-      out += '<span class="' + cls + '" style="transform:rotate(' + ((i - 8.5) * 5.4).toFixed(1)
-        + "deg) translateY(-" + radius + 'px)">' + ch + "</span>";
+      out += '<span class="' + cls + '" style="transform:rotate(calc(' + ((i - 8.5) * 5.4).toFixed(1)
+        + "deg / var(--ks, 1))) translateY(calc(-" + radius + 'px * var(--k, 1)))">' + ch + "</span>";
     }
     return out;
   }
   function f1(n) { return n.toFixed(1); }
 
-  /** One stage's door positions and spoke lines (the canvas's layout()). */
+  /** One stage's door positions and spokes (the canvas's layout()), every
+   *  coordinate a calc() on --cx/--cy/--k so the boot script lays the stage
+   *  out by setting three variables. */
   function atlasLayout(vm, G, phone) {
-    var lines = [];
     var angles = phone ? DEST_ANGLES_PHONE : DEST_ANGLES;
+    var spokes = [];
     var dests = vm.dests.map(function (d, i) {
       var ang = angles[i] === undefined ? 180 - i * 360 / vm.dests.length : angles[i];
       var c = Math.cos(ang * DEG), s = Math.sin(ang * DEG);
-      var x = G.cx + G.destR * c, y = G.cy + G.destR * s;
-      lines.push("M" + f1(G.cx + (G.ring + 8) * c) + " " + f1(G.cy + (G.ring + 8) * s)
-        + "L" + f1(x - 14 * c) + " " + f1(y - 14 * s));
-      var W = G.labelW, lx, ly, align = "center", lty = "none";
+      var ux = G.destR * c, uy = G.destR * s;            // the dot, in canvas units
+      // spoke: from just outside the ring to just short of the dot
+      spokes.push('<i class="spoke" data-i="' + i + '" style="left:var(--cx);top:var(--cy);width:calc(var(--k) * '
+        + f1(G.destR - G.ring - 22) + "px);transform:rotate(" + f1(ang) + "deg) translateX(calc(var(--k) * "
+        + f1(G.ring + 8) + 'px))"></i>');
+      var pos, align = "center", lty = "none";
       if (phone) {
-        lx = Math.min(Math.max(x - W / 2, 8), G.w - 8 - W);
-        if (s < 0) { ly = y - 14; lty = "translateY(-100%)"; } else { ly = y + 14; }
+        // the label box is kept inside the stage's side margins
+        pos = "left:clamp(8px, calc(var(--cx) + var(--k) * " + f1(ux) + "px - var(--lw) / 2), calc(var(--sw) - 8px - var(--lw)));width:var(--lw);top:"
+          + (s < 0 ? cv("cy", uy, "- 14px") : cv("cy", uy, "+ 14px"));
+        if (s < 0) { lty = "translateY(-100%)"; }
       } else {
-        var ax = x + 24 * c, ay = y + 24 * s;
-        if (c > 0.35) { lx = ax; ly = ay; align = "left"; lty = "translateY(-50%)"; }
-        else if (c < -0.35) { lx = ax - W; ly = ay; align = "right"; lty = "translateY(-50%)"; }
-        else if (s < 0) { lx = ax - W / 2; ly = ay; lty = "translateY(-100%)"; }
-        else { lx = ax - W / 2; ly = ay; }
+        var ax = ux + 24 * c, ay = uy + 24 * s;
+        if (c > 0.35) { pos = "left:" + cv("cx", ax) + ";width:var(--lw);top:" + cv("cy", ay); align = "left"; lty = "translateY(-50%)"; }
+        else if (c < -0.35) {
+          // right-aligned labels hang from their right edge and give up
+          // width rather than run into the scoreboard column (420 + 8)
+          pos = "right:calc(0px - var(--cx) - var(--k) * " + f1(ax) + "px);width:min(var(--lw), calc(var(--cx) + var(--k) * " + f1(ax) + "px - 428px));top:" + cv("cy", ay);
+          align = "right"; lty = "translateY(-50%)";
+        }
+        else if (s < 0) { pos = "left:" + cv("cx", ax, "- var(--lw) / 2") + ";width:var(--lw);top:" + cv("cy", ay); lty = "translateY(-100%)"; }
+        else { pos = "left:" + cv("cx", ax, "- var(--lw) / 2") + ";width:var(--lw);top:" + cv("cy", ay); }
       }
-      return {d: d, i: i, ang: ang, x: x, y: y, lx: lx, ly: ly, W: W, align: align, lty: lty};
+      return {d: d, i: i, ang: ang, x: cv("cx", ux), y: cv("cy", uy), gx: cv("cx", ux, "+ 8px"), gy: cv("cy", uy, "- 16px"),
+        pos: pos, align: align, lty: lty};
     });
-    return {dests: dests, lines: lines.join("")};
+    return {dests: dests, spokes: spokes.join("")};
   }
 
   function doorsHtml(layout, phone) {
@@ -668,34 +699,38 @@
       var d = p.d;
       var sub = d.sub;
       return '<a class="dest dest--' + esc(d.state) + '" href="' + esc(d.href) + '" data-dest="' + esc(d.id)
-        + '" data-angle="' + f1(p.ang) + '" data-label="' + esc(d.label) + '" aria-label="' + esc(d.label + " — " + sub) + '">'
-        + '<span class="dot" style="left:' + f1(p.x) + "px;top:" + f1(p.y) + 'px;animation-delay:' + (p.i * 0.9).toFixed(1) + 's"></span>'
-        + (d.state === "unavailable" ? '<span class="glyph" style="left:' + f1(p.x + 8) + "px;top:" + f1(p.y - 16) + 'px">' + GLYPH_UNAVAILABLE + "</span>" : "")
-        + '<span class="lab" style="left:' + f1(p.lx) + "px;top:" + f1(p.ly) + "px;width:" + p.W + "px;text-align:" + p.align
+        + '" data-angle="' + f1(p.ang) + '" data-label="' + esc(d.label) + '" aria-label="' + esc(d.label + " — " + sub)
+        + '" style="--i:' + p.i + '">'
+        + '<span class="dot" style="left:' + p.x + ";top:" + p.y + ';animation-delay:' + (p.i * 0.9).toFixed(1) + 's"></span>'
+        + (d.state === "unavailable" ? '<span class="glyph" style="left:' + p.gx + ";top:" + p.gy + '">' + GLYPH_UNAVAILABLE + "</span>" : "")
+        + '<span class="lab" style="' + p.pos + ";text-align:" + p.align
         + ";transform:" + p.lty + '"><span class="name">' + esc(d.label) + "</span>"
         + '<span class="sub"' + (phone ? ' hidden' : "") + ">" + esc(sub) + "</span></span>"
         + "</a>";
     }).join("");
   }
 
-  function dialHtml(vm, G, size, phone) {
+  function dialHtml(vm, G, phone) {
     var d = vm.dial;
-    var k = size / 360;
-    var left = G.cx - size / 2, top = G.cy - size / 2;
-    var needleW = phone ? 5 : 6, needleH = Math.round(140 * k), hub = phone ? 10 : 12;
-    return '<div class="dial' + (phone ? " dial--phone" : "") + '" style="left:' + left + "px;top:" + top + "px;width:" + size + "px;height:" + size + 'px">'
+    var size = G.dial;
+    var needleW = phone ? 5 : 6, hub = phone ? 10 : 12;
+    var short = "ledger · " + d.asof_short, long = "accounts + ledger · as of " + d.asof_short;
+    return '<div class="dial' + (phone ? " dial--phone" : "") + '" style="left:' + cv("cx", -size / 2) + ";top:" + cv("cy", -size / 2)
+      + ";width:calc(var(--k) * " + size + "px);height:calc(var(--k) * " + size + 'px)">'
       + '<svg viewBox="0 0 360 360" aria-hidden="true"><circle class="ring-glow" cx="180" cy="180" r="160"/>'
       + '<circle class="ring-face" cx="180" cy="180" r="140"/><path class="ring-ticks" d="' + ticksPath() + '"/></svg>'
-      + '<span class="needle" style="left:' + f1(size / 2 - needleW / 2) + "px;top:" + Math.round(40 * k) + "px;width:" + needleW + "px;height:" + needleH + 'px" data-rest="-90"></span>'
-      + '<span class="needle-glow" style="left:' + f1(size / 2 - needleW / 2) + "px;top:" + Math.round(40 * k) + "px;width:" + needleW + "px;height:" + needleH + 'px"></span>'
-      + '<span class="hub" style="left:' + f1(size / 2 - hub / 2) + "px;top:" + f1(size / 2 - hub / 2) + "px;width:" + hub + "px;height:" + hub + 'px"></span>'
-      + '<span class="letters" aria-hidden="true">' + lettersHtml(phone ? 118 : 180, "letter") + "</span>"
+      + '<span class="needle" style="left:calc(50% - ' + (needleW / 2) + "px);top:" + (40 / 360 * 100).toFixed(2) + "%;width:" + needleW + "px;height:" + (140 / 360 * 100).toFixed(2) + '%" data-rest="-90"></span>'
+      + '<span class="needle-glow" style="left:calc(50% - ' + (needleW / 2) + "px);top:" + (40 / 360 * 100).toFixed(2) + "%;width:" + needleW + "px;height:" + (140 / 360 * 100).toFixed(2) + '%"></span>'
+      + '<span class="hub" style="left:calc(50% - ' + (hub / 2) + "px);top:calc(50% - " + (hub / 2) + "px);width:" + hub + "px;height:" + hub + 'px"></span>'
+      + '<span class="letters" aria-hidden="true">' + lettersHtml(G.letterR, "letter") + "</span>"
       + '<div class="dial-centre">'
       + '<span class="dial-eyebrow">Money in the system</span>'
       + '<span class="dial-row"><span class="dial-money ' + esc(d.money_tone) + '">' + (d.money_tone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(d.money)
       + '</span><span class="dial-delta ' + esc(d.delta_tone) + '">' + (d.delta_tone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(d.delta) + "</span></span>"
       + '<button class="dial-open" type="button" aria-expanded="false" aria-controls="' + (phone ? "sheet" : "brk") + '" aria-label="Where the money is">▾</button>'
-      + '<span class="dial-stamp">' + esc(phone ? "ledger · " + d.asof_short : "accounts + ledger · as of " + d.asof_short) + "</span>"
+      + (phone
+        ? '<span class="dial-stamp">' + esc(short) + "</span>"
+        : '<span class="dial-stamp"><span class="stamp-long">' + esc(long) + '</span><span class="stamp-short">' + esc(short) + "</span></span>")
       + "</div></div>";
   }
 
@@ -817,28 +852,28 @@
     var desk = atlasLayout(vm, G, false), ph = atlasLayout(vm, P, true);
     var b = vm.board;
     b.asof_short = vm.dial.asof_short;
-    var deskStage = '<div class="atlas-stage atlas-stage--desktop" id="atlas-desk" data-w="' + G.w + '" data-h="' + G.h + '" data-cx="' + G.cx + '" data-cy="' + G.cy + '">'
+    var deskStage = '<div class="atlas-stage atlas-stage--desktop" id="atlas-desk" data-ring="' + G.ring + '" data-dest="' + G.destR + '">'
       + starsHtml(stars.desk)
-      + '<i class="haze" style="left:' + G.cx + "px;top:" + G.cy + 'px;width:760px;height:760px"></i>'
-      + '<svg class="spokes" viewBox="0 0 ' + G.w + " " + G.h + '" aria-hidden="true"><path d="' + desk.lines + '"/></svg>'
+      + '<i class="haze" style="left:var(--cx);top:var(--cy);width:calc(var(--k) * ' + G.haze + "px);height:calc(var(--k) * " + G.haze + 'px)"></i>'
+      + desk.spokes
       + '<div class="wordmark"><span class="wm-name">The Commonwealth</span>' + freshnessBanner(vm.fresh) + "</div>"
       + scoreboardHtml(b)
-      + dialHtml(vm, G, 360, false)
+      + dialHtml(vm, G, false)
       + doorsHtml(desk, false)
       + breakdownHtml(vm.dial)
       + quantbot()
       + "</div>";
-    var phoneStage = '<div class="atlas-stage atlas-stage--phone" id="atlas-phone" data-w="' + P.w + '" data-h="' + P.h + '" data-cx="' + P.cx + '" data-cy="' + P.cy + '">'
+    var phoneStage = '<div class="atlas-stage atlas-stage--phone" id="atlas-phone" data-ring="' + P.ring + '" data-dest="' + P.destR + '">'
       + starsHtml(stars.phone)
-      + '<i class="haze" style="left:' + P.cx + "px;top:" + P.cy + 'px;width:460px;height:460px"></i>'
-      + '<svg class="spokes" viewBox="0 0 ' + P.w + " " + P.h + '" aria-hidden="true"><path d="' + ph.lines + '"/></svg>'
+      + '<i class="haze" style="left:var(--cx);top:var(--cy);width:calc(var(--k) * ' + P.haze + "px);height:calc(var(--k) * " + P.haze + 'px)"></i>'
+      + ph.spokes
       // one freshness banner per page (the desktop wordmark carries it); the
       // phone bar repeats the same facts in the canvas's compact form
       + '<div class="ptop"><span class="wm-name">The Commonwealth</span><span class="freshness-mini freshness-mini--' + esc(vm.fresh.tone) + '">'
       + (vm.fresh.tone === "ok" ? "" : esc(vm.fresh.label) + " · ") + "snapshot " + esc(vm.fresh.age_text) + "</span></div>"
       + '<button class="sb-bar" type="button" aria-controls="sheet" aria-expanded="false"><span><span class="t">Scoreboard</span><span class="s">'
       + esc(VM.count(b.rows.length)) + (b.rows.length === 1 ? " draft" : " drafts") + " · " + (b.active ? esc(VM.count(b.active)) + " active" : "no record") + '</span></span><span class="chev">▾</span></button>'
-      + dialHtml(vm, P, 230, true)
+      + dialHtml(vm, P, true)
       + doorsHtml(ph, true)
       + '<button class="qb-pill qb-pill--phone" type="button" data-sheet="bot"><span class="qb-lit qb-lit--sm"></span>Quantbot</button>'
       + "</div>";

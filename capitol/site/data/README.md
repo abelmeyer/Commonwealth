@@ -5,16 +5,18 @@ itself and nowhere else; this directory is where the exporter's output has to
 appear for that to work.
 
 The exporter (`capitol/export/`, built in parallel under the same
-`capitol/CONTRACT.md`) writes to `data/capitol/` at the repo root. Link it here
-once and it stays current every time you re-export:
+`capitol/CONTRACT.md`) writes to `data/capitol/` at the repo root by default.
+Point it here instead and the site is current every time you re-export:
 
 ```
-ln -sfn "$(git rev-parse --show-toplevel)/data/capitol" "$(git rev-parse --show-toplevel)/capitol/site/data"
+cd "$(git rev-parse --show-toplevel)" && python -m capitol.export --out capitol/site/data
 ```
 
-That replaces this directory with a symlink. If you would rather keep the
-directory (for example on a machine where symlinks are awkward, or when
-publishing a frozen copy), copy instead:
+Do **not** try to replace this directory with a symlink (`ln -sfn … capitol/site/data`):
+it is a real tracked directory, so `ln` puts the link *inside* it as
+`capitol/site/data/capitol` and every page fetches a 404 (2026-09-12). If you
+already ran that, remove the stray link with `rm capitol/site/data/capitol`.
+To publish a frozen copy from a default-location export, copy instead:
 
 ```
 mkdir -p "$(git rev-parse --show-toplevel)/capitol/site/data" && cp "$(git rev-parse --show-toplevel)"/data/capitol/*.json "$(git rev-parse --show-toplevel)/capitol/site/data/"

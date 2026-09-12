@@ -141,7 +141,8 @@
 | ~~D-006 / D-035 venue decision~~ | ✅ RESOLVED 2026-08-03 — **Kraken ratified (D-036)**; universe flipped to Kraken spot; SPEC v1.4. Old `docs/D-006-venue-analysis.md` superseded by D-034/D-035/D-036 | — |
 | **Restart the 72h recording run** | Nothing blocks it — venue decided, code ready, zero credentials. First run died on lid-close; the clock restarts from relaunch | **User** → on the home node: `git checkout main && git pull && python run_recorder.py` (keep the lid open / `caffeinate -is`) |
 | ~~D-007 equity data source~~ | ✅ RESOLVED 2026-09-12 — **WRDS/CRSP (D-142)**, academic licence, $0; preflight on the home node: 334 libraries, CRSP/Compustat/IBES/TAQ/OptionMetrics/TRACE present, `READY FOR D2 RESEARCH`. EODHD analysis superseded | — |
-| **Apply the trades-only recorder on the VPS (D-144)** | First run aborted on two hand-copied untracked files | **User** → re-run the block in docs/runbook.md § D-144 (moves the files aside first) and paste the verdict lines |
+| **Apply the trades-only recorder on the VPS (D-144)** | First run aborted on two hand-copied untracked files; the droplet tracks `main`, so the setting lands only after the PR merges | **User** → after the merge, run the block in docs/runbook.md § D-144 and paste the verdict lines |
+| **See the final Capitol on the home node** | The 2026-09-12 serve showed 404s for every snapshot (the block's `ln -sfn` landed inside a real directory) | **User** → run the corrected block (runbook § "Look at the Capitol on the home node") and confirm the Atlas hugs the screen edges |
 | ~~London Strategic Edge free API key~~ | ✅ RESOLVED 2026-09-06 — key in the home-node `.env` (operator: "LSE key in") | — |
 | ~~Run the LSE probe~~ | ✅ DONE 2026-09-06 (D-134): DELISTED FAIL — D2 stays on D-007; LSE kept for the release calendar (C21) + fundamentals cross-check | — |
 | **Quantbot — Round 14 Track CB** (D-131) | Build work: exporter snapshot + Capitol page + proxy + Hermes profile + red-team test; mandate written (`docs/steward-mandate.md`) | **User** → launch a worker session from the Round 14 charter in `docs/parallel-tracks.md`, or tell the integrator to build it in-line |
@@ -499,3 +500,16 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   (c) the exporter's remaining ⊘ fields wired to their sources so the pages fill as the system runs;
   (d) trial #1 through Arena → gauntlet → MLflow → Capitol end to end; (e) PR for this branch when the
   operator says so. Tests: capitol, capitol_site, districts, tools all green.
+- **2026-09-12 (cont. 7)** — Operator (with screenshots): the served Capitol showed "could not read" everywhere
+  (server log: 404 on every `/data/*.json` — my `ln -sfn` landed *inside* the tracked `capitol/site/data/`;
+  block rewritten to `--out capitol/site/data`), and the Atlas floated inward on the laptop (1440×900 frame
+  scaled to 0.82 and centred). Asked for the layout to be right on every screen, a screen that catches
+  mis-spacing, and finishing motion. → **D-147**: the Atlas is fluid (chrome anchored to the edges, only the
+  orrery scales, k = 1 exactly on the canvas's screens, positions as `calc()` on `--cx/--cy/--k` so resize
+  never re-renders); one 1160px "narrow screen" line for the Atlas swap and every page's grid collapse;
+  `tools/capitol_layout_audit.py` (174 loads: 16 pages × 3 screens + the Atlas at 13, × 3 worlds; edge
+  anchors, overlaps, overflow, sub-11px, duplicate ids, errors) as CI job `capitol-layout` — its first run
+  found ten faults at 1024px and in the could-not-read world, all fixed; restrained motion (eased hovers,
+  lit spoke + grown dot on the hovered door, doors settle in 50ms apart, ring and stars breathe, all off
+  under reduced motion). Operator approved the wiring plan and asked for the PR. **Next:** PR opened;
+  wiring phase in plan mode (D2 universe loader from CRSP → C25 → exporter ⊘ fields → trial #1 end to end).

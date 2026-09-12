@@ -20,11 +20,14 @@ All seven pages are **faithful ports** of their canvases in the Claude Design pr
 Commonwealth Atlas review" (D-141 built them; D-146 re-cut each from its `*.dc.html` after the
 operator noticed the first build was an interpretation). Only three deviations are allowed and
 they are the same on every page: real snapshot numbers where the canvas had placeholders, the ⊘
-glyph where a figure is unavailable, and no text under 11px. The layout audit (16 pages × desktop
-1440 / phone 390 × empty, populated and unavailable worlds) is clean. **A visible change now starts
-in the canvas and is then ported** — the canvases are the visual spec; this document is the record
-of what each page shows and where each number comes from. To see them: run the exporter, then serve
-`capitol/site/` (docs/runbook.md § "Look at the Capitol on the home node").
+glyph where a figure is unavailable, and no text under 11px. The Atlas is fluid (D-147): the
+canvas is what a 1440×900 or 390×844 screen shows exactly, and on any other screen the chrome
+anchors to the edges and only the orrery scales. The layout screen (`tools/capitol_layout_audit.py`,
+CI job `capitol-layout`: 16 pages × 3 canonical screens + the Atlas at 13 screens × 3 worlds) is
+clean. **A visible change now starts in the canvas and is then ported** — the canvases are the visual
+spec; this document is the record of what each page shows and where each number comes from. To see
+them: run the exporter, then serve `capitol/site/` (docs/runbook.md § "Look at the Capitol on the
+home node").
 
 ## How the hand-off works
 

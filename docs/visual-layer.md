@@ -125,7 +125,7 @@ explainer, the safeguard board, the tribute roster) will fill in immediately
 while the verdict-lit views show their designed "awaits" states.
 
 ```
-cd ~/Commonwealth && git pull && source .venv/bin/activate && python -m capitol.export && ln -sfn "$PWD/data/capitol" "$PWD/capitol/site/data" && cd capitol/site && python3 -m http.server 8765
+cd ~/Commonwealth && (lsof -ti tcp:8765 | xargs kill 2>/dev/null; true) && git pull --ff-only && source .venv/bin/activate && python -m capitol.export --out capitol/site/data && cd capitol/site && python3 -m http.server 8765
 ```
 
 Then open `http://localhost:8765/` — the Arena Map is the landing page.

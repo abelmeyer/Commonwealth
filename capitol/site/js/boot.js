@@ -304,36 +304,75 @@
   var FILTER_EMPTY = {live: "No live strategies · awaits first deployment",
     paper: "No paper strategies · awaits first shadow run"};
 
-  function fitAtlas() {
+  /**
+   * The Atlas is fluid (D-147). The stage fills the viewport; the chrome
+   * (scoreboard, wordmark, Quantbot) anchors to its edges at natural size;
+   * only the orrery scales, through the variables every position in the
+   * markup is written against (--cx, --cy, --k, --lw). Nothing re-renders
+   * on resize and no type ever scales.
+   *
+   * Desktop (≥ 1160px): the scoreboard column is 420px (40 + 380); the
+   * orrery is centred in what is left — on a 1440 viewport that is the
+   * canvas's own 930 — and scaled to fit both the free width and the
+   * height, never below 0.6 (the type is fixed, a smaller ring would crowd
+   * it) nor above 1.25. On a 1440×900 viewport k is exactly 1.
+   *
+   * Phone (< 1160px): full width; the dial sits between the scoreboard bar
+   * and the pill's thumb zone; on a tablet the orrery grows to 1.6×. The
+   * stage is one screen tall — the canvas's 844 on an 844 phone — and never
+   * shorter than its doors plus the pill.
+   */
+  var SB_RIGHT = 420;
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function setGeometry(stage, g) {
+    stage.style.setProperty("--cx", g.cx.toFixed(1) + "px");
+    stage.style.setProperty("--cy", g.cy.toFixed(1) + "px");
+    stage.style.setProperty("--k", g.k.toFixed(4));
+    stage.style.setProperty("--ks", Math.min(g.k, 1).toFixed(4));
+    stage.style.setProperty("--lw", g.lw + "px");
+    stage.style.setProperty("--sw", g.w + "px");   // the stage width: percentages inside a door resolve to nothing
+    stage.style.height = Math.round(g.h) + "px";
+    stage.setAttribute("data-cx", g.cx.toFixed(1));
+    stage.setAttribute("data-cy", g.cy.toFixed(1));
+    stage.setAttribute("data-k", g.k.toFixed(4));
+    // any shrink at all takes the shorter stamp: the long one fills the face at k = 1
+    if (g.k < 0.98) { stage.classList.add("atlas-stage--sm"); } else { stage.classList.remove("atlas-stage--sm"); }
+  }
+  function desktopGeometry(vw, vh) {
+    var h = Math.max(vh, 640);
+    var free = vw - SB_RIGHT - 40;
+    var lw = 170;
+    // the orrery's width at k: 2·(330k + 24 + lw) less the 68px the canvas's
+    // 170px label boxes overhang their text — 980 at k = 1, exactly the
+    // canvas's free width. The narrow 128px boxes are filled by their text,
+    // so they get no allowance.
+    var kw = (free + 68 - 48 - 2 * lw) / 660;
+    if (kw < 0.75) { lw = 128; kw = (free - 48 - 2 * lw) / 660; }
+    var kh = (h - 218) / 644;   // doors and their labels, top to bottom, plus 20px each side
+    var k = clamp(Math.min(kw, kh), 0.6, 1.25);
+    return {cx: (SB_RIGHT + vw) / 2, cy: h / 2 + 10 * k, k: k, lw: k < 0.75 ? 128 : 170, h: h, w: vw};
+  }
+  function phoneGeometry(vw, vh) {
+    var h = Math.max(vh, 560);
+    var kh = ((h - 190) / 2 - 60) / 140;   // between the bar and the thumb zone
+    var k = clamp(Math.min(vw / 390, kh), 1, 1.6);
+    var cx = vw / 2;
+    var cy = Math.round((h + 30) / 2 + 3);
+    var top = cy - 140 * k - 40;
+    if (top < 118) { cy += 118 - top; }
+    var bottom = cy + 140 * k + 136;   // dot, label, the pill's zone
+    if (bottom > h) { h = Math.ceil(bottom); }
+    return {cx: cx, cy: cy, k: k, lw: Math.round(96 * k), h: h, w: vw};
+  }
+  function layoutAtlas() {
     var atlas = document.getElementById("atlas");
     if (!atlas) { return; }
     var vw = document.documentElement.clientWidth;
     var vh = window.innerHeight || vw;
-    var phone = vw <= 720;
-    var stages = atlas.querySelectorAll(".atlas-stage");
-    Array.prototype.forEach.call(stages, function (stage) {
-      var isPhone = stage.classList.contains("atlas-stage--phone");
-      if (isPhone !== phone) { return; }
-      var w = parseFloat(stage.getAttribute("data-w"));
-      var h = parseFloat(stage.getAttribute("data-h"));
-      var k = phone ? vw / w : Math.min(vw / w, vh / h, 1.2);
-      if (phone) {
-        // The canvas's phone stage is one 844px screen. A shorter phone
-        // gets a shorter stage rather than a pill below the fold, and a
-        // stage never shorter than its doors plus the pill's thumb zone.
-        var need = 0, dests = stage.querySelectorAll(".dest .lab");
-        Array.prototype.forEach.call(dests, function (lab) {
-          var bottom = parseFloat(lab.style.top) + lab.offsetHeight;
-          if (bottom > need) { need = bottom; }
-        });
-        h = Math.max(need + 92, Math.min(h, Math.floor(vh / k)));
-      }
-      stage.style.height = h + "px";
-      stage.style.transform = "scale(" + k + ")";
-      stage.style.marginLeft = Math.max(0, (vw - w * k) / 2) + "px";
-      stage.setAttribute("data-k", String(k));
-      atlas.style.height = (h * k) + "px";
-    });
+    var desk = atlas.querySelector(".atlas-stage--desktop");
+    var phone = atlas.querySelector(".atlas-stage--phone");
+    if (desk) { setGeometry(desk, desktopGeometry(vw, vh)); }
+    if (phone) { setGeometry(phone, phoneGeometry(vw, vh)); }
   }
 
   function bindAtlas() {
@@ -344,8 +383,8 @@
     var last = {};
     var flashTimer = null;
 
-    fitAtlas();
-    window.addEventListener("resize", fitAtlas);
+    layoutAtlas();
+    window.addEventListener("resize", layoutAtlas);
 
     function activeStage() {
       var stages = atlas.querySelectorAll(".atlas-stage");
@@ -377,8 +416,7 @@
     function say(text) { if (toast) { toast.textContent = text; } }
     function stageXY(stage, clientX, clientY) {
       var r = stage.getBoundingClientRect();
-      var k = parseFloat(stage.getAttribute("data-k")) || 1;
-      return {x: (clientX - r.left) / k, y: (clientY - r.top) / k};
+      return {x: clientX - r.left, y: clientY - r.top};
     }
     function angleAt(stage, clientX, clientY) {
       var p = stageXY(stage, clientX, clientY);
@@ -413,6 +451,16 @@
       var stage = activeStage();
       if (stage) { point(stage, -90); }
     });
+    // the spoke to the door under the pointer (or focus) lights up with it
+    function litSpoke(door, on) {
+      var stage = closest(door, ".atlas-stage");
+      var i = door.style.getPropertyValue("--i");
+      var spoke = stage && stage.querySelector('.spoke[data-i="' + i.trim() + '"]');
+      if (spoke) { if (on) { spoke.classList.add("lit"); } else { spoke.classList.remove("lit"); } }
+    }
+    atlas.addEventListener("pointerover", function (e) { var d = closest(e.target, ".dest"); if (d) { litSpoke(d, true); } });
+    atlas.addEventListener("pointerout", function (e) { var d = closest(e.target, ".dest"); if (d && !d.contains(e.relatedTarget)) { litSpoke(d, false); } });
+    atlas.addEventListener("focusout", function (e) { var d = closest(e.target, ".dest"); if (d) { litSpoke(d, false); } });
 
     atlas.addEventListener("click", function (e) {
       var stage = activeStage();
@@ -470,7 +518,7 @@
     atlas.addEventListener("focusin", function (e) {
       var door = closest(e.target, ".dest");
       var stage = activeStage();
-      if (door && stage) { point(stage, parseFloat(door.getAttribute("data-angle"))); }
+      if (door && stage) { point(stage, parseFloat(door.getAttribute("data-angle"))); litSpoke(door, true); }
     });
 
     // phone sheets

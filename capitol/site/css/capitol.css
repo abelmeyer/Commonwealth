@@ -496,18 +496,19 @@ td.reason { max-width: 46ch; }
 }
 
 /* ---------------------------------------------------------------- Atlas */
-/* A port of Atlas.dc.html: two fixed stages (1440×900, 390×844) scaled to
-   fit by boot.js, every measurement the canvas's own. */
+/* A port of Atlas.dc.html, fluid (D-147): the stage fills the viewport, the
+   chrome anchors to its edges, and every orrery position is a calc() on the
+   three variables boot.js sets (--cx, --cy, --k). Measurements are the
+   canvas's own; on 1440×900 the result is the canvas. */
 
 body[data-page="index"] .wrap { max-width: none; padding: 0; }
 .atlas { position: relative; width: 100%; overflow: hidden; }
-.atlas-stage { position: relative; transform-origin: 0 0; background: var(--bg); overflow: hidden; font-family: var(--sans); color: var(--ink); }
-.atlas-stage--desktop { width: 1440px; height: 900px; }
-.atlas-stage--phone { width: 390px; height: 844px; display: none; }
+.atlas-stage { position: relative; width: 100%; background: var(--bg); overflow: hidden; font-family: var(--sans); color: var(--ink); --cx: 50%; --cy: 50%; --k: 1; --ks: 1; --lw: 170px; --sw: 100vw; }
+.atlas-stage--desktop { min-height: 640px; }
+.atlas-stage--phone { min-height: 560px; display: none; --lw: 96px; }
 .astar { position: absolute; border-radius: 50%; background: #ffffff; pointer-events: none; }
 .atlas-stage .haze { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(159, 211, 255, 0.11) 0%, rgba(159, 211, 255, 0.04) 40%, rgba(159, 211, 255, 0) 70%); pointer-events: none; }
-.spokes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.spokes path { stroke: #1b2130; stroke-width: 1; fill: none; }
+.spoke { position: absolute; height: 1px; background: #1b2130; transform-origin: 0 50%; pointer-events: none; }
 .wordmark { position: absolute; right: 40px; top: 40px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; text-align: right; }
 .wm-name { font-family: var(--display); font-weight: 500; letter-spacing: 0.06em; font-size: 13px; color: var(--ink-dim); }
 .wordmark .freshness, .ptop .freshness { justify-content: flex-end; white-space: nowrap; }
@@ -519,7 +520,7 @@ body[data-page="index"] .wrap { max-width: none; padding: 0; }
 .freshness--ok .freshness-label { display: none; }
 
 /* scoreboard */
-.score { position: absolute; left: 40px; top: 40px; width: 380px; max-height: 820px; overflow-y: auto; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line-glass); border-radius: 10px; box-shadow: 0 0 0 1px rgba(233, 237, 245, 0.02) inset; }
+.score { position: absolute; left: 40px; top: 40px; width: 380px; max-height: calc(100% - 80px); overflow-y: auto; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line-glass); border-radius: 10px; box-shadow: 0 0 0 1px rgba(233, 237, 245, 0.02) inset; }
 .sb-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 16px 18px 12px; }
 .sb-title { font-family: var(--display); font-weight: 500; letter-spacing: 0.04em; font-size: 15px; color: var(--ink); }
 .score .filters { display: flex; gap: 6px; padding: 0 18px 12px; flex-wrap: wrap; }
@@ -572,18 +573,21 @@ body[data-page="index"] .wrap { max-width: none; padding: 0; }
 .dial-centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
 .dial-eyebrow { font-family: var(--display); font-weight: 500; letter-spacing: 0.08em; font-size: 11px; color: var(--ink-dim); }
 .dial-row { display: flex; align-items: baseline; gap: 12px; }
-.dial-money { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 42px; letter-spacing: -0.01em; color: var(--tone-empty); }
-.dial-delta { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 15px; color: var(--tone-empty); }
+.dial-money { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: max(22px, calc(42px * var(--k, 1))); letter-spacing: -0.01em; color: var(--tone-empty); }
+.dial-delta { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: max(11px, calc(15px * var(--k, 1))); color: var(--tone-empty); }
 .dial-money.pos, .dial-delta.pos { color: var(--tone-ok); }
 .dial-money.neg, .dial-delta.neg { color: var(--tone-bad); }
 .dial-money.unavailable, .dial-delta.unavailable { color: var(--tone-unavailable); }
 .dial-open { appearance: none; border: 0; background: none; font: inherit; font-size: 12px; color: var(--accent); cursor: pointer; line-height: 1; padding: 2px 10px; border-radius: 6px; }
 .dial-open:hover { color: var(--accent-hi); background: var(--bg-raise); }
 .dial-stamp { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--ink-faint); }
+.stamp-short { display: none; }
+.atlas-stage--sm .stamp-long { display: none; }
+.atlas-stage--sm .stamp-short { display: inline; }
 .dial--phone .dial-centre { gap: 5px; }
 .dial--phone .dial-row { gap: 8px; }
-.dial--phone .dial-money { font-size: 26px; }
-.dial--phone .dial-delta { font-size: 11px; }
+.dial--phone .dial-money { font-size: max(22px, calc(26px * var(--k, 1))); }
+.dial--phone .dial-delta { font-size: calc(11px * var(--k, 1)); }
 .dial--phone .dial-open { font-size: 11px; }
 
 /* the seven doors */
@@ -610,7 +614,7 @@ body[data-page="index"] .wrap { max-width: none; padding: 0; }
 .atlas-stage--phone .dest .sub { font-size: 11px; }
 
 /* breakdown */
-.brk { position: absolute; left: 1134px; top: 368px; width: 280px; background: var(--bg-raise); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; z-index: 4; }
+.brk { position: absolute; left: calc(var(--cx) + var(--k) * 204px); top: calc(var(--cy) - var(--k) * 92px); width: 280px; background: var(--bg-raise); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; z-index: 4; }
 .brk[hidden] { display: none; }
 .brk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .brk-title { font-family: var(--display); font-weight: 500; letter-spacing: 0.06em; font-size: 12px; color: var(--ink-dim); }
@@ -1198,9 +1202,18 @@ body[data-page="arenamap"] .masthead:not(.masthead--bundle) { display: none; }
 body[data-page="arenamap"] .page-sub { display: none; }
 
 /* ------------------------------------------------------------ motion */
-/* One page-load reveal; lit stars twinkle slowly; hover brightens; nothing
-   else loops. Every animation is opacity or fill only, and every one of them
-   is switched off under prefers-reduced-motion. */
+/* Restrained on purpose. Hover and focus never snap (a 160ms colour ease on
+   every interactive surface); the doors settle in once on page load, 50ms
+   apart; the dial's ring and a fifth of the stage's stars breathe slowly;
+   the needle, the flashes and the panels keep their transitions. Every
+   animation is opacity, colour or a transform, and every one of them is
+   gentler — or gone — under prefers-reduced-motion. */
+
+.filter, .tab, .qb-pill, .btn-dashed, .qb-in button, .dial-open, .sb-bar, .row-expand, .sb-head, .dest .dot, .dest .name, .dest .sub, .spoke, .hrow, .tcard, .stone, .berth, .lcard, .scard, .sheet-close, .qb-close, .brk-row, .filters .filter {
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, text-shadow 160ms ease, filter 160ms ease;
+}
+.spoke.lit { background: var(--accent); opacity: 0.55; box-shadow: 0 0 6px var(--halo-soft); }
+.dest:hover .sub, .dest:focus-visible .sub { color: var(--ink-dim); }
 
 @media (prefers-reduced-motion: no-preference) {
   .wrap, .atlas { animation: reveal 600ms ease-out both; }
@@ -1208,10 +1221,19 @@ body[data-page="arenamap"] .page-sub { display: none; }
   .stardot--lit, .dest--lit .dot { animation: twinkle 7s ease-in-out infinite; }
   .atlas-stage { animation: reveal 600ms ease-out both; }
   @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+  /* the doors settle in after the dial, one every 50ms */
+  .dest { animation: door-in 500ms var(--ease-out) both; animation-delay: calc(240ms + var(--i, 0) * 50ms); }
+  @keyframes door-in { from { opacity: 0; transform: translateY(6px); } }
+  /* the ring breathes; a fifth of the stars do too, out of step */
+  .ring-glow { animation: breathe 8s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: 0.72; } }
+  .astar:nth-child(5n) { animation: star-breathe 9s ease-in-out infinite; }
+  .astar:nth-child(10n) { animation-delay: -4.5s; }
+  @keyframes star-breathe { 50% { opacity: 0.02; } }
   .brk, .sheet { animation: pop 220ms var(--ease-out) both; transform-origin: top right; }
   .qb-panel { animation: pop 220ms var(--ease-out) both; transform-origin: bottom right; }
   @keyframes pop { from { opacity: 0; transform: scale(0.96); } }
-  .filter, .tab, .qb-pill, .btn-dashed, .qb-in button { transition: transform 160ms ease-out; }
+  .filter, .tab, .qb-pill, .btn-dashed, .qb-in button { transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms var(--ease-out); }
   .filter:active, .tab:active, .qb-pill:active, .btn-dashed:active, .qb-in button:active { transform: scale(0.97); }
   .hero .arena-map { animation: reveal 1100ms ease-out both; }
   .mote { animation: mote-breathe 7s ease-in-out infinite; }
@@ -1219,8 +1241,17 @@ body[data-page="arenamap"] .page-sub { display: none; }
   .hero-hint { animation: hint-bob 2.4s ease-in-out infinite; }
   @keyframes hint-bob { 50% { transform: translateX(-50%) translateY(4px); } }
 }
+@media (hover: hover) and (pointer: fine) {
+  .qb-pill:hover, .sb-bar:hover, .btn-dashed:hover { transform: translateY(-1px); }
+  .qb-pill, .sb-bar, .btn-dashed { transition-property: color, background-color, border-color, box-shadow, transform; }
+  .dest:hover .dot { transform: scale(1.25); }
+  .dest .dot { transition: transform 160ms var(--ease-out), border-color 160ms ease, filter 160ms ease, box-shadow 160ms ease; }
+  .dest--lit:hover .dot { box-shadow: 0 0 18px 6px var(--halo); }
+}
 @media (prefers-reduced-motion: reduce) {
   .needle, .incident > summary::after { transition: none; }
+  .dest, .ring-glow, .astar { animation: none; }
+  .dest:hover .dot, .qb-pill:hover, .sb-bar:hover, .btn-dashed:hover { transform: none; }
 }
 
 
@@ -1248,12 +1279,24 @@ body[data-page="arenamap"] .page-sub { display: none; }
    sideways. Space is the scarce thing here, so paddings tighten and the
    eight-across rails become lists. */
 
-@media (max-width: 980px) {
+/* the Atlas: below 1160px the desktop orrery no longer fits beside the
+   scoreboard column, so the stage swaps to the phone composition, which
+   boot.js scales up to 1.6× on a tablet */
+@media (max-width: 1159px) {
+  .atlas-stage--desktop { display: none; }
+  .atlas-stage--phone { display: block; }
+}
+
+/* the same "narrow screen" line as the Atlas: below it the multi-column
+   grids go to one column (at 1024 the three-column Ledger and the gates rail
+   overflow their cells; the layout screen caught both, D-147) */
+@media (max-width: 1159px) {
   .dgrid, .qgrid, .cgrid, .sggrid, .rgrid, .cryogrid, .rulesgrid, .thero, .ledger-grid { grid-template-columns: minmax(0, 1fr); }
   .lcard--months, .lcard--subs, .lcard--gate, .lcard--run { grid-column: auto; grid-row: auto; }
   .lcard--run { grid-template-columns: minmax(0, 1fr); }
   .run-left { border-right: 0; border-bottom: 1px solid var(--line); }
-  .tgrid, .grid2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .tgrid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }   /* a seven-column book table needs the full width */
   .specimen { position: static; width: auto; margin: 16px; }
   .wall { height: auto; min-height: 420px; }
 }
@@ -1324,9 +1367,6 @@ body[data-page="arenamap"] .page-sub { display: none; }
   .glossary dd { margin-bottom: 10px; }
   .panel { padding: 16px; }
 
-  /* the Atlas: its own stage swaps to the phone composition */
-  .atlas-stage--desktop { display: none; }
-  .atlas-stage--phone { display: block; }
   .atlas-legend { position: relative; left: auto; width: auto; height: auto; overflow: visible; padding: 8px 12px 0; }
   .atlas-legend .footnote { max-width: none; }
   .qb { right: 16px; bottom: 24px; }
