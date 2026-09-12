@@ -71,6 +71,22 @@ python tools/check_mlflow.py
 
 Expect three `OK` lines ending in `global N = <count>`. UI: http://127.0.0.1:5000
 
+**If the check reports HTTP 403 rather than a refused connection, MLflow is not
+what answered.** macOS binds port 5000 to **AirPlay Receiver**, which replies
+403 to everything and is on by default. That is what the 2026-09-12 preflight
+hit. Turn it off in **System Settings → General → AirDrop & Handoff → AirPlay
+Receiver** (on macOS 12 it lives in **System Preferences → Sharing**), then
+start MLflow again. The alternative is to move MLflow with
+`MLFLOW_PORT=5050`, but every tool here defaults to 5000, so freeing the port
+is the smaller change. Distinguish the two answers before doing either:
+
+```
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5000/health; curl -s http://127.0.0.1:5000/health | head -3
+```
+
+`403` with an empty body is AirPlay. A refused connection means MLflow is
+genuinely not running. `200` with JSON is MLflow, healthy.
+
 ## Kalshi poller (D3)
 
 Self-test one cycle:

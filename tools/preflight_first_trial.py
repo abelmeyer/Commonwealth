@@ -720,6 +720,18 @@ _TABLE_RE = re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?
                        re.IGNORECASE)
 
 
+#: The tables the act of registering a tribute and writing its verdict actually
+#: touches. Everything else the migrations create belongs to Phase 5-7 (pods,
+#: allocations, reconciliation, regime readings), and D-148 established on the
+#: record that none of those blocks trial #1. Before this list existed, the
+#: check derived its expectation from every migration file and STOPped on five
+#: tables the run never opens — telling the operator to apply migrations the
+#: project had deliberately deferred, which is a preflight contradicting its
+#: own project's decision. Missing REGISTRATION tables still stop the run;
+#: missing later-phase tables are a caveat naming them.
+REGISTRATION_TABLES = ("tributes", "trials", "verdicts", "lifecycle_events")
+
+
 def expected_tables(migrations_dir: Path) -> List[str]:
     """Table names the versioned migrations create (never a hardcoded list)."""
     names: List[str] = []
@@ -801,15 +813,31 @@ def check_supabase(ctx: "Context") -> CheckResult:
             unclear.append(f"{table} (HTTP {status})")
     data = {"configured": True, "host": _host_of(url), "expected": tables,
             "present": present, "absent": absent, "unclear": unclear}
-    if absent:
+    blocking = [t for t in absent if t in REGISTRATION_TABLES]
+    deferred = [t for t in absent if t not in REGISTRATION_TABLES]
+    data["blocking_absent"] = blocking
+    data["deferred_absent"] = deferred
+    if blocking:
         return CheckResult(key, RECORD, title, STOP,
-                           f"{len(absent)} of {len(tables)} expected tables are missing: "
-                           f"{', '.join(absent)}",
+                           f"{len(blocking)} table(s) the registration itself writes are missing: "
+                           f"{', '.join(blocking)}",
                            means=means, data=data,
                            detail=[f"present: {', '.join(present) or 'none'}"],
                            fix=["Apply the versioned migrations (turning-point Lane B1, runbook "
                                 "§migrations). Never create these by hand — the migration files "
                                 "are the schema of record."])
+    if deferred:
+        return CheckResult(key, RECORD, title, WARN,
+                           f"the registration path is complete; {len(deferred)} later-phase "
+                           f"table(s) are not created yet: {', '.join(deferred)}",
+                           means=means, data=data,
+                           detail=["Nothing blocking: a tribute registers and a verdict is "
+                                   "written without these.",
+                                   "They belong to the six migrations deferred in D-148 (pods, "
+                                   "allocations, reconciliation, regime readings — Phases 5-7).",
+                                   f"present: {', '.join(present)}"],
+                           fix=["Apply them one at a time on approval when their phase arrives "
+                                "(runbook §migrations). Not before trial #1."])
     if unclear:
         return _unknown(key, RECORD, title,
                         f"some tables answered unexpectedly: {', '.join(unclear)}",
