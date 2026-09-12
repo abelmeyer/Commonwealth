@@ -17,9 +17,21 @@ opposite fixes:
       4% of D3 trades AND storing every surviving trade's size 100x too small.
       (B) is much worse and is invisible in the current data.
 
-The distribution decides it. Under (A) the counts we successfully parse are
-overwhelmingly whole numbers (1.0, 5.0, 250.0). Under (B) they are arbitrary
-two-decimal values (1.37, 0.86) and essentially none are integral.
+**The 2026-09-12 run made the distribution test inconclusive and that is
+itself informative**: 893 trades across 40 markets came back 87.1% whole
+numbers, 100% exact hundredths, 3% below 1.0, max 2500 — too integral for
+(B), too fractional for (A)'s 95% threshold. Raw samples read '4.00',
+'5.00', '10.00', which under (B) would mean 400 and 1,000 contracts on a
+single trade of a market whose whole volume is often smaller than that.
+
+So the probe now asks a question that does not depend on a threshold:
+**conservation against the venue's own aggregate.** Kalshi publishes each
+market's total ``volume`` in contracts, and ``trades()`` pages through that
+market's entire history, so summing ``count_fp`` over every trade must
+reproduce ``volume`` if — and only if — ``count_fp`` is denominated in
+contracts. Under (A) the ratio is 1. Under (B) it is 0.01, because each
+stored count would be a hundredth of the true size. Nothing about the shape
+of the distribution can talk its way past that.
 
 Read-only: this only GETs public market data. Run it on any node with network
 access to Kalshi.
@@ -40,6 +52,25 @@ from cornucopia.kalshi.config import KalshiPollerConfig
 from cornucopia.kalshi.normalize import _COUNT_KEYS, _first
 
 MAX_MARKETS = 40
+#: Markets to run the conservation check on. Each one pages that market's
+#: whole trade history, so this is the expensive half of the probe.
+MAX_CONSERVATION = 12
+#: Skip the extremes: a market with no trades proves nothing, and a very busy
+#: one costs many pages for the same single data point.
+CONSERVATION_VOLUME_RANGE = (1.0, 50_000.0)
+_VOLUME_KEYS = ("volume", "total_volume", "volume_contracts")
+
+
+def _market_volume(market: "dict") -> "float | None":
+    for key in _VOLUME_KEYS:
+        raw = market.get(key)
+        if raw is None:
+            continue
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            continue
+    return None
 
 
 def main() -> int:
@@ -51,6 +82,7 @@ def main() -> int:
     raw_samples: list[str] = []
     key_hits: Counter = Counter()
     markets_seen = 0
+    conservation: list[tuple[str, float, float]] = []  # (ticker, venue volume, summed counts)
 
     for series in universe["series"]:
         try:
@@ -69,6 +101,9 @@ def main() -> int:
                 trades = client.trades(str(ticker))
             except Exception:  # noqa: BLE001
                 continue
+            volume = _market_volume(market) if isinstance(market, dict) else None
+            summed = 0.0
+            counted = 0
             for t in trades:
                 for key in _COUNT_KEYS:
                     if t.get(key) is not None:
@@ -80,9 +115,19 @@ def main() -> int:
                 if len(raw_samples) < 15:
                     raw_samples.append(f"{raw!r}")
                 try:
-                    values.append(float(raw))
+                    parsed = float(raw)
                 except (TypeError, ValueError):
-                    pass
+                    continue
+                values.append(parsed)
+                summed += parsed
+                counted += 1
+            if (
+                volume is not None
+                and counted
+                and len(conservation) < MAX_CONSERVATION
+                and CONSERVATION_VOLUME_RANGE[0] <= volume <= CONSERVATION_VOLUME_RANGE[1]
+            ):
+                conservation.append((str(ticker), volume, summed))
         if markets_seen > MAX_MARKETS:
             break
 
@@ -103,7 +148,37 @@ def main() -> int:
     print(f"below 1.0       : {sub_one}/{len(values)} ({100*sub_one/len(values):.1f}%)")
     print(f"exact hundredths: {hundredths}/{len(values)} ({100*hundredths/len(values):.1f}%)")
 
+    ratios = [s / v for _, v, s in conservation if v > 0]
+    if conservation:
+        print("\nconservation — summed trade counts vs the venue's own volume, in contracts:")
+        for ticker, volume, summed in conservation:
+            print(f"  {ticker:<28} volume {volume:>10.2f}   summed {summed:>10.2f}   ratio {summed / volume:>7.3f}")
+    else:
+        print("\nconservation: no market carried both a volume and parseable trades — see READING.")
+
     print("\nREADING:")
+    if ratios:
+        ratios.sort()
+        median = ratios[len(ratios) // 2]
+        print(f"  median ratio (summed counts / venue volume): {median:.4f}")
+        if 0.9 <= median <= 1.1:
+            print("  (A) CONFIRMED — count_fp is denominated in CONTRACTS. The summed")
+            print("      trade counts reproduce the venue's own volume, so no scaling")
+            print("      is being lost. The fractional minority is genuine sub-contract")
+            print("      size, and rounding it to an integer is what discards it.")
+            print("      -> store size as a float and stop dropping sub-1 trades;")
+            print("         nothing already recorded is wrong in magnitude.")
+            return 0
+        if 0.005 <= median <= 0.02:
+            print("  (B) CONFIRMED — count_fp is SCALED BY 100. The summed counts come")
+            print("      to a hundredth of the venue's own volume.")
+            print("      -> every stored size is 100x too small: multiply by 100 and")
+            print("         re-record. This is a data-correctness bug (D-059 again).")
+            return 0
+        print("  NEITHER — the ratio matches no clean denomination. Paste this output;")
+        print("  do not change the parser on a guess.")
+        return 0
+
     if integral / len(values) > 0.95:
         print("  (A) counts are whole contracts. Sub-1 values are genuine dust;")
         print("      dropping them loses real trades but stores nothing wrong.")

@@ -1046,12 +1046,26 @@
       expected: ff.expected !== false, last_seen: text(ff.last_seen_utc), last_ms: seen,
       age_text: ageH === null ? MISSING : humanAge(ageH), state: state, source: "nightly"};
   }
-  function feedClass(f, classes) {
+  /**
+   * venue/channel → asset-class id, from the ONE table in rules.js.
+   *
+   * Exported because the Trading page's transaction filter classifies rows the
+   * same way the Data page classifies feeds (D-154). A second mapping is how
+   * the two pages would start naming the world differently, so there is one
+   * function and two callers.
+   */
+  function assetClassFor(venue, channel) {
+    var v = String(venue || "").toLowerCase();
+    var ch = String(channel || "");
+    var classes = RULES.asset_classes;
     for (var i = 0; i < classes.length; i++) {
       var c = classes[i];
-      if (c.venues.indexOf(f.venue.toLowerCase()) !== -1 || c.channels.indexOf(f.channel) !== -1) { return c.id; }
+      if (c.venues.indexOf(v) !== -1 || c.channels.indexOf(ch) !== -1) { return c.id; }
     }
     return "other";
+  }
+  function feedClass(f, classes) {
+    return assetClassFor(f.venue, f.channel);
   }
   /** The health word for a class, from its feeds' states (paused feeds do not count). */
   function classHealth(feeds, readable) {
@@ -1078,6 +1092,60 @@
     return a.channel < b.channel ? -1 : (a.channel > b.channel ? 1 : 0);
   }
 
+
+  /**
+   * The research datasets (datasets.json, D-154) — data District 2 is
+   * licensed to QUERY and never records. This is not a feed view and must not
+   * borrow feed vocabulary: a dataset is `ready` (a local artefact proves the
+   * query runs), `licensed` (credentials configured, nothing pulled yet) or
+   * `unavailable` (no credentials on that machine, so the exporter could not
+   * look — never "not licensed").
+   */
+  function researchDatasets(files) {
+    var env = envelope(files.datasets, "datasets");
+    var readable = env.state === "live" || env.state === "empty";
+    var rows = (Array.isArray(env.data.datasets) ? env.data.datasets : []).map(function (d) {
+      var dd = isObject(d) ? d : {};
+      var state = typeof dd.status === "string" ? dd.status : "unavailable";
+      var cov = isObject(dd.coverage) ? dd.coverage : {};
+      // counts and date spans only — the licence forbids anything finer, and
+      // there is nothing finer in the snapshot to render (D-142)
+      var bits = [];
+      if (isNumber(cov.listing_intervals)) { bits.push(count(cov.listing_intervals) + " listing intervals"); }
+      if (isNumber(cov.distinct_tickers)) { bits.push(count(cov.distinct_tickers) + " distinct tickers"); }
+      if (isNumber(cov.with_delisting_date)) { bits.push(count(cov.with_delisting_date) + " with a delisting date"); }
+      var span = "";
+      if (text(cov.first_listed) !== MISSING && text(cov.last_listed) !== MISSING) {
+        span = text(cov.first_listed) + " → " + text(cov.last_listed);
+      }
+      var hold = isObject(dd.holdout) ? dd.holdout : {};
+      return {
+        id: text(dd.id), label: text(dd.label), library: text(dd.library),
+        what: text(dd.what), used_for: text(dd.used_for),
+        access: text(dd.access), note: text(dd.note),
+        state: state,
+        word: RULES.dataset_state_words[state] || state,
+        tone: RULES.dataset_state_tones[state] || "unavailable",
+        status_note: typeof dd.status_note === "string" ? dd.status_note : "",
+        evidence: text(dd.evidence),
+        district: text(dd.district),
+        coverage_text: bits.length ? bits.join(" · ") : MISSING,
+        span_text: span || MISSING,
+        holdout_text: (text(hold.start) !== MISSING && text(hold.end) !== MISSING)
+          ? text(hold.start) + " → " + text(hold.end) : MISSING,
+        holdout_refused: hold.refused_at_source === true
+      };
+    });
+    var counts = {ready: 0, licensed: 0, unavailable: 0};
+    rows.forEach(function (r) { if (counts[r.state] !== undefined) { counts[r.state] += 1; } });
+    return {
+      state: env.state, note: env.note, readable: readable, rows: rows,
+      count: rows.length, counts: counts,
+      access: text(env.data.access), sentence: text(env.data.sentence),
+      stamp: stampText("research datasets", env)
+    };
+  }
+
   function dataPage(files, nowIso) {
     var corn = envelope(files.cornucopia, "cornucopia");
     var rec = envelope(files.recorder, "recorder");
@@ -1096,6 +1164,7 @@
       feedSource = "nightly";
     }
     var readable = recReadable || cornReadable;
+    var researchVm = researchDatasets(files);
     var classes = RULES.asset_classes.map(function (c) {
       var mine = feeds.filter(function (f) { return feedClass(f, RULES.asset_classes) === c.id; }).sort(feedSort);
       var counts = {live: 0, late: 0, silent: 0, off: 0, never: 0, final: 0, stale: 0, unknown: 0};
@@ -1116,8 +1185,17 @@
       } else {
         groups = mine.length ? [{label: "", count: mine.length, feeds: mine}] : [];
       }
-      var health = classHealth(mine, readable);
+      // A research class records nothing, so a recording health word would be
+      // a claim about a feed that does not exist. It gets its own word from
+      // the rulebook ("not recorded") and its own calm tone, in every data
+      // world — including the one where the recorder cannot be read at all,
+      // which says nothing whatever about a licensed dataset (D-154).
+      var isResearch = c.kind === "research";
+      var health = isResearch ? {word: c.health, tone: "research"} : classHealth(mine, readable);
       return {id: c.id, label: c.label, sub: c.sub, district: c.district, lights: c.lights,
+        kind: isResearch ? "research" : "feed",
+        tag: isResearch ? c.tag : "", tag_meaning: isResearch ? c.tag_meaning : "",
+        datasets: isResearch ? researchVm : null,
         feeds: mine, count: mine.length, counts: counts, groups: groups,
         health: health.word, tone: health.tone,
         newest_text: newest === null ? MISSING : (now === null ? MISSING : humanAge((now - newest) / 3600000)),
@@ -1146,6 +1224,7 @@
       newest_text: newestAll === null ? MISSING : (now === null ? MISSING : humanAge((now - newestAll) / 3600000)),
       newest_iso: newestAll === null ? "" : new Date(newestAll).toISOString().replace(/\.\d{3}Z$/, "Z"),
       classes: classes,
+      research: researchVm,
       beats: beats,
       missed: beats.filter(function (b) { return !b.ok; }).length,
       latest: {date: text(latest.date), verdict: verdict, gaps: count(latest.gap_count),
@@ -1265,6 +1344,12 @@
   function trading(files) {
     var tr = tributes(files.tributes);
     var env = envelope(files.tributes, "tributes");
+    // The declared asset classes, from the same rules.js table the Data page
+    // groups feeds by. "other" is the Data page's catch-all for something
+    // unexpected turning up on the tape, not a class anything is traded in, so
+    // it is not offered here. A declared class with no transactions still
+    // appears — the rail describes the world, not today's rows.
+    var assetClasses = RULES.asset_classes.filter(function (c) { return c.id !== "other"; });
     return {
       tributes: tr,
       drafts: tr.cards.length,
@@ -1280,9 +1365,30 @@
         {label: "Funding", note: "carry and financing over the hold"},
         {label: "Net", note: "what actually reached the account", total: true}
       ],
+      // District and asset class are NOT the same axis and must not read as
+      // if they were. D3 happens to be prediction markets today and D1 crypto,
+      // but a district is an organisational unit and an asset class is what is
+      // being traded — the two compose, and either could change without the
+      // other. So both groups stay, the district group keeps its codes, and
+      // the class group carries full words plus a title that says which is
+      // which (D-154).
       filters: [
         {key: "strategy", label: "Strategy", opts: ["All", "Drafts (" + count(tr.cards.length) + ")"]},
-        {key: "district", label: "District", opts: ["All", "D1", "D2", "D3"]},
+        {key: "district", label: "District", hint: "organisational unit — not the asset class",
+         opts: ["All", "D1", "D2", "D3"]},
+        // `vals` are the filter values the rows will be tagged with; they are
+        // the class IDS from assetClassFor(), not the display labels, so a row
+        // can be tagged straight from that function with no translation step
+        // in between for the two to drift apart on.
+        {key: "class", label: "Asset class", hint: "what is traded — not the district",
+         opts: ["All"].concat(assetClasses.map(function (c) { return c.label; })),
+         vals: [""].concat(assetClasses.map(function (c) { return c.id; })),
+         // one entry per option, aligned by index, so the renderer can mark the
+         // research class without re-deriving anything
+         meta: [{}].concat(assetClasses.map(function (c) {
+           return {tag: c.kind === "research" ? c.tag : "",
+             tag_meaning: c.kind === "research" ? c.tag_meaning : ""};
+         }))},
         {key: "book", label: "Book", opts: ["All", "Live", "Paper"]},
         {key: "range", label: "Range", opts: ["All time", "30d", "7d"]}
       ],
@@ -1337,6 +1443,7 @@
     ledger: ledger,
     research: research,
     dataPage: dataPage,
+    assetClassFor: assetClassFor,
     gateCells: gateCells,
     testing: testing,
     graveyard: graveyard,
