@@ -19,9 +19,21 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent
 
 SHA = "cc32648a0c86d0e4fc87c7b00b8fad469b06e629"
+
+# datasets.json (D-154): research data, licensed to query, never recorded.
+# NOTE FOR ANYONE EDITING THIS FILE: a ticker, symbol or permno here would be a
+# WRDS licence breach the moment the fixtures are committed. Coverage is counts
+# and date spans, exactly as the exporter emits them.
+DS_ACCESS = "licensed academic — research only, never traded"
+DS_SENTENCE = (
+    "queried at research time, never recorded — District 2 is paper-only by design"
+)
+DS_HOLDOUT = {"district": "D2", "start": "2024-07-01", "end": "2026-06-30",
+              "refused_at_source": True}
 NAMES = [
     "meta", "arena_map", "cornucopia", "recorder", "tributes", "verdicts",
     "calibration", "fillsim", "safeguards", "spend", "trials", "registry",
+    "datasets",
 ]
 
 ZONES = [
@@ -70,6 +82,11 @@ def empty_world():
     def add(name, note, data, rows=0):
         out[name] = envelope(name, "empty", note, data)
         files.append({"name": name, "status": "empty", "rows": rows, "note": note})
+
+    add("datasets", "the WRDS inventory was read and records no licensed library yet. Fills "
+        "when `python tools/check_wrds_access.py` has run on the machine with the account "
+        "and its Present/Absent verdict is written into docs/wrds.md.",
+        {"datasets": [], "access": DS_ACCESS, "sentence": DS_SENTENCE})
 
     add("arena_map", "no records anywhere yet — the season has not started", {
         "center": {"label": "Cornucopia", "sublabel": "the recorded tape",
@@ -125,6 +142,9 @@ def unavailable_world():
         "spend": "ledger/ is not readable from this machine",
         "trials": "no Supabase mirror and no credentials configured",
         "registry": "RULES.md could not be read from this machine",
+        "datasets": "docs/wrds.md could not be read from this machine, so which research "
+                    "datasets are licensed is unknown here — NOT 'District 2 has no "
+                    "research data'",
     }
     files = []
     out = {}
@@ -141,6 +161,7 @@ def unavailable_world():
             "spend": {"malformed_lines": [], "months": []},
             "trials": {"by_scope": [], "counter_of_record": "MLflow"},
             "registry": {"hypotheses": [], "amendments": [], "holdout": []},
+            "datasets": {"datasets": [], "access": DS_ACCESS, "sentence": DS_SENTENCE},
         }[name]
         out[name] = envelope(name, "unavailable", why, empty_data)
         files.append({"name": name, "status": "unavailable", "rows": 0, "note": why})
@@ -246,6 +267,59 @@ def populated_world():
             feed("kalshi", "kalshi_resolutions", "KXFED-26JUL-T4.00", "final", False, 7200.0, "2026-07-31T18:00:04Z", 973194.0),
         ],
     }, 9)
+
+
+    # --- the research datasets: District 2's WRDS/CRSP licence. No feed here
+    # and never one — all three per-dataset states, so the page is exercised in
+    # the world where one query is proved, one is merely licensed, and one
+    # could not be looked at from this machine (D-154).
+    def dataset(dataset_id, library, what, used_for, status, **extra):
+        entry = {"id": dataset_id, "label": dataset_id, "library": library,
+                 "what": what, "used_for": used_for, "access": DS_ACCESS,
+                 "note": DS_SENTENCE, "status": status}
+        entry.update(extra)
+        return entry
+
+    crsp_what = ("daily/monthly prices, volume, total returns, share codes, "
+                 "delisting returns")
+    crsp_who = "every D2 backtest; H5 residual momentum, H7 volume-conditioned reversal"
+    add("datasets", "live", "", {
+        "access": DS_ACCESS,
+        "sentence": DS_SENTENCE,
+        "datasets": [
+            dataset("crsp.dsf", "crsp", crsp_what, crsp_who, "licensed",
+                    district="D2", hypotheses=["H5", "H7"], holdout=dict(DS_HOLDOUT),
+                    status_note="licensed and credentials are configured on this machine; "
+                                "nothing has been pulled to a local artefact yet."),
+            dataset("crsp.dsenames", "crsp", crsp_what, crsp_who, "ready",
+                    district="D2", hypotheses=["H5", "H7"], holdout=dict(DS_HOLDOUT),
+                    evidence="data/d2/universe.csv.gz",
+                    coverage={"listing_intervals": 104216, "distinct_tickers": 32871,
+                              "with_delisting_date": 21590,
+                              "first_listed": "1925-12-31", "last_listed": "2026-08-29"}),
+            dataset("crsp.dsedelist", "crsp", crsp_what, crsp_who, "licensed",
+                    district="D2", hypotheses=["H5", "H7"], holdout=dict(DS_HOLDOUT),
+                    status_note="licensed and credentials are configured on this machine; "
+                                "nothing has been pulled to a local artefact yet."),
+            dataset("comp.funda", "comp", "audited fundamentals, quarterly and annual",
+                    "H6 PEAD (earnings + liquidity), cross-check of our EDGAR PIT loader",
+                    "licensed", district="D2", hypotheses=["H6"], holdout=dict(DS_HOLDOUT),
+                    status_note="licensed and credentials are configured on this machine; "
+                                "nothing has been pulled to a local artefact yet."),
+            dataset("ff", "ff", "Fama–French factor returns, risk-free rate",
+                    "H5 (neutralise the momentum factor)", "licensed",
+                    district="D2", hypotheses=["H5"], holdout=dict(DS_HOLDOUT),
+                    status_note="licensed and credentials are configured on this machine; "
+                                "nothing has been pulled to a local artefact yet."),
+            dataset("optionm", "optionm",
+                    "OptionMetrics IvyDB: option prices, implied vols, greeks",
+                    "Options Lab (SPEC §14) research surface", "unavailable",
+                    status_note="licensed, but no WRDS credentials are configured on this "
+                                "machine, so we could not look. This is the expected state "
+                                "in CI and on the droplet — it means 'not looked at here', "
+                                "NOT 'not licensed'."),
+        ],
+    }, 6)
 
     add("tributes", "live", "", {"tributes": [{
         "id": "TG-001",

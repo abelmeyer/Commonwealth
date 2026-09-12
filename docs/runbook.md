@@ -475,6 +475,137 @@ not the log, and the next step is `tools/archive_store.py --cutoff <date>
 round), **not** `tools/rebuild_store.py`, which copies the store and needs
 room for a second copy that does not exist.
 
+## Resize the droplet to the $12 plan, then reclaim the store (2026-09-12)
+
+Chosen by the operator over the free-but-slow alternative. The $12 Basic plan
+is **2 GB RAM / 1 vCPU / 50 GB disk**: it doubles the disk, which is what the
+rebuild needs room for, and doubles the memory, which removes the
+out-of-memory risk that killed this box twice (D-071, D-078). DigitalOcean
+can grow a disk and can never shrink one, so this is a one-way door on the
+disk and reversible on nothing else; at $12/mo it is the cheapest plan that
+ends the problem rather than postponing it.
+
+**Step 1 — stop the units cleanly and power off.** A resize needs the droplet
+off, and an LMDB store should not be mid-write when that happens. On the
+**home node**:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'systemctl stop commonwealth-recorder commonwealth-kalshi && sync && systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; shutdown -h now'
+```
+
+The ssh session drops as the box goes down; `inactive` twice before that is
+the expected output, and a dropped connection at the end is success, not a
+failure.
+
+**Step 2 — resize, in the browser.** <https://cloud.digitalocean.com/droplets>
+
+1. Click **commonwealth-recorder** (the one at 64.225.31.215).
+2. Left-hand menu: **Resize**.
+3. The page offers two kinds of resize. Choose **Disk, CPU and RAM** — the
+   other one ("CPU and RAM only") leaves the disk at 25 GB and is the whole
+   reason for doing this. This choice is permanent: the disk can never be
+   made smaller again.
+4. Plan type **Basic**, then **Regular** (the disk-and-RAM plans, not
+   Premium Intel/AMD unless you want to pay more for a faster CPU we do not
+   need). Pick the **$12/mo — 2 GB / 1 vCPU / 50 GB** card.
+5. Click **Resize**. It takes a few minutes and the droplet stays off.
+6. When it finishes, **Power on** from the droplet's top-right control.
+
+**Step 3 — confirm the disk grew and the units came back.** Both units are
+`enabled`, so they start on boot. On the **home node**, a minute after power
+on:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; df -h / | tail -1; free -m | head -2; systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; tail -4 data/recorder.log'
+```
+
+Expect a 49G filesystem with ~26 GB available, ~2 GB of memory, `active`
+twice, and a fresh `starting recorder` line. **If `df` still says 24G**, the
+filesystem did not grow with the disk: run `resize2fs /dev/vda1` and check
+again — DigitalOcean's image normally does this at boot, but a resize that
+lands mid-boot occasionally skips it.
+
+**Step 4 — reclaim the store.** Only now is there room. The store holds 104.7
+million rows in 21.6 GB at roughly six times the size a well-encoded copy
+needs; rebuilding writes a fresh store of about 3 GB. The recorder is stopped
+for the copy, because a store being appended to while it is copied loses
+whatever lands during the copy. Cheap channel first, exactly as
+`tools/rebuild_store.py`'s own header sets out:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && systemctl stop commonwealth-recorder commonwealth-kalshi && .venv/bin/python tools/rebuild_store.py --channel trades --check; df -h / | tail -1'
+```
+
+That one is read-only (`--check`). The copies themselves, one channel per
+block, each verified before the next:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && .venv/bin/python tools/rebuild_store.py --channel trades; df -h / | tail -1'
+```
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && .venv/bin/python tools/rebuild_store.py --channel kalshi_trades && .venv/bin/python tools/rebuild_store.py --channel kalshi_book; df -h / | tail -1'
+```
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && .venv/bin/python tools/rebuild_store.py --channel book_l2; df -h / | tail -1'
+```
+
+The old store comes out only after every channel reports a verified copy, and
+that deletion is the one irreversible step here: recorded tape cannot be
+bought back (D-011). It gets its own block, written when the verification
+lines are in hand.
+
+## The droplet's disk: what is actually on it, and how to get it back
+
+Measured 2026-09-12, after the fix block freed six megabytes and settled
+what is *not* filling the box:
+
+```
+book_l2         3 symbols   70,576,648 rows   16.09 GB   228.0 B/row
+kalshi_book   320 symbols   33,490,974 rows    5.04 GB   150.4 B/row
+trades          3 symbols      549,523 rows    0.46 GB   845.8 B/row
+kalshi_trades 319 symbols      124,444 rows    0.02 GB   190.7 B/row
+TOTAL                      104,741,589 rows   21.62 GB
+```
+
+This is **not** August's picture. D-094 found 8.8M book rows at 2,063 B/row —
+pathological retained-version bloat, since fixed. Today's 228 B/row is the
+writer behaving: 104.7 million rows is genuinely a lot of tape for a 24 GB
+disk. There is still real overhead (a book row's payload is about 34 bytes,
+and well-encoded columnar storage lands at 15–40 B/row), so a rebuild would
+shrink 21.6 GB to roughly 3 GB — but **a rebuild writes its output before it
+can free anything, and there are 255 MB free.** That is the whole problem in
+one sentence.
+
+Three ways out, cheapest first:
+
+1. **Copy the store to the home node, delete it on the droplet, rebuild it
+   there, copy the compacted store back.** No purchase, no data lost: the
+   home node has the room the droplet does not. Two transfers of 21 GB and
+   ~3 GB over the tailnet.
+2. **Attach a DigitalOcean block-storage volume** (about $1/mo per 10 GB,
+   detachable), rebuild onto it, delete the old store, move the compacted
+   store back, detach the volume. One small charge, one evening.
+3. **Give up the `book_l2` tape** — 16 GB of the 21 GB, and the one channel
+   our own QC refuses (depth-capped without removals; it reconstructs a
+   crossed book in 120 of 120 sampled states, D-114/D-128) and that D-144
+   switched off. Deleting it is the fastest fix and the only irreversible
+   one: recorded tape cannot be bought back (D-011). It is the operator's
+   call, never an agent's, and option 1 keeps the tape *and* fixes the disk.
+
+Whichever is chosen, the ordering rules do not change: the recorder is
+stopped for the copy (a store being appended to while it is copied loses
+whatever lands during the copy), `tools/rebuild_store.py` verifies before
+anything is deleted, and the delete is a separate deliberate act with the
+verification line in hand.
+
+Measure again any time, read-only, on the **home node**:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; df -h / | tail -1; du -sh data/* 2>/dev/null | sort -h | tail -8; .venv/bin/python tools/store_stats.py'
+```
+
 ## ⚠️ Did the OOM kill the recorder? (D-071)
 
 Run this FIRST after any OOM event. `ActiveEnterTimestamp` is when the recorder

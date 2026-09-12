@@ -1203,14 +1203,58 @@
       + '<div class="r fstate ' + tone + '"><i></i>' + esc(word) + "</div></div>";
   }
 
+  /** One research dataset: what it is, what proves it, and the licence on it. */
+  function datasetRowHtml(d) {
+    var lines = [];
+    if (d.what !== MISSING && d.what) { lines.push(esc(d.what)); }
+    if (d.used_for !== MISSING && d.used_for) { lines.push("used for " + esc(d.used_for)); }
+    return '<div class="dsrow"><div class="dsname"><span class="s">' + esc(d.label) + "</span>"
+      + '<span class="n">' + (lines.length ? lines.join(" · ") : esc(d.note)) + "</span></div>"
+      + '<div class="dscov"><span class="v">' + esc(d.coverage_text) + "</span>"
+      + '<span class="k">' + esc(d.span_text === MISSING ? "coverage" : "listed " + d.span_text) + "</span></div>"
+      + '<div class="r fstate ' + esc(d.tone) + '"><i></i>'
+      + (d.tone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(d.word) + "</div>"
+      + '<div class="dsfoot"><span class="dslic">' + esc(d.access) + "</span>"
+      + (d.holdout_text === MISSING ? "" : '<span class="dshold">holdout ' + esc(d.holdout_text)
+        + esc(d.holdout_refused ? " · refused at the source" : "") + "</span>")
+      + (d.evidence === MISSING ? "" : '<span class="dsev">proved by ' + esc(d.evidence) + "</span>")
+      + (d.status_note ? '<span class="dswhy">' + esc(d.status_note) + "</span>" : "")
+      + "</div></div>";
+  }
+
   /** One asset class: a collapsed bar with its health, opening on the feeds it records (D-149). */
   function assetClassHtml(c, vm) {
-    var chips = ['<span class="sbchip">' + esc(VM.count(c.count)) + (c.count === 1 ? " feed" : " feeds") + "</span>"];
+    var research = c.kind === "research" ? c.datasets : null;
+    var chips, body;
+    if (research) {
+      // datasets, not feeds — counting feeds here would print "0 feeds" over a
+      // class that is working exactly as designed (D-154)
+      chips = ['<span class="sbchip">' + esc(VM.count(research.count))
+        + (research.count === 1 ? " dataset" : " datasets") + "</span>"];
+      [["ready", "ok"], ["licensed", "research"], ["unavailable", "unavailable"]].forEach(function (k) {
+        if (research.counts[k[0]]) {
+          chips.push('<span class="sbchip ' + esc(k[1]) + '">' + esc(VM.count(research.counts[k[0]]))
+            + " " + esc(RULES.dataset_state_words[k[0]]) + "</span>");
+        }
+      });
+      if (!research.readable) {
+        body = stateBlock(research.state, research.note, "");
+      } else if (!research.count) {
+        body = '<div class="empty empty--row">' + stardot("faint", "sm")
+          + "<p>No research dataset is licensed yet. Lights " + esc(c.lights) + ".</p></div>";
+      } else {
+        body = '<p class="dsintro">' + esc(research.sentence) + ".</p>"
+          + '<div class="dsrow dsrow--head"><div>Dataset</div><div>Coverage</div><div class="r">State</div></div>'
+          + research.rows.map(datasetRowHtml).join("");
+      }
+      return assetClassShellHtml(c, vm, chips, body,
+        esc(c.district ? c.district + " · " : "") + esc(research.sentence) + " · " + esc(research.stamp));
+    }
+    chips = ['<span class="sbchip">' + esc(VM.count(c.count)) + (c.count === 1 ? " feed" : " feeds") + "</span>"];
     [["live", "ok", "recording"], ["late", "warn", "late"], ["stale", "warn", "stale"], ["silent", "bad", "silent"],
       ["never", "bad", "never"], ["final", "empty", "settled"], ["off", "empty", "off"]].forEach(function (k) {
       if (c.counts[k[0]]) { chips.push('<span class="sbchip ' + (k[1] === "empty" ? "faint" : k[1]) + '">' + esc(VM.count(c.counts[k[0]])) + " " + k[2] + "</span>"); }
     });
-    var body;
     if (!vm.readable) {
       body = stateBlock(vm.recorder.readable ? vm.corn.state : vm.recorder.state,
         vm.recorder.readable ? vm.corn.note : vm.recorder.note, "");
@@ -1225,20 +1269,30 @@
             + g.feeds.map(feedRowHtml).join("");
         }).join("");
     }
+    return assetClassShellHtml(c, vm, chips, body,
+      esc(c.district ? c.district + " · " : "") + (c.count
+        ? "a feed turned off deliberately reads “off”, never an outage · " + esc(vm.rstamp)
+        : "lights " + esc(c.lights)));
+  }
+
+  /** The collapsed bar every asset class shares; ``foot`` is already escaped. */
+  function assetClassShellHtml(c, vm, chips, body, foot) {
     return '<div class="lcard acard acard--' + esc(c.tone) + '" data-class="' + esc(c.id) + '">'
       + '<button class="row-expand" type="button" aria-expanded="false" aria-controls="ac-' + esc(c.id) + '">'
       + '<div class="ac-head">'
       + '<span class="ac-left">' + stardot(c.tone === "ok" ? "lit" : (c.tone === "bad" || c.tone === "unavailable" ? c.tone : "faint"), "sm")
-      + '<span class="ac-title">' + esc(c.label) + '</span><span class="ac-sub">' + esc(c.sub) + "</span></span>"
+      + '<span class="ac-title">' + esc(c.label) + "</span>"
+      // a calm marker, not an alarm and not a health word: it says what the
+      // data is FOR, and it is there in every data world (D-154)
+      + (c.tag ? '<span class="actag" title="' + esc(c.tag_meaning) + '">' + esc(c.tag) + "</span>" : "")
+      + '<span class="ac-sub">' + esc(c.sub) + "</span></span>"
       + '<span class="ac-counts">' + chips.join("") + "</span>"
       + '<span class="ac-newest v" title="newest bar">' + esc(c.newest_text) + "</span>"
       + '<span class="ac-health fstate ' + esc(c.tone === "empty" ? "faint" : c.tone) + '"><i></i>' + (c.tone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(c.health) + "</span>"
       + '<span class="chev" aria-hidden="true">▾</span>'
       + "</div></button>"
       + '<div class="ac-body" id="ac-' + esc(c.id) + '" hidden>' + body
-      + '<div class="lcard-foot">' + esc(c.district ? c.district + " · " : "") + (c.count
-        ? "a feed turned off deliberately reads “off”, never an outage · " + esc(vm.rstamp)
-        : "lights " + esc(c.lights)) + "</div></div></div>";
+      + '<div class="lcard-foot">' + foot + "</div></div></div>";
   }
 
   function dataPageHtml(vm) {
@@ -1661,11 +1715,22 @@
       + '</p><span class="stamp">fills · ' + esc(vm.stamp) + "</span></div></div></section>");
 
     var filters = vm.filters.map(function (g) {
-      return '<div class="filtergroup"><span class="label">' + esc(g.label) + "</span>"
-        + '<div class="filters" data-list="tx-list">' + g.opts.map(function (o, i) {
+      var meta = Array.isArray(g.meta) ? g.meta : [];
+      return '<div class="filtergroup"><span class="label"'
+        + (g.hint ? ' title="' + esc(g.hint) + '"' : "") + ">" + esc(g.label) + "</span>"
+        + '<div class="filters" data-list="tx-list" aria-label="Filter transactions by '
+        + esc(g.label.toLowerCase()) + '">' + g.opts.map(function (o, i) {
+          var m = meta[i] || {};
+          // the research class is marked wherever it is named, so a reader
+          // never takes "Equities" here for something that will be traded
+          var tag = m.tag ? '<span class="actag actag--sm" title="' + esc(m.tag_meaning) + '">'
+            + esc(m.tag) + "</span>" : "";
+          // a group may set its own filter values (the class group uses ids);
+          // otherwise the label is the value, as every group did before
+          var val = Array.isArray(g.vals) ? g.vals[i] : (i === 0 ? "" : o);
           return '<button class="filter" type="button" aria-pressed="' + (i === 0 ? "true" : "false")
-            + '" data-key="' + (i === 0 ? "all" : esc(g.key)) + '" data-val="' + esc(i === 0 ? "" : o) + '">'
-            + esc(o) + "</button>";
+            + '" data-key="' + (i === 0 ? "all" : esc(g.key)) + '" data-val="' + esc(val) + '">'
+            + esc(o) + tag + "</button>";
         }).join("") + "</div></div>";
     }).join("");
     parts.push('<section class="sect">' + sectionHead("3", "All-time transactions", "ledger · " + vm.stamp)
@@ -1673,7 +1738,8 @@
       + '<div class="filterbar">' + filters + '<span class="grow"></span><span class="lcard-num">0 of 0 transactions</span></div>'
       + '<div class="txrow txrow--head"><div>Time</div><div>Strategy</div><div>District</div><div>Instrument</div>'
       + '<div>Book</div><div>Side</div><div class="r">Size</div><div class="r">Price</div><div class="r">Fees</div></div>'
-      + '<div id="tx-list"><div class="empty">' + stardot("faint") + "<p>" + esc(vm.sentence) + "</p>"
+      + '<div id="tx-list"><p class="sb-empty sb-empty--filter" hidden></p>'
+      + '<div class="empty">' + stardot("faint") + "<p>" + esc(vm.sentence) + "</p>"
       + '<span class="stamp">' + esc(vm.stamp) + "</span></div></div></div></section>");
 
     var limits = vm.limits.map(function (l) {

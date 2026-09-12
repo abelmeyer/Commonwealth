@@ -23,6 +23,11 @@
         "status": "live"
       },
       {
+        "name": "datasets",
+        "rows": 6,
+        "status": "live"
+      },
+      {
         "name": "tributes",
         "rows": 1,
         "status": "live"

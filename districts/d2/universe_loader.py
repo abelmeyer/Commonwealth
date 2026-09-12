@@ -138,12 +138,44 @@ def summarize(frame: pd.DataFrame) -> str:
     if frame.empty:
         return "0 listings"
     delisted = int(frame["delisted_ts"].notna().sum())
-    return (
-        f"{len(frame)} listing intervals · {frame['symbol'].nunique()} distinct tickers · "
-        f"{delisted} with a delisting date · "
-        f"first listed {frame['listed_ts'].min():%Y-%m-%d} · "
-        f"last listed {frame['listed_ts'].max():%Y-%m-%d}"
-    )
+    still_open = len(frame) - delisted
+    parts = [
+        f"{len(frame)} listing intervals",
+        f"{frame['symbol'].nunique()} distinct tickers",
+        f"{delisted} ended, {still_open} still open at the end of the data",
+        f"first listed {frame['listed_ts'].min():%Y-%m-%d}",
+        f"last listed {frame['listed_ts'].max():%Y-%m-%d}",
+    ]
+    if delisted:
+        parts.append(f"last ending {frame['delisted_ts'].max():%Y-%m-%d}")
+    # "0 still open" means every name in CRSP reads as delisted, which is
+    # never true of a live market — it is the data-end bug (see
+    # WRDSEquityDataSource.listings), not a market that ended.
+    return " · ".join(parts)
+
+
+def username_from_env_file(repo_root: "Path" = REPO_ROOT) -> "Optional[str]":
+    """``WRDS_USERNAME`` from ``.env``, falling back to the environment.
+
+    The same two-line read ``tools/check_wrds_access.py`` does. Without it
+    this loader saw only ``os.environ`` and told an operator whose ``.env``
+    already carried the username to go and set it — which is how the first
+    real run of this tool failed on 2026-09-12. The password is never read
+    here or anywhere else: it lives in ``~/.pgpass`` and the ``wrds``
+    package finds it (D-142).
+    """
+    import os
+
+    env_file = repo_root / ".env"
+    try:
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith("WRDS_USERNAME="):
+                value = line.split("=", 1)[1].strip().strip("'\"")
+                if value:
+                    return value
+    except OSError:
+        pass
+    return os.environ.get("WRDS_USERNAME") or None
 
 
 def load_from_wrds(
@@ -160,7 +192,9 @@ def load_from_wrds(
     if source is None:
         from districts.d2.wrds_source import WRDSEquityDataSource
 
-        source = WRDSEquityDataSource.connect(username=username, venue=venue)
+        source = WRDSEquityDataSource.connect(
+            username=username or username_from_env_file(), venue=venue
+        )
     return list(source.listings())
 
 

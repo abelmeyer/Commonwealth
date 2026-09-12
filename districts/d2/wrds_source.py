@@ -160,12 +160,30 @@ class WRDSEquityDataSource:
     def listings(self) -> Iterable[Listing]:
         """Membership intervals from ``crsp.dsenames``: common shares on the
         three major exchanges, one interval per (permno, name span), so a
-        ticker that was reused by a later company yields two listings."""
+        ticker that was reused by a later company yields two listings.
+
+        **An interval that runs to the end of the data is still open.** CRSP
+        closes every name row at ``nameendt``, and for a company that is
+        still listed that value is the last date in the file, not a
+        delisting. Comparing it to *today* — which is what the first version
+        of this method did — marks the entire market delisted: the operator's
+        first real pull returned 78,716 intervals of which 78,716 carried a
+        delisting date. The fix is to compare against the data's own end
+        rather than the wall clock: an interval ending on the maximum
+        ``nameendt`` in the answer is open, and `delisted_ts` is None.
+        Getting this backwards is survivorship bias with the sign flipped —
+        instead of quietly dropping the dead it quietly buries the living,
+        and any universe asked for a date after the file's end would come
+        back empty.
+        """
         raw = self._conn.raw_sql(
             LISTINGS_SQL, params={"shrcds": COMMON_SHARE_CODES, "exchcds": MAJOR_EXCHANGE_CODES}
         )
+        rows = _records(raw)
+        ends = [e for e in (_date(r.get("nameendt")) for r in rows) if e is not None]
+        data_end = max(ends) if ends else None
         out: List[Listing] = []
-        for row in _records(raw):
+        for row in rows:
             ticker = str(row.get("ticker") or "").strip()
             if not ticker:
                 continue
@@ -174,7 +192,7 @@ class WRDSEquityDataSource:
             if listed is None:
                 continue
             delisted = None
-            if ended is not None and ended < pd.Timestamp.utcnow().normalize().tz_localize(None):
+            if ended is not None and (data_end is None or ended < data_end):
                 # exclusive edge: the day after the last day the name traded
                 delisted = (ended + pd.Timedelta(days=1)).tz_localize("UTC")
             out.append(

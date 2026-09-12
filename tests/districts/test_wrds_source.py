@@ -60,6 +60,31 @@ def test_listings_become_survivorship_safe_intervals():
     assert listings["LEH"].listed_ts == pd.Timestamp("1994-05-31T14:30:00Z")
 
 
+def test_an_interval_running_to_the_end_of_the_data_is_still_listed():
+    """CRSP closes every name row at `nameendt`, and for a living company
+    that value is the last date in the file. The first real pull compared it
+    to today and returned 78,716 intervals of which 78,716 were 'delisted' —
+    survivorship bias with the sign flipped, burying the living instead of
+    dropping the dead."""
+    names = pd.DataFrame(
+        [
+            {"permno": 1, "ticker": "AAPL", "namedt": "1980-12-12", "nameendt": "2024-12-31",
+             "shrcd": 11, "exchcd": 3, "comnam": "APPLE"},
+            {"permno": 2, "ticker": "LEH", "namedt": "1994-05-31", "nameendt": "2008-09-17",
+             "shrcd": 11, "exchcd": 1, "comnam": "LEHMAN"},
+            {"permno": 4, "ticker": "MSFT", "namedt": "1986-03-13", "nameendt": "2024-12-31",
+             "shrcd": 11, "exchcd": 3, "comnam": "MICROSOFT"},
+        ]
+    )
+    src = WRDSEquityDataSource(FakeConnection({"crsp.dsenames\nwhere": names}))
+    listings = {l.symbol: l for l in src.listings()}
+    assert listings["AAPL"].delisted_ts is None, "a name running to the data's end is open"
+    assert listings["MSFT"].delisted_ts is None
+    assert listings["LEH"].delisted_ts == pd.Timestamp("2008-09-18", tz=UTC), "a real ending stays"
+    open_count = sum(1 for l in listings.values() if l.delisted_ts is None)
+    assert open_count == 2, "a live market never reads as entirely delisted"
+
+
 def test_bars_are_schema_valid_and_two_timestamped():
     src = WRDSEquityDataSource(_conn())
     df = src.daily_bars(["AAPL"], pd.Timestamp("2023-01-01", tz=UTC), pd.Timestamp("2023-01-31", tz=UTC))
