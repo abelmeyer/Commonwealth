@@ -1078,6 +1078,60 @@
     return a.channel < b.channel ? -1 : (a.channel > b.channel ? 1 : 0);
   }
 
+
+  /**
+   * The research datasets (datasets.json, D-154) — data District 2 is
+   * licensed to QUERY and never records. This is not a feed view and must not
+   * borrow feed vocabulary: a dataset is `ready` (a local artefact proves the
+   * query runs), `licensed` (credentials configured, nothing pulled yet) or
+   * `unavailable` (no credentials on that machine, so the exporter could not
+   * look — never "not licensed").
+   */
+  function researchDatasets(files) {
+    var env = envelope(files.datasets, "datasets");
+    var readable = env.state === "live" || env.state === "empty";
+    var rows = (Array.isArray(env.data.datasets) ? env.data.datasets : []).map(function (d) {
+      var dd = isObject(d) ? d : {};
+      var state = typeof dd.status === "string" ? dd.status : "unavailable";
+      var cov = isObject(dd.coverage) ? dd.coverage : {};
+      // counts and date spans only — the licence forbids anything finer, and
+      // there is nothing finer in the snapshot to render (D-142)
+      var bits = [];
+      if (isNumber(cov.listing_intervals)) { bits.push(count(cov.listing_intervals) + " listing intervals"); }
+      if (isNumber(cov.distinct_tickers)) { bits.push(count(cov.distinct_tickers) + " distinct tickers"); }
+      if (isNumber(cov.with_delisting_date)) { bits.push(count(cov.with_delisting_date) + " with a delisting date"); }
+      var span = "";
+      if (text(cov.first_listed) !== MISSING && text(cov.last_listed) !== MISSING) {
+        span = text(cov.first_listed) + " → " + text(cov.last_listed);
+      }
+      var hold = isObject(dd.holdout) ? dd.holdout : {};
+      return {
+        id: text(dd.id), label: text(dd.label), library: text(dd.library),
+        what: text(dd.what), used_for: text(dd.used_for),
+        access: text(dd.access), note: text(dd.note),
+        state: state,
+        word: RULES.dataset_state_words[state] || state,
+        tone: RULES.dataset_state_tones[state] || "unavailable",
+        status_note: typeof dd.status_note === "string" ? dd.status_note : "",
+        evidence: text(dd.evidence),
+        district: text(dd.district),
+        coverage_text: bits.length ? bits.join(" · ") : MISSING,
+        span_text: span || MISSING,
+        holdout_text: (text(hold.start) !== MISSING && text(hold.end) !== MISSING)
+          ? text(hold.start) + " → " + text(hold.end) : MISSING,
+        holdout_refused: hold.refused_at_source === true
+      };
+    });
+    var counts = {ready: 0, licensed: 0, unavailable: 0};
+    rows.forEach(function (r) { if (counts[r.state] !== undefined) { counts[r.state] += 1; } });
+    return {
+      state: env.state, note: env.note, readable: readable, rows: rows,
+      count: rows.length, counts: counts,
+      access: text(env.data.access), sentence: text(env.data.sentence),
+      stamp: stampText("research datasets", env)
+    };
+  }
+
   function dataPage(files, nowIso) {
     var corn = envelope(files.cornucopia, "cornucopia");
     var rec = envelope(files.recorder, "recorder");
@@ -1096,6 +1150,7 @@
       feedSource = "nightly";
     }
     var readable = recReadable || cornReadable;
+    var researchVm = researchDatasets(files);
     var classes = RULES.asset_classes.map(function (c) {
       var mine = feeds.filter(function (f) { return feedClass(f, RULES.asset_classes) === c.id; }).sort(feedSort);
       var counts = {live: 0, late: 0, silent: 0, off: 0, never: 0, final: 0, stale: 0, unknown: 0};
@@ -1116,8 +1171,17 @@
       } else {
         groups = mine.length ? [{label: "", count: mine.length, feeds: mine}] : [];
       }
-      var health = classHealth(mine, readable);
+      // A research class records nothing, so a recording health word would be
+      // a claim about a feed that does not exist. It gets its own word from
+      // the rulebook ("not recorded") and its own calm tone, in every data
+      // world — including the one where the recorder cannot be read at all,
+      // which says nothing whatever about a licensed dataset (D-154).
+      var isResearch = c.kind === "research";
+      var health = isResearch ? {word: c.health, tone: "research"} : classHealth(mine, readable);
       return {id: c.id, label: c.label, sub: c.sub, district: c.district, lights: c.lights,
+        kind: isResearch ? "research" : "feed",
+        tag: isResearch ? c.tag : "", tag_meaning: isResearch ? c.tag_meaning : "",
+        datasets: isResearch ? researchVm : null,
         feeds: mine, count: mine.length, counts: counts, groups: groups,
         health: health.word, tone: health.tone,
         newest_text: newest === null ? MISSING : (now === null ? MISSING : humanAge((now - newest) / 3600000)),
@@ -1146,6 +1210,7 @@
       newest_text: newestAll === null ? MISSING : (now === null ? MISSING : humanAge((now - newestAll) / 3600000)),
       newest_iso: newestAll === null ? "" : new Date(newestAll).toISOString().replace(/\.\d{3}Z$/, "Z"),
       classes: classes,
+      research: researchVm,
       beats: beats,
       missed: beats.filter(function (b) { return !b.ok; }).length,
       latest: {date: text(latest.date), verdict: verdict, gaps: count(latest.gap_count),

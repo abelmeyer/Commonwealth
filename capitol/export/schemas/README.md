@@ -17,7 +17,7 @@ requirements files, and the Capitol adds no third-party dependency (Track CA
 charter). The validator's own self-tests prove it rejects documents it should
 reject; a validator that cannot fail proves nothing.
 
-## The envelope (identical in all ten files)
+## The envelope (identical in every file)
 
 ```
 schema_version   1

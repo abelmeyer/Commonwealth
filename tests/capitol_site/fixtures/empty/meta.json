@@ -5,6 +5,12 @@
     },
     "files": [
       {
+        "name": "datasets",
+        "note": "the WRDS inventory was read and records no licensed library yet. Fills when `python tools/check_wrds_access.py` has run on the machine with the account and its Present/Absent verdict is written into docs/wrds.md.",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
         "name": "arena_map",
         "note": "no records anywhere yet \u2014 the season has not started",
         "rows": 0,

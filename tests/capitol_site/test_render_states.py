@@ -478,10 +478,104 @@ def test_the_data_page_shows_one_bar_per_asset_class(populated_render):
 
 
 @requires_node
-def test_the_data_page_equities_class_is_declared_honestly_empty(populated_render):
+def test_the_equities_class_is_marked_research_not_given_a_health_word(populated_render):
+    """Equities has no feed and never will: WRDS/CRSP is queried when a study
+    runs, and District 2 is paper-only by design (D-142, D-154). So the bar
+    carries a RESEARCH tag, and its state word is its own — "not recorded" —
+    rather than a recording health word it has no standing to use."""
     markup = populated_render["pages"]["data"]
-    assert "no feed" in markup
-    assert "there is no recorder for equities" in markup
+    assert '<span class="actag"' in markup
+    assert ">RESEARCH<" in markup
+    assert "not recorded" in markup
+    # the tag explains itself where it sits, in the page's own words
+    assert "queried for research and is never traded on" in markup
+    # and it is NOT a health word: the research class claims neither health
+    # nor silence
+    equities = markup.split('data-class="equities"')[1].split("</div></div>")[0]
+    for health_word in (">recording<", ">silent<", ">late<", ">partial<"):
+        assert health_word not in equities, health_word
+
+
+@requires_node
+def test_the_equities_class_lists_its_research_datasets_with_the_licence(populated_render):
+    """Where the other classes show feeds, equities shows what it is licensed
+    to query — with the licence line and the holdout on every row."""
+    markup = populated_render["pages"]["data"]
+    assert "crsp.dsenames" in markup and "crsp.dsf" in markup
+    assert "6 datasets" in markup
+    # the sentence that says plainly why there is no feed
+    assert (
+        "queried at research time, never recorded — District 2 is paper-only by design"
+        in markup
+    )
+    # the licence, on the row
+    assert "licensed academic — research only, never traded" in markup
+    # the holdout RULES §1 fixes for D2, refused before any SQL is sent
+    assert "2024-07-01 → 2026-06-30" in markup
+    assert "refused at the source" in markup
+
+
+@requires_node
+def test_the_research_datasets_show_coverage_as_counts_and_spans_only(populated_render):
+    """The WRDS academic licence forbids redistributing a row, so the page can
+    only ever have counts and date spans to draw (D-142)."""
+    markup = populated_render["pages"]["data"]
+    assert "104,216 listing intervals" in markup
+    assert "32,871 distinct tickers" in markup
+    assert "21,590 with a delisting date" in markup
+    assert "listed 1925-12-31 → 2026-08-29" in markup
+    assert "proved by data/d2/universe.csv.gz" in markup
+
+
+@requires_node
+def test_the_three_dataset_states_are_kept_apart(populated_render):
+    """``ready`` (an artefact proves the query runs), ``licensed`` (nothing
+    pulled yet) and ``could not look`` (no credentials on that machine) are
+    three different facts and must not collapse into one another."""
+    markup = populated_render["pages"]["data"]
+    assert ">ready<" in markup
+    assert ">licensed<" in markup
+    assert "could not look" in markup
+    # "we could not look from there" is never "this is not licensed"
+    assert "NOT &#39;not licensed&#39;" in markup or "NOT 'not licensed'" in markup
+
+
+@requires_node
+def test_the_research_class_reads_differently_when_empty_and_when_unreadable(
+    empty_render, unavailable_render
+):
+    """The honest-empty rule, applied to the research class.
+
+    "No dataset is licensed yet" and "we could not read which datasets are
+    licensed" are different facts about District 2's research data, and
+    collapsing them would let a machine that cannot see docs/wrds.md render as
+    a project that has no research licence. The RESEARCH tag and the class's
+    own state word survive both, because neither depends on the data.
+    """
+    empty = empty_render["pages"]["data"]
+    unavailable = unavailable_render["pages"]["data"]
+
+    empty_class = empty.split('data-class="equities"')[1]
+    unavailable_class = unavailable.split('data-class="equities"')[1]
+    assert empty_class != unavailable_class
+
+    # empty: the source works and truthfully holds nothing yet, and says what
+    # would fill it
+    assert "No research dataset is licensed yet" in empty_class
+    assert "check_wrds_access" in empty
+    assert "could not read" not in empty_class
+
+    # unavailable: we could not look, and it is not an all-clear
+    assert "COULD NOT READ" in unavailable_class
+    assert "docs/wrds.md could not be read" in unavailable
+    assert "NOT" in unavailable_class
+
+    # the tag and the class's own word are properties of the class, not of the
+    # data, so they are legible in every world
+    for markup in (empty_class, unavailable_class):
+        assert ">RESEARCH<" in markup or ">RESEARCH<" in markup.split("</div>")[0]
+    assert ">RESEARCH<" in empty and ">RESEARCH<" in unavailable
+    assert "not recorded" in empty and "not recorded" in unavailable
 
 
 @requires_node
@@ -490,7 +584,10 @@ def test_the_data_page_classes_say_no_feed_in_the_empty_world_and_could_not_read
 ):
     empty = empty_render["pages"]["data"]
     unavailable = unavailable_render["pages"]["data"]
-    assert empty.count("no feed") >= 3 and "Nothing recorded for this class" in empty
+    # prediction and crypto are feed classes and say so; equities is a research
+    # class and is counted separately below (D-154)
+    assert empty.count("no feed") >= 2 and "Nothing recorded for this class" in empty
+    assert "not recorded" in empty and ">RESEARCH<" in empty
     assert "could not read" in unavailable
     assert "data/arctic/" in unavailable or "could not be parsed" in unavailable
     assert "could not read" not in empty

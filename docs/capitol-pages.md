@@ -39,6 +39,33 @@ remains the fallback on a machine that cannot see the store, and says so. **Equi
 with no feed on purpose**: there is no recorder for D2 and there should not be one — WRDS is queried when
 a study runs — and the honest-empty rule says the class must still appear and state that.
 
+**The Data page, amended again 2026-09-12 (D-154): equities shows its research datasets.** Where the
+other classes show feeds, equities shows what District 2 holds an academic licence to *query* — read
+from the new `datasets.json` snapshot, which is built from `docs/wrds.md`'s own library table and the
+Present/Absent verdict its preflight wrote. The class bar carries a **RESEARCH** tag (a calm violet
+marker, deliberately not one of the health colours) whose title says what it means: *this data is
+queried for research and is never traded on*. Its state word is its own — **"not recorded"** — because
+a research class is neither recording nor silent, and a health word would be a claim about a feed that
+does not exist; `viewmodel.js` gives it that word directly instead of running `classHealth`, so it never
+enters the recording health counts and is unaffected by whether the recorder can be read at all.
+Opening the bar lists each dataset with its label, state, coverage, licence line and the sentence that
+says it plainly: *queried at research time, never recorded — District 2 is paper-only by design*.
+
+Each dataset carries one of three states, kept apart for the same reason `empty` and `unavailable` are:
+**ready** (a machine-local artefact proves the query runs — today, the D2 membership table the universe
+loader writes), **licensed** (credentials are configured here and nothing has been pulled yet) and
+**could not look** (no WRDS credentials on this machine — the state in CI and on the droplet, and never
+a claim that the dataset is unlicensed). Every row also states the D2 holdout RULES §1 fixes
+(2024-07-01 → 2026-06-30), which `districts/d2/wrds_source.py` refuses *before any SQL is sent*.
+
+**Where the numbers come from, and what can never appear.** The WRDS licence is academic — research
+only, no redistribution (D-142) — and `datasets.json` is published. So coverage on this page is
+**counts and date spans exclusively**: listing intervals, distinct tickers, how many carry a delisting
+date, and the first and last listing dates. **No CRSP row, ticker, symbol or permno appears anywhere on
+this page or in the snapshot behind it**, the schema closes the `coverage` object so an added key cannot
+smuggle an identifier through, and `tests/capitol/test_research_datasets.py` builds the snapshot over a
+table of recognisable tickers and asserts none of them reaches the JSON.
+
 ## How the hand-off works
 
 1. **Brief** (this file): the integrator and operator agree the section for a page.
