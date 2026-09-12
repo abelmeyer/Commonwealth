@@ -27,10 +27,11 @@ from __future__ import annotations
 import collections.abc
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 
-from capitol.export import local_sources
+from capitol.export import local_sources, recorder_source
 from capitol.export.config import CapitolConfig
 from capitol.export.envelope import (
     STATUS_EMPTY,
@@ -85,6 +86,12 @@ class ExportContext:
     config: "CapitolConfig" = field(default_factory=CapitolConfig)
     client_factory: "Optional[Callable[[CapitolConfig], Any]]" = None
     calibration_loader: "Optional[Callable[[Path], Mapping[str, Any]]]" = None
+    #: The recorder's store, injectable so the tests can drive ``build_recorder``
+    #: with a fake reader; the default opens this machine's ArcticDB (or raises
+    #: ``SourceUnavailable`` where there is none — the home node, CI).
+    recorder_reader_factory: "Optional[Callable[[Path], Any]]" = None
+    #: "Now" for the recorder snapshot's ages; ``None`` means the wall clock.
+    now: "Optional[datetime]" = None
 
     def open_reader(self) -> CapitolReader:
         """A read-only Supabase reader, or raise if we must not / cannot open one."""
@@ -309,11 +316,13 @@ def build_cornucopia(ctx: ExportContext) -> Snapshot:
 def _feed(feed: "Mapping[str, Any]", report: "Mapping[str, Any]") -> "dict":
     """One row of the latest report's feed table.
 
-    ``expected`` is emitted only for feeds the report itself listed under
-    "MISSING expected feeds". The markdown table does not record which of the
-    feeds it audited were expected (D1 universe) versus merely observed (D3
-    contracts), and guessing ``true`` would turn an observed-only feed's
-    legitimate end into a false alarm.
+    From the JSON sidecar (D-149) a feed carries the audit's own
+    ``expected`` flag and its newest ``last_known_ts``. From the markdown twin
+    alone, ``expected`` is emitted only for feeds the report itself listed
+    under "MISSING expected feeds" — the table does not record which audited
+    feeds were expected (D1 universe) versus merely observed (D3 contracts),
+    and guessing ``true`` would turn an observed-only feed's legitimate end
+    into a false alarm — and ``last_seen_utc`` is the window end.
     """
     entry: "dict" = {
         "venue": feed["venue"],
@@ -324,11 +333,82 @@ def _feed(feed: "Mapping[str, Any]", report: "Mapping[str, Any]") -> "dict":
         "schema": feed["schema"],
     }
     label = f"{feed['venue']} {feed['channel']} {feed['symbol']}"
-    if label in (report.get("missing") or ()):
+    if isinstance(feed.get("expected"), bool):
+        # the JSON sidecar records the audit's own expected/observed split
+        entry["expected"] = feed["expected"]
+    elif label in (report.get("missing") or ()):
         entry["expected"] = True
-    if report.get("window_end"):
+    if feed.get("last_known_utc"):
+        entry["last_seen_utc"] = feed["last_known_utc"]
+    elif report.get("window_end"):
         entry["last_seen_utc"] = report["window_end"]
     return entry
+
+
+# --------------------------------------------------------------------------
+# Recorder — the store itself, live on the recorder node only (D-149)
+# --------------------------------------------------------------------------
+
+
+def build_recorder(ctx: ExportContext) -> Snapshot:
+    """What the recorder is writing right now, per feed, from the store.
+
+    The nightly ``cornucopia`` snapshot judges yesterday; this one reads the
+    newest row per feed and ages it against the QC audit's own tolerances, so
+    the Capitol can say "recording" / "late" / "silent" this minute. On a
+    machine without the store it is ``unavailable`` with a note that says so —
+    the home node is not the recorder node, and its Capitol must not pretend
+    to know (CONTRACT rule 5). A channel paused in the universe file reads
+    ``off``: a decision, never an outage (C25, D-144).
+    """
+    source = "ArcticDB store: data/arctic, newest row per feed"
+    empty_data = {"feeds": []}
+    try:
+        universe = recorder_source.load_universe(ctx.repo_root)
+        factory = ctx.recorder_reader_factory or recorder_source.open_reader
+        reader = factory(ctx.repo_root)
+    except SourceUnavailable as exc:
+        return _unavailable(
+            "recorder",
+            source,
+            f"{exc}. Absence here means 'could not look at the store', NOT 'nothing is recording'.",
+            empty_data,
+        )
+    now = ctx.now or recorder_source.utc_now()
+    try:
+        feeds = recorder_source.read_recorder_state(
+            reader, universe, recorder_source.tolerances(), now
+        )
+    except Exception as exc:  # noqa: BLE001 - a native store failure is "could not look"
+        return _unavailable(
+            "recorder",
+            source,
+            f"the store could not be read ({type(exc).__name__}). Absence here means 'could "
+            "not look', NOT 'nothing is recording'.",
+            empty_data,
+        )
+    as_of = recorder_source._iso(now)
+    if not feeds:
+        return Snapshot(
+            name="recorder",
+            status=STATUS_EMPTY,
+            rows_key="feeds",
+            source=source,
+            data=empty_data,
+            note=(
+                "the store opened and holds no feed at all — the recorder has never written "
+                "here. Fills at the recorder's first row."
+            ),
+            as_of=as_of,
+        )
+    return Snapshot(
+        name="recorder",
+        status=STATUS_LIVE,
+        rows_key="feeds",
+        source=source,
+        data={"as_of": as_of, "feeds": feeds},
+        as_of=as_of,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -833,6 +913,7 @@ def build_registry(ctx: ExportContext) -> Snapshot:
 #: and ``meta`` are derived from these and are built last, by the runner.
 BUILDERS: "Sequence[Callable[[ExportContext], Snapshot]]" = (
     build_cornucopia,
+    build_recorder,
     build_tributes,
     build_verdicts,
     build_trials,

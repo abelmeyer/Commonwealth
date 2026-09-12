@@ -1,0 +1,163 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/recorder.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What the recorder is writing right now: the newest row per feed in the ArcticDB store, aged against the QC audit's own per-channel tolerances. 'unavailable' on any machine without the store (the home node) \u2014 'we could not look', never 'nothing is recorded'. A paused channel reads 'off': a decision, never an outage (D-144, C25).",
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "feeds": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "age_seconds": {
+                "type": "number"
+              },
+              "channel": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "expected": {
+                "type": "boolean"
+              },
+              "last_known_utc": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "live",
+                  "late",
+                  "silent",
+                  "off",
+                  "never"
+                ]
+              },
+              "symbol": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "tolerance_seconds": {
+                "type": "number"
+              },
+              "venue": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "venue",
+              "channel",
+              "symbol",
+              "expected",
+              "state",
+              "tolerance_seconds"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "feeds"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "recorder"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "The recorder, right now",
+  "type": "object"
+}

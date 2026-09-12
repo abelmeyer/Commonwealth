@@ -35,7 +35,7 @@ WORLDS = ("empty", "unavailable", "populated")
 NOW_ISO = "2026-08-11T06:00:00Z"
 
 SNAPSHOT_NAMES = (
-    "meta", "arena_map", "cornucopia", "tributes", "verdicts",
+    "meta", "arena_map", "cornucopia", "recorder", "tributes", "verdicts",
     "calibration", "fillsim", "safeguards", "spend", "trials", "registry",
 )
 

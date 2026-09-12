@@ -1,4 +1,4 @@
-# The Capitol snapshot contract — v1 (BINDING)
+# The Capitol snapshot contract — v1.2 (BINDING)
 
 *Written by the integrator 2026-08-11 so the exporter and the site can be
 built in parallel without drift. Both halves are written against THIS file.
@@ -74,6 +74,18 @@ last 24h.**
 `data`: `{"latest_report": {"date": str, "ok": bool, "gap_count": int, "missing_feeds": [str], "edge_notes": [str]} | {}, "recent_reports": [{"date": str, "ok": bool, "gap_count": int}], "feeds": [{"venue": str, "symbol": str, "channel": str, "expected": bool, "last_seen_utc": str|omitted}]}`
 Source: `data/qc/*.md` parsed defensively — **an unparseable report is its own
 alarm state** (`status: "unavailable"`, `note` naming the file), never silence.
+
+### `recorder.json` (v1.2, 2026-09-12)
+`data`: `{"as_of": str|omitted, "feeds": [{"venue": str, "channel": str, "symbol": str, "expected": bool, "state": "live|late|silent|off|never", "tolerance_seconds": num, "last_known_utc": str|omitted, "age_seconds": num|omitted}]}`
+Source: the ArcticDB store itself — the newest row per feed, aged against the
+QC audit's own per-channel tolerances (`live` ≤ 1×, `late` ≤ 10×, `silent`
+beyond; `never` = an expected feed with no row ever; `off` = a channel under
+`paused_channels` in the universe file — a decision, never an outage, C25).
+Expected feeds (the D1 universe) come first, then everything else on disk.
+**`unavailable` on any machine without the store** (the home node, CI): "we
+could not look", never "nothing is recording". `empty` only when the store
+opened and lists no feed. Truthful only on the recorder node — which is why
+the exporter can also fetch this file from the droplet (`--recorder-url`).
 
 ### `tributes.json`
 `data`: `{"tributes": [{"id", "name", "status", "family", "district", "mechanism" (VERBATIM, never truncated in the snapshot), "predicted_sign", "horizon", "kill_criteria": {...}, "holdout_period", "trials_at_entry", "manifest_path"}]}`

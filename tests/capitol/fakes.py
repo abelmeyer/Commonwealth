@@ -40,3 +40,24 @@ class FakeSupabaseClient:
 
     def table(self, name: str) -> FakeQuery:
         return FakeQuery(self._tables.get(name, []))
+
+
+class FakeArcticReader:
+    """The two methods ``capitol.export.recorder_source`` needs from the store.
+
+    ``feeds`` maps ``(venue, channel, symbol)`` to the newest ``known_ts`` (a
+    tz-aware ``datetime`` or ``pd.Timestamp``), or ``None`` for a feed that
+    exists on disk with no readable row.
+    """
+
+    def __init__(self, feeds):
+        self.feeds = dict(feeds)
+
+    def list_feeds(self, channel):
+        return [(venue, symbol) for (venue, ch, symbol) in self.feeds if ch == channel]
+
+    def last_known_ts(self, channel, venue, symbol):
+        for (v, ch, s), last in self.feeds.items():
+            if ch == channel and v.lower() == venue.lower() and s.lower() == symbol.lower():
+                return last
+        return None

@@ -1,0 +1,97 @@
+{
+  "data": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "feeds": [
+      {
+        "age_seconds": 17.0,
+        "channel": "trades",
+        "expected": true,
+        "last_known_utc": "2026-08-11T00:19:41Z",
+        "state": "live",
+        "symbol": "BTC-USD",
+        "tolerance_seconds": 900.0,
+        "venue": "KRAKEN"
+      },
+      {
+        "age_seconds": 46.0,
+        "channel": "trades",
+        "expected": true,
+        "last_known_utc": "2026-08-11T00:19:12Z",
+        "state": "live",
+        "symbol": "ETH-USD",
+        "tolerance_seconds": 900.0,
+        "venue": "KRAKEN"
+      },
+      {
+        "age_seconds": 11763.0,
+        "channel": "trades",
+        "expected": true,
+        "last_known_utc": "2026-08-10T21:03:55Z",
+        "state": "silent",
+        "symbol": "SOL-USD",
+        "tolerance_seconds": 900.0,
+        "venue": "KRAKEN"
+      },
+      {
+        "age_seconds": 412296.0,
+        "channel": "book_l2",
+        "expected": false,
+        "last_known_utc": "2026-08-06T05:48:22Z",
+        "state": "off",
+        "symbol": "BTC-USD",
+        "tolerance_seconds": 60.0,
+        "venue": "KRAKEN"
+      },
+      {
+        "age_seconds": 88.0,
+        "channel": "kalshi_book",
+        "expected": false,
+        "last_known_utc": "2026-08-11T00:18:30Z",
+        "state": "live",
+        "symbol": "KXFED-26SEP-T4.00",
+        "tolerance_seconds": 600.0,
+        "venue": "kalshi"
+      },
+      {
+        "age_seconds": 88.0,
+        "channel": "kalshi_book",
+        "expected": false,
+        "last_known_utc": "2026-08-11T00:18:30Z",
+        "state": "live",
+        "symbol": "KXFED-26SEP-T4.25",
+        "tolerance_seconds": 600.0,
+        "venue": "kalshi"
+      },
+      {
+        "age_seconds": 2936.0,
+        "channel": "kalshi_trades",
+        "expected": false,
+        "last_known_utc": "2026-08-10T23:31:02Z",
+        "state": "late",
+        "symbol": "KXFED-26SEP-T4.00",
+        "tolerance_seconds": 600.0,
+        "venue": "kalshi"
+      },
+      {
+        "age_seconds": 87.0,
+        "channel": "kalshi_book",
+        "expected": false,
+        "last_known_utc": "2026-08-11T00:18:31Z",
+        "state": "live",
+        "symbol": "KXCPIYOY-26NOV-T4.1",
+        "tolerance_seconds": 600.0,
+        "venue": "kalshi"
+      }
+    ]
+  },
+  "name": "recorder",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}

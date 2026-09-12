@@ -1,6 +1,6 @@
 """Run every builder, derive the map and the index, write ``data/capitol/``.
 
-The order is fixed and meaningful: the eight source-fed snapshots first, then
+The order is fixed and meaningful: the source-fed snapshots first, then
 ``arena_map`` (derived from them), then ``meta`` (the index over all of them,
 including itself). Nothing is written until every snapshot has been built, so a
 builder that raises leaves the previous export intact rather than a half-written
@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Tuple
 
 from capitol.export.arena_map import build_arena_map
+from capitol.export import remote
 from capitol.export.envelope import STATUS_LIVE, Snapshot, write_snapshot
 from capitol.export.provenance import build_provenance, parse_utc, utc_now_iso
 from capitol.export.snapshots import BUILDERS, ExportContext
@@ -29,6 +30,7 @@ EXPORTER_VERSION = "1.0.0"
 #: Every file this exporter writes (CONTRACT §"The files"), CLI report order.
 SNAPSHOT_NAMES: "Tuple[str, ...]" = (
     "cornucopia",
+    "recorder",
     "tributes",
     "verdicts",
     "trials",
@@ -56,6 +58,9 @@ class ExportResult:
     snapshots: "Tuple[Snapshot, ...]"
     paths: "Tuple[Path, ...]"
     generated_at_utc: str
+    #: What happened with ``--recorder-url``: ``None`` when it was not given,
+    #: else one human line (adopted, or why the local view stands).
+    remote_note: "Optional[str]" = None
 
     def by_name(self) -> "dict":
         return {snapshot.name: snapshot for snapshot in self.snapshots}
@@ -148,6 +153,8 @@ def export_all(
     offline: bool = False,
     now: "Optional[datetime]" = None,
     context: "Optional[ExportContext]" = None,
+    recorder_url: "Optional[str]" = None,
+    fetcher: "Optional[remote.Fetcher]" = None,
 ) -> ExportResult:
     """Build and write every snapshot. Never raises on an unreadable source.
 
@@ -156,12 +163,19 @@ def export_all(
     about the *directory*, not just about individual files, so a view whose data
     is missing finds a file explaining itself rather than a 404 it has to guess
     about.
+
+    With ``recorder_url`` the recorder node's own ``recorder.json`` and
+    ``cornucopia.json`` are fetched and adopted in place of this machine's
+    view (D-149); if that fails, the local snapshots stand and say so.
     """
     ctx = context or ExportContext(repo_root=repo_root, offline=offline)
     provenance = build_provenance(ctx.repo_root, now=now).to_object()
     generated_at_utc = str(provenance["generated_at_utc"])
 
     built = [builder(ctx) for builder in BUILDERS]
+    remote_note = None
+    if recorder_url:
+        built, remote_note = _adopt_remote(built, recorder_url, fetcher)
     by_name = {snapshot.name: snapshot for snapshot in built}
     built.append(build_arena_map(by_name, generated_at_utc))
     built.append(build_meta(tuple(built), continuity_clock(by_name.get("cornucopia"))))
@@ -173,4 +187,25 @@ def export_all(
         snapshots=snapshots,
         paths=paths,
         generated_at_utc=generated_at_utc,
+        remote_note=remote_note,
     )
+
+
+def _adopt_remote(
+    built: "list", recorder_url: str, fetcher: "Optional[remote.Fetcher]"
+) -> "Tuple[list, str]":
+    """Replace the recorder-node files with the droplet's own, or annotate the local ones."""
+    try:
+        documents = remote.fetch_snapshots(recorder_url, fetcher=fetcher)
+    except remote.RemoteUnavailable as exc:
+        reason = str(exc)
+        swapped = [
+            remote.fall_back(snapshot, reason) if snapshot.name in remote.REMOTE_NAMES else snapshot
+            for snapshot in built
+        ]
+        return swapped, f"recorder node not adopted — {reason}"
+    swapped = [
+        remote.adopt(snapshot, documents[snapshot.name]) if snapshot.name in documents else snapshot
+        for snapshot in built
+    ]
+    return swapped, "recorder node adopted: " + ", ".join(f"{n}.json" for n in remote.REMOTE_NAMES)

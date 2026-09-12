@@ -21,7 +21,9 @@ Two conventions carried over from the original, both load-bearing:
 """
 from __future__ import annotations
 
+import json
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -213,11 +215,109 @@ def parse_qc_report(path: "Path", rel_path: str) -> "dict":
     return record
 
 
+def _utc_z(value: "Any") -> "Optional[str]":
+    """An ISO timestamp (any offset) as the snapshot's ``YYYY-MM-DDTHH:MM:SSZ``."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return stamp.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_qc_json(path: "Path", rel_path: str) -> "dict":
+    """Parse one ``cornucopia.qc.QCReport.to_json()`` sidecar into the same
+    record shape :func:`parse_qc_report` produces from the markdown twin.
+
+    The sidecar is the machine rendering of the same facts (D-149): it carries
+    what the markdown table cannot — per-feed ``expected`` and the newest
+    ``last_known_ts`` — so the Capitol can say which feeds the audit required
+    and when each last wrote, instead of stamping every feed with the window
+    end. Never raises; an unreadable sidecar comes back ``parse_ok: false`` and
+    the caller falls back to the markdown twin.
+    """
+    record: "dict" = {
+        "path": rel_path,
+        "date": None,
+        "parse_ok": False,
+        "parse_error": None,
+        "result": None,
+        "window_start": None,
+        "window_end": None,
+        "feeds": [],
+        "missing": [],
+        "edge_notes": [],
+    }
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        record["parse_error"] = f"unreadable sidecar ({type(exc).__name__})"
+        return record
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        record["parse_error"] = "sidecar schema_version is not 1"
+        return record
+    verdict = payload.get("verdict")
+    if verdict not in ("OK", "FAIL"):
+        record["parse_error"] = "sidecar carries no OK|FAIL verdict"
+        return record
+    record["result"] = verdict
+    record["date"] = payload.get("report_date") if isinstance(payload.get("report_date"), str) else None
+    record["window_start"] = payload.get("window_start")
+    record["window_end"] = payload.get("window_end")
+    feeds = []
+    for feed in payload.get("feeds") or ():
+        if not isinstance(feed, dict):
+            continue
+        entry = {
+            "venue": str(feed.get("venue", "")),
+            "channel": str(feed.get("channel", "")),
+            "symbol": str(feed.get("symbol", "")),
+            "rows": int(feed.get("rows") or 0),
+            "findings": len(feed.get("findings") or ()),
+            "schema": "ok" if feed.get("schema_ok", True) else "BREACH",
+        }
+        if isinstance(feed.get("expected"), bool):
+            entry["expected"] = feed["expected"]
+        last = _utc_z(feed.get("last_known_ts"))
+        if last:
+            entry["last_known_utc"] = last
+        feeds.append(entry)
+    record["feeds"] = feeds
+    record["missing"] = [
+        f"{m.get('venue')} {m.get('channel')} {m.get('symbol')}"
+        for m in payload.get("missing") or ()
+        if isinstance(m, dict)
+    ]
+    notes = []
+    for feed in payload.get("feeds") or ():
+        for gap in (feed.get("edge_notes") or ()) if isinstance(feed, dict) else ():
+            try:
+                notes.append(
+                    f"{feed['venue']} {feed['channel']} {feed['symbol']}: "
+                    f"{gap['start']} → {gap['end']} ({float(gap['seconds']):.0f}s, {gap['kind']})"
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+    record["edge_notes"] = notes
+    if record["date"] is None:
+        record["parse_error"] = "sidecar carries no report_date"
+        return record
+    record["parse_ok"] = True
+    return record
+
+
 def read_qc_reports(repo_root: "Path", qc_dir: str = "data/qc") -> "list[dict]":
     """Every nightly QC report on this machine, oldest first.
 
-    Raises :class:`SourceUnavailable` when the directory does not exist —
-    which is the state on any machine that is not the recorder node, and is
+    Each report is read from its JSON sidecar when one sits beside the
+    markdown (the machine rendering of the same audit — per-feed ``expected``
+    and ``last_known_ts`` live only there), falling back to the markdown twin
+    when the sidecar is absent or unreadable. Raises
+    :class:`SourceUnavailable` when the directory does not exist — which is
+    the state on any machine that is not the recorder node, and is
     emphatically not "the feeds are clean".
     """
     root = repo_root / qc_dir
@@ -226,10 +326,14 @@ def read_qc_reports(repo_root: "Path", qc_dir: str = "data/qc") -> "list[dict]":
             f"no {qc_dir}/ directory on this machine — nightly QC reports are written by the "
             "recorder node (run_qc.py) and are not committed to git"
         )
-    reports = [
-        parse_qc_report(path, path.relative_to(repo_root).as_posix())
-        for path in sorted(root.glob("*.md"))
-    ]
+    reports = []
+    for path in sorted(root.glob("*.md")):
+        rel = path.relative_to(repo_root).as_posix()
+        twin = path.with_suffix(".json")
+        record = parse_qc_json(twin, twin.relative_to(repo_root).as_posix()) if twin.is_file() else None
+        if record is None or not record["parse_ok"]:
+            record = parse_qc_report(path, rel)
+        reports.append(record)
     return sorted(reports, key=lambda r: (r["date"] or "", r["path"]))
 
 
