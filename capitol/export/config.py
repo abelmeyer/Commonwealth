@@ -25,9 +25,19 @@ class CapitolConfig(BaseSettings):
 
     supabase_url: "Optional[str]" = Field(default=None, alias="SUPABASE_URL")
     supabase_service_key: "Optional[str]" = Field(default=None, alias="SUPABASE_SERVICE_KEY")
+    #: District 2's WRDS account name (docs/wrds.md: the repo holds only the
+    #: username; the password lives in ``~/.pgpass``, outside the checkout).
+    #: Read ONLY to answer "are credentials configured on this machine?" — the
+    #: value itself is a credential and never reaches a snapshot (CONTRACT
+    #: rule 6).
+    wrds_username: "Optional[str]" = Field(default=None, alias="WRDS_USERNAME")
 
     def credentials_present(self) -> bool:
         return bool(self.supabase_url and self.supabase_service_key)
+
+    def wrds_configured(self) -> bool:
+        """Whether this machine could open a WRDS session at all."""
+        return bool((self.wrds_username or "").strip())
 
 
 class CredentialsNotConfigured(RuntimeError):

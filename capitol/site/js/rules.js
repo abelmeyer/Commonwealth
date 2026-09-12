@@ -251,6 +251,9 @@ var CAPITOL_RULES = {
      "lights": "with the recorder's first row"},
     {"id": "equities", "label": "Equities", "sub": "WRDS / CRSP · District 2 · research only, queried at research time",
      "district": "D2", "venues": ["wrds"], "channels": ["crsp_dsf", "crsp_dsenames"],
+     "kind": "research", "tag": "RESEARCH",
+     "tag_meaning": "this data is queried for research and is never traded on",
+     "health": "not recorded",
      "lights": "at the first universe pull — there is no recorder for equities; WRDS is read when a study runs"},
     {"id": "other", "label": "Other feeds", "sub": "anything recorded outside the three districts",
      "district": "", "venues": [], "channels": [], "lights": "only if something unexpected is ever recorded"}
@@ -258,6 +261,12 @@ var CAPITOL_RULES = {
   "feed_state_words": {
     "live": "recording", "late": "late", "silent": "silent", "off": "off", "never": "never written",
     "final": "settled", "stale": "stale", "unknown": "unknown"
+  },
+  "dataset_state_words": {
+    "ready": "ready", "licensed": "licensed", "unavailable": "could not look"
+  },
+  "dataset_state_tones": {
+    "ready": "ok", "licensed": "research", "unavailable": "unavailable"
   },
   "phase4_sentence": "No pod is live. The first pod arms after Phase 4 acceptance (human-approved).",
   "no_page_yet": "no page for this yet — it arrives in a later round"

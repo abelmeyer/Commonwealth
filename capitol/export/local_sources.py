@@ -814,3 +814,168 @@ def read_ledger_extras(repo_root: "Path", ledger_dir: str = "ledger") -> "dict":
                     entry["since"] = since.group(1)
                 subscriptions.append(entry)
     return {"subscriptions": subscriptions, "lines": lines}
+
+
+# --------------------------------------------------------------------------
+# WRDS / CRSP — the research datasets (D-142, D-154)
+# --------------------------------------------------------------------------
+#
+# These are the datasets District 2 holds an academic licence to QUERY. They
+# are not recorded and there is no feed: a study opens a WRDS session, reads
+# what it needs, and the rows stay in memory or under the gitignored ``data/``
+# tree. **No CRSP row may ever enter this repository or a published snapshot**
+# (D-142), which is why everything below yields library names, table names,
+# counts and date spans — and nothing else. There is deliberately no code path
+# here that can return a ticker, a permno or a price.
+#
+# ``docs/wrds.md`` is the record of what Duke actually licenses: its library
+# table says what each one is and which pre-registered hypotheses need it, and
+# the prose line under step 1 records the preflight's Present/Absent verdict.
+# Parsing that file rather than restating it keeps one copy of the inventory in
+# the repo — a library this exporter has never heard of cannot be invented, and
+# a library the operator loses access to disappears from the page when the doc
+# is updated.
+
+WRDS_DOC_PATH = "docs/wrds.md"
+D2_UNIVERSE_PATH = "data/d2/universe.csv.gz"
+
+_WRDS_TABLE_HEADER = re.compile(r"^\|\s*library\s*\|", re.MULTILINE | re.IGNORECASE)
+_WRDS_PRESENT = re.compile(r"Present:\s*([^.]+)\.", re.IGNORECASE)
+_WRDS_ABSENT = re.compile(r"Absent:\s*([^.]+)\.", re.IGNORECASE)
+_WRDS_BOLD = re.compile(r"\*\*([A-Za-z][A-Za-z0-9_]*)\*\*")
+_WRDS_TICKED = re.compile(r"`([A-Za-z][A-Za-z0-9_]*)`")
+_WRDS_HYPOTHESIS = re.compile(r"\bH(\d+)\b")
+
+
+def _wrds_names(cell: str) -> "list[str]":
+    """The library name(s) a table cell declares.
+
+    Bold is the doc's convention for a library it describes in its own right
+    (``**crsp**``, ``**tfn** / **wrdssec**``). The catch-all row names its
+    libraries in plain text (``trace, audit, boardex, …``); those are still
+    real libraries and the Present/Absent line still rules on them, so they are
+    read too rather than dropped for being un-bolded.
+    """
+    bold = _WRDS_BOLD.findall(cell)
+    if bold:
+        return bold
+    plain = []
+    for token in re.split(r"[,/]", cell):
+        name = token.strip().strip("*` ")
+        if re.fullmatch(r"[a-z][a-z0-9_]*", name):
+            plain.append(name)
+    return plain
+
+
+def read_wrds_inventory(repo_root: "Path", filename: str = WRDS_DOC_PATH) -> "dict":
+    """What ``docs/wrds.md`` records as licensed, and what each library is for.
+
+    Returns the doc's library table joined to its Present/Absent verdict.
+    Nothing is inferred: a library the doc does not mention is not in the
+    result, and ``present`` is empty until the preflight has actually run and
+    its verdict has been written down.
+    """
+    path = repo_root / filename
+    text = _read_text(path, "the WRDS dataset inventory")
+
+    present: "list[str]" = []
+    absent: "list[str]" = []
+    match = _WRDS_PRESENT.search(text)
+    if match is not None:
+        present = _WRDS_TICKED.findall(match.group(1))
+    match = _WRDS_ABSENT.search(text)
+    if match is not None:
+        absent = _WRDS_TICKED.findall(match.group(1))
+
+    libraries: "list[dict]" = []
+    header = _WRDS_TABLE_HEADER.search(text)
+    if header is not None:
+        block = text[header.start():]
+        nxt = re.search(r"^(?:##\s|\n\n(?!\|))", block[1:], re.MULTILINE)
+        if nxt is not None:
+            block = block[: nxt.start() + 1]
+        rows = _markdown_rows(block)
+        for cells in rows[1:]:
+            if len(cells) < 3 or all(set(c) <= {"-", ":"} for c in cells):
+                continue
+            names = _wrds_names(cells[0])
+            if not names:
+                continue
+            tables = [t for t in _WRDS_TICKED.findall(cells[0])]
+            what = _clean_cell(cells[1])
+            who = _clean_cell(cells[2])
+            hypotheses = sorted({"H" + n for n in _WRDS_HYPOTHESIS.findall(who)},
+                                key=lambda h: int(h[1:]))
+            for name in names:
+                libraries.append({
+                    "library": name,
+                    # a library sharing a row with another ("tfn / wrdssec")
+                    # shares its description; the doc draws no finer line and
+                    # neither does this
+                    "tables": list(tables),
+                    "what": what,
+                    "who": who,
+                    "hypotheses": hypotheses,
+                })
+
+    frontmatter = parse_frontmatter(text)
+    recorded = frontmatter.get("date")
+    return {
+        "libraries": libraries,
+        "present": present,
+        "absent": absent,
+        "recorded_date": str(recorded) if recorded else None,
+    }
+
+
+def read_d2_universe_summary(
+    repo_root: "Path", table_path: str = D2_UNIVERSE_PATH
+) -> "dict":
+    """Counts and date spans over District 2's local membership table — never a row.
+
+    This is the one place in the exporter that touches CRSP-derived data, and
+    it is written so that nothing row-shaped can escape it: it returns a dict
+    of five numbers and two dates, built from aggregates, and it never returns,
+    logs or stores the frame. ``districts.d2.universe_loader.summarize`` states
+    the same rule for the CLI (D-142, D-152); this is its structured twin.
+
+    The table itself is machine-local and gitignored — the loader refuses to
+    write it anywhere committable — so on CI, on the droplet, and on any
+    machine where the loader has not been run this raises
+    :class:`SourceUnavailable` and the dataset reads "we could not look",
+    never "no listings".
+    """
+    path = repo_root / table_path
+    if not path.is_file():
+        raise SourceUnavailable(
+            f"no District 2 membership table at {table_path} on this machine — it is written "
+            "by `python -m districts.d2.universe_loader` where WRDS credentials exist, and it "
+            "is never committed (academic licence, D-142)"
+        )
+    try:
+        from districts.d2.universe_loader import read_table
+    except Exception as exc:  # noqa: BLE001 - pandas or the district may be absent
+        raise SourceUnavailable(
+            f"the District 2 universe loader is not importable here ({type(exc).__name__})"
+        )
+    try:
+        frame = read_table(path)
+    except Exception as exc:  # noqa: BLE001
+        raise SourceUnavailable(
+            f"the District 2 membership table could not be read ({type(exc).__name__})"
+        )
+    if frame.empty:
+        return {"listing_intervals": 0}
+    summary = {
+        "listing_intervals": int(len(frame)),
+        "distinct_tickers": int(frame["symbol"].nunique()),
+        "with_delisting_date": int(frame["delisted_ts"].notna().sum()),
+    }
+    first = frame["listed_ts"].min()
+    last = frame["listed_ts"].max()
+    # dates, never timestamps with a machine's clock on them
+    if first is not None and first == first:  # NaT-safe
+        summary["first_listed"] = f"{first:%Y-%m-%d}"
+    if last is not None and last == last:
+        summary["last_listed"] = f"{last:%Y-%m-%d}"
+    return summary

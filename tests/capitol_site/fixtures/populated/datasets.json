@@ -1,0 +1,144 @@
+{
+  "data": {
+    "access": "licensed academic \u2014 research only, never traded",
+    "datasets": [
+      {
+        "access": "licensed academic \u2014 research only, never traded",
+        "district": "D2",
+        "holdout": {
+          "district": "D2",
+          "end": "2026-06-30",
+          "refused_at_source": true,
+          "start": "2024-07-01"
+        },
+        "hypotheses": [
+          "H5",
+          "H7"
+        ],
+        "id": "crsp.dsf",
+        "label": "crsp.dsf",
+        "library": "crsp",
+        "note": "queried at research time, never recorded \u2014 District 2 is paper-only by design",
+        "status": "licensed",
+        "status_note": "licensed and credentials are configured on this machine; nothing has been pulled to a local artefact yet.",
+        "used_for": "every D2 backtest; H5 residual momentum, H7 volume-conditioned reversal",
+        "what": "daily/monthly prices, volume, total returns, share codes, delisting returns"
+      },
+      {
+        "access": "licensed academic \u2014 research only, never traded",
+        "coverage": {
+          "distinct_tickers": 32871,
+          "first_listed": "1925-12-31",
+          "last_listed": "2026-08-29",
+          "listing_intervals": 104216,
+          "with_delisting_date": 21590
+        },
+        "district": "D2",
+        "evidence": "data/d2/universe.csv.gz",
+        "holdout": {
+          "district": "D2",
+          "end": "2026-06-30",
+          "refused_at_source": true,
+          "start": "2024-07-01"
+        },
+        "hypotheses": [
+          "H5",
+          "H7"
+        ],
+        "id": "crsp.dsenames",
+        "label": "crsp.dsenames",
+        "library": "crsp",
+        "note": "queried at research time, never recorded \u2014 District 2 is paper-only by design",
+        "status": "ready",
+        "used_for": "every D2 backtest; H5 residual momentum, H7 volume-conditioned reversal",
+        "what": "daily/monthly prices, volume, total returns, share codes, delisting returns"
+      },
+      {
+        "access": "licensed academic \u2014 research only, never traded",
+        "district": "D2",
+        "holdout": {
+          "district": "D2",
+          "end": "2026-06-30",
+          "refused_at_source": true,
+          "start": "2024-07-01"
+        },
+        "hypotheses": [
+          "H5",
+          "H7"
+        ],
+        "id": "crsp.dsedelist",
+        "label": "crsp.dsedelist",
+        "library": "crsp",
+        "note": "queried at research time, never recorded \u2014 District 2 is paper-only by design",
+        "status": "licensed",
+        "status_note": "licensed and credentials are configured on this machine; nothing has been pulled to a local artefact yet.",
+        "used_for": "every D2 backtest; H5 residual momentum, H7 volume-conditioned reversal",
+        "what": "daily/monthly prices, volume, total returns, share codes, delisting returns"
+      },
+      {
+        "access": "licensed academic \u2014 research only, never traded",
+        "district": "D2",
+        "holdout": {
+          "district": "D2",
+          "end": "2026-06-30",
+          "refused_at_source": true,
+          "start": "2024-07-01"
+        },
+        "hypotheses": [
+          "H6"
+        ],
+        "id": "comp.funda",
+        "label": "comp.funda",
+        "library": "comp",
+        "note": "queried at research time, never recorded \u2014 District 2 is paper-only by design",
+        "status": "licensed",
+        "status_note": "licensed and credentials are configured on this machine; nothing has been pulled to a local artefact yet.",
+        "used_for": "H6 PEAD (earnings + liquidity), cross-check of our EDGAR PIT loader",
+        "what": "audited fundamentals, quarterly and annual"
+      },
+      {
+        "access": "licensed academic \u2014 research only, never traded",
+        "district": "D2",
+        "holdout": {
+          "district": "D2",
+          "end": "2026-06-30",
+          "refused_at_source": true,
+          "start": "2024-07-01"
+        },
+        "hypotheses": [
+          "H5"
+        ],
+        "id": "ff",
+        "label": "ff",
+        "library": "ff",
+        "note": "queried at research time, never recorded \u2014 District 2 is paper-only by design",
+        "status": "licensed",
+        "status_note": "licensed and credentials are configured on this machine; nothing has been pulled to a local artefact yet.",
+        "used_for": "H5 (neutralise the momentum factor)",
+        "what": "Fama\u2013French factor returns, risk-free rate"
+      },
+      {
+        "access": "licensed academic \u2014 research only, never traded",
+        "id": "optionm",
+        "label": "optionm",
+        "library": "optionm",
+        "note": "queried at research time, never recorded \u2014 District 2 is paper-only by design",
+        "status": "unavailable",
+        "status_note": "licensed, but no WRDS credentials are configured on this machine, so we could not look. This is the expected state in CI and on the droplet \u2014 it means 'not looked at here', NOT 'not licensed'.",
+        "used_for": "Options Lab (SPEC \u00a714) research surface",
+        "what": "OptionMetrics IvyDB: option prices, implied vols, greeks"
+      }
+    ],
+    "sentence": "queried at research time, never recorded \u2014 District 2 is paper-only by design"
+  },
+  "name": "datasets",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}

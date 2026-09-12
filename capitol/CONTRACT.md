@@ -1,4 +1,4 @@
-# The Capitol snapshot contract — v1.2 (BINDING)
+# The Capitol snapshot contract — v1.3 (BINDING)
 
 *Written by the integrator 2026-08-11 so the exporter and the site can be
 built in parallel without drift. Both halves are written against THIS file.
@@ -127,6 +127,33 @@ paragraph (and the hypothesis tables under them, attributed by `added_by`),
 the §1 holdout table. **Verbatim cells, never summarised**: a re-worded
 mechanism sketch would be a second registration. `status: "empty"` only when
 RULES.md exists and has no slate table; `unavailable` when it cannot be read.
+
+### `datasets.json` (v1.3, 2026-09-12)
+`data`: `{"access": str, "sentence": str, "datasets": [{"id", "label", "library", "what", "used_for", "access", "note", "status": "ready|licensed|unavailable", "status_note"?, "district"?, "hypotheses": [str]?, "evidence"?, "holdout": {"district", "start", "end", "refused_at_source"}?, "coverage": {"listing_intervals", "distinct_tickers"?, "with_delisting_date"?, "first_listed"?, "last_listed"?}?}]}`
+Source: `docs/wrds.md` — its library table and the Present/Absent verdict its
+preflight wrote — joined to whatever local artefact this machine holds.
+
+The research datasets District 2 holds an academic licence to **query**, and
+does not record. There is no feed here and there never will be: CRSP is read
+when a study runs, and D2 is paper-only by design (SPEC §4, D-142). The
+per-dataset `status` keeps three facts apart, for the same reason rule 3 keeps
+`empty` and `unavailable` apart: `ready` = a local artefact on this machine
+proves the query runs; `licensed` = credentials are configured here and nothing
+has been pulled yet; `unavailable` = no credentials on this machine, so **we
+could not look** — the state in CI and on the droplet, and never a claim that
+the dataset is unlicensed.
+
+**The licence is a constraint on this file, not a note in it.** It is published.
+**No CRSP row, ticker, symbol or permno may appear anywhere in it** (D-142,
+academic licence: research only, no redistribution). `coverage` is therefore
+counts and date spans exclusively, computed from aggregates by
+`local_sources.read_d2_universe_summary`, whose schema closes the object so an
+added key cannot smuggle an identifier through;
+`tests/capitol/test_research_datasets.py` builds the snapshot over a table of
+recognisable tickers and asserts none reaches the serialised JSON. Every
+dataset restates the access line ("licensed academic — research only, never
+traded") and the holdout window RULES §1 fixes for D2 (2024-07-01 → 2026-06-30),
+which `districts/d2/wrds_source.py` refuses *before any SQL is sent*.
 
 ### `trials.json`
 `data`: `{"global_n": int, "by_scope": [{"family", "district", "n"}], "counter_of_record": "MLflow"}`
