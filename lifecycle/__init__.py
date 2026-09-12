@@ -18,14 +18,28 @@ execution logic.
 from lifecycle.cryo import CryoRecord
 from lifecycle.graveyard import DeathRecord
 from lifecycle.predicates import (
+    DEFAULT_MAX_READING_AGE,
     MissingReadingError,
+    PredicateEvaluator,
+    ReadingsUnavailableError,
+    ReadingSource,
+    RegimeJournalReadings,
     RevivalPredicate,
     UnknownOperatorError,
     UnmeasurableReadingError,
     UnusableReadingError,
     evaluate_predicate,
+    predicate_from_mapping,
 )
-from lifecycle.revival import RevivalError, RevivalResult, revive, validate_revival_window
+from lifecycle.revival import (
+    CryochamberReviver,
+    RevivalError,
+    RevivalResult,
+    RevivalWindowNotConfigured,
+    env_revival_window,
+    revive,
+    validate_revival_window,
+)
 from lifecycle.states import (
     STATUSES,
     TERMINAL_STATUSES,
@@ -43,7 +57,14 @@ from lifecycle.taxonomy import (
     validate_cryochamber_reason,
     validate_graveyard_cause,
 )
-from lifecycle.warden import WardenVerdict, evaluate_cryo_record, warden_run
+from lifecycle.warden import (
+    CryochamberError,
+    CryochamberRegistry,
+    CryoTribute,
+    WardenVerdict,
+    evaluate_cryo_record,
+    warden_run,
+)
 
 __all__ = [
     "STATUSES",
@@ -64,14 +85,26 @@ __all__ = [
     "MissingReadingError",
     "UnmeasurableReadingError",
     "UnusableReadingError",
+    "ReadingsUnavailableError",
+    "ReadingSource",
+    "RegimeJournalReadings",
+    "PredicateEvaluator",
+    "DEFAULT_MAX_READING_AGE",
     "evaluate_predicate",
+    "predicate_from_mapping",
     "CryoRecord",
     "DeathRecord",
+    "CryoTribute",
+    "CryochamberError",
+    "CryochamberRegistry",
     "WardenVerdict",
     "evaluate_cryo_record",
     "warden_run",
+    "CryochamberReviver",
     "RevivalError",
+    "RevivalWindowNotConfigured",
     "RevivalResult",
+    "env_revival_window",
     "revive",
     "validate_revival_window",
 ]
