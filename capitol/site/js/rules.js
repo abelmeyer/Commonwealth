@@ -242,6 +242,23 @@ var CAPITOL_RULES = {
     "fees": "Fees",
     "other": "Other"
   },
+  "asset_classes": [
+    {"id": "prediction", "label": "Prediction markets", "sub": "Kalshi · District 3 · the live district",
+     "district": "D3", "venues": ["kalshi"], "channels": ["kalshi_book", "kalshi_trades", "kalshi_resolutions"],
+     "lights": "with the first Kalshi poll", "grouped_by": "series"},
+    {"id": "crypto", "label": "Crypto", "sub": "Kraken spot · District 1 · recorded, live deferred",
+     "district": "D1", "venues": ["kraken"], "channels": ["trades", "book_l2", "funding", "open_interest"],
+     "lights": "with the recorder's first row"},
+    {"id": "equities", "label": "Equities", "sub": "WRDS / CRSP · District 2 · research only, queried at research time",
+     "district": "D2", "venues": ["wrds"], "channels": ["crsp_dsf", "crsp_dsenames"],
+     "lights": "at the first universe pull — there is no recorder for equities; WRDS is read when a study runs"},
+    {"id": "other", "label": "Other feeds", "sub": "anything recorded outside the three districts",
+     "district": "", "venues": [], "channels": [], "lights": "only if something unexpected is ever recorded"}
+  ],
+  "feed_state_words": {
+    "live": "recording", "late": "late", "silent": "silent", "off": "off", "never": "never written",
+    "stale": "stale", "unknown": "unknown"
+  },
   "phase4_sentence": "No pod is live. The first pod arms after Phase 4 acceptance (human-approved).",
   "no_page_yet": "no page for this yet — it arrives in a later round"
 };

@@ -1014,18 +1014,112 @@
 
   // -------------------------------------------------------------- Data
 
+  var FEED_STATE_ORDER = {live: 0, late: 1, stale: 1, silent: 2, unknown: 3, never: 4, off: 5};
+
+  /**
+   * One feed row for the Data page. From recorder.json (D-149) the state is
+   * the store's own — live / late / silent / off / never, aged against the
+   * QC tolerances by the exporter. From cornucopia.json (the nightly audit,
+   * the fallback when the recorder snapshot cannot be read) it is the old
+   * 24h reading: live / stale / off / unknown.
+   */
+  function recorderFeed(f, now) {
+    var ff = isObject(f) ? f : {};
+    var last = parseUtc(ff.last_known_utc);
+    // the age is render-time arithmetic like every age on the site; the
+    // exporter's age_seconds is only the fallback when the timestamp is absent
+    var ageH = (last !== null && now !== null) ? (now - last) / 3600000 : (isNumber(ff.age_seconds) ? ff.age_seconds / 3600 : null);
+    var state = typeof ff.state === "string" ? ff.state : "unknown";
+    return {venue: text(ff.venue), symbol: text(ff.symbol), channel: text(ff.channel),
+      expected: ff.expected === true, last_seen: text(ff.last_known_utc), last_ms: last,
+      age_text: ageH === null ? MISSING : humanAge(ageH), state: state, source: "recorder"};
+  }
+  function nightlyFeed(f, now) {
+    var ff = isObject(f) ? f : {};
+    var seen = parseUtc(ff.last_seen_utc);
+    var ageH = (seen !== null && now !== null) ? (now - seen) / 3600000 : null;
+    var state = ff.expected === false ? "off" : (ageH === null ? "unknown" : (ageH <= 24 ? "live" : "stale"));
+    return {venue: text(ff.venue), symbol: text(ff.symbol), channel: text(ff.channel),
+      expected: ff.expected !== false, last_seen: text(ff.last_seen_utc), last_ms: seen,
+      age_text: ageH === null ? MISSING : humanAge(ageH), state: state, source: "nightly"};
+  }
+  function feedClass(f, classes) {
+    for (var i = 0; i < classes.length; i++) {
+      var c = classes[i];
+      if (c.venues.indexOf(f.venue.toLowerCase()) !== -1 || c.channels.indexOf(f.channel) !== -1) { return c.id; }
+    }
+    return "other";
+  }
+  /** The health word for a class, from its feeds' states (paused feeds do not count). */
+  function classHealth(feeds, readable) {
+    if (!readable) { return {word: "could not read", tone: "unavailable"}; }
+    if (!feeds.length) { return {word: "no feed", tone: "empty"}; }
+    var counted = feeds.filter(function (f) { return f.state !== "off"; });
+    if (!counted.length) { return {word: "off", tone: "empty"}; }
+    var live = counted.filter(function (f) { return f.state === "live"; }).length;
+    if (live === counted.length) { return {word: "recording", tone: "ok"}; }
+    if (live > 0) { return {word: "partial", tone: "warn"}; }
+    var late = counted.filter(function (f) { return f.state === "late" || f.state === "stale"; }).length;
+    if (late === counted.length) { return {word: counted[0].state === "stale" ? "stale" : "late", tone: "warn"}; }
+    if (counted.every(function (f) { return f.state === "unknown"; })) { return {word: "unknown", tone: "unavailable"}; }
+    return {word: "silent", tone: "bad"};
+  }
+  function feedSort(a, b) {
+    if (a.expected !== b.expected) { return a.expected ? -1 : 1; }
+    var sa = FEED_STATE_ORDER[a.state], sb = FEED_STATE_ORDER[b.state];
+    if (sa !== sb) { return (sa === undefined ? 9 : sa) - (sb === undefined ? 9 : sb); }
+    if (a.symbol !== b.symbol) { return a.symbol < b.symbol ? -1 : 1; }
+    return a.channel < b.channel ? -1 : (a.channel > b.channel ? 1 : 0);
+  }
+
   function dataPage(files, nowIso) {
     var corn = envelope(files.cornucopia, "cornucopia");
+    var rec = envelope(files.recorder, "recorder");
     var now = parseUtc(nowIso);
-    var feeds = (Array.isArray(corn.data.feeds) ? corn.data.feeds : []).map(function (f) {
-      var ff = isObject(f) ? f : {};
-      var seen = parseUtc(ff.last_seen_utc);
-      var ageH = (seen !== null && now !== null) ? (now - seen) / 3600000 : null;
-      var state = ff.expected === false ? "off" : (ageH === null ? "unknown" : (ageH <= 24 ? "live" : "stale"));
-      return {venue: text(ff.venue), symbol: text(ff.symbol), channel: text(ff.channel),
-        expected: ff.expected !== false, last_seen: text(ff.last_seen_utc),
-        age_text: ageH === null ? MISSING : humanAge(ageH), state: state};
-    });
+    // the recorder snapshot is the store itself; the nightly report is the
+    // fallback view when the store could not be read from this machine
+    var recReadable = rec.state === "live" || rec.state === "empty";
+    var cornReadable = corn.state === "live" || corn.state === "empty";
+    var feeds;
+    var feedSource;
+    if (recReadable) {
+      feeds = (Array.isArray(rec.data.feeds) ? rec.data.feeds : []).map(function (f) { return recorderFeed(f, now); });
+      feedSource = "recorder";
+    } else {
+      feeds = (Array.isArray(corn.data.feeds) ? corn.data.feeds : []).map(function (f) { return nightlyFeed(f, now); });
+      feedSource = "nightly";
+    }
+    var readable = recReadable || cornReadable;
+    var classes = RULES.asset_classes.map(function (c) {
+      var mine = feeds.filter(function (f) { return feedClass(f, RULES.asset_classes) === c.id; }).sort(feedSort);
+      var counts = {live: 0, late: 0, silent: 0, off: 0, never: 0, stale: 0, unknown: 0};
+      var newest = null;
+      mine.forEach(function (f) {
+        if (counts[f.state] !== undefined) { counts[f.state] += 1; }
+        if (f.state !== "off" && f.last_ms !== null && (newest === null || f.last_ms > newest)) { newest = f.last_ms; }
+      });
+      var groups;
+      if (c.grouped_by === "series" && mine.length) {
+        var order = [], byKey = {};
+        mine.forEach(function (f) {
+          var key = f.symbol.split("-")[0] || f.symbol;
+          if (!byKey[key]) { byKey[key] = {label: key, feeds: []}; order.push(key); }
+          byKey[key].feeds.push(f);
+        });
+        groups = order.sort().map(function (k) { return {label: k, count: byKey[k].feeds.length, feeds: byKey[k].feeds}; });
+      } else {
+        groups = mine.length ? [{label: "", count: mine.length, feeds: mine}] : [];
+      }
+      var health = classHealth(mine, readable);
+      return {id: c.id, label: c.label, sub: c.sub, district: c.district, lights: c.lights,
+        feeds: mine, count: mine.length, counts: counts, groups: groups,
+        health: health.word, tone: health.tone,
+        newest_text: newest === null ? MISSING : (now === null ? MISSING : humanAge((now - newest) / 3600000)),
+        newest_iso: newest === null ? "" : new Date(newest).toISOString().replace(/\.\d{3}Z$/, "Z")};
+    }).filter(function (c) { return c.id !== "other" || c.count > 0; });
+    var live = feeds.filter(function (f) { return f.state === "live"; }).length;
+    var newestAll = null;
+    feeds.forEach(function (f) { if (f.state !== "off" && f.last_ms !== null && (newestAll === null || f.last_ms > newestAll)) { newestAll = f.last_ms; } });
     var reports = (Array.isArray(corn.data.recent_reports) ? corn.data.recent_reports : []).slice(-40);
     var beats = reports.map(function (r) {
       var rr = isObject(r) ? r : {};
@@ -1038,7 +1132,14 @@
     var clock = isObject(meta.data.clock) ? meta.data.clock : {};
     return {
       corn: corn,
+      recorder: {state: rec.state, note: rec.note, as_of: text(rec.data.as_of), readable: recReadable},
+      feed_source: feedSource,
+      readable: readable,
       feeds: feeds,
+      live: live,
+      newest_text: newestAll === null ? MISSING : (now === null ? MISSING : humanAge((now - newestAll) / 3600000)),
+      newest_iso: newestAll === null ? "" : new Date(newestAll).toISOString().replace(/\.\d{3}Z$/, "Z"),
+      classes: classes,
       beats: beats,
       missed: beats.filter(function (b) { return !b.ok; }).length,
       latest: {date: text(latest.date), verdict: verdict, gaps: count(latest.gap_count),
@@ -1052,7 +1153,8 @@
       calibration: calibration(files.calibration),
       fillsim: fillsim(files.fillsim),
       safeguards: safeguards(files.safeguards),
-      stamp: stampText("recorder + QC", corn)
+      stamp: stampText("recorder + QC", corn),
+      rstamp: recReadable ? stampText("recorder", rec) : stampText("recorder + QC", corn)
     };
   }
 

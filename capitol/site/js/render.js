@@ -1189,48 +1189,96 @@
   // feed; the QC verdict beside the incident register; the cost-calibration
   // trail beside fill-simulation validation; then the safeguard board.
 
+  function feedRowHtml(f) {
+    // "faint", not "empty": .empty is the empty-state block's own class
+    var tone = f.state === "live" ? "ok"
+      : ((f.state === "late" || f.state === "stale") ? "warn"
+        : (f.state === "off" ? "faint" : (f.state === "silent" ? "bad" : "unavailable")));
+    var word = RULES.feed_state_words[f.state] || f.state;
+    return '<div class="frow"><div class="fname"><span class="s">' + esc(f.symbol) + '</span><span class="n">'
+      + esc(f.venue) + " · " + esc(f.channel) + (f.expected ? " · expected" : "") + "</span></div>"
+      + '<div class="v v--dim">' + esc(f.last_seen || MISSING) + "</div>"
+      + '<div class="r v">' + esc(f.age_text) + "</div>"
+      + '<div class="r fstate ' + tone + '"><i></i>' + esc(word) + "</div></div>";
+  }
+
+  /** One asset class: a collapsed bar with its health, opening on the feeds it records (D-149). */
+  function assetClassHtml(c, vm) {
+    var chips = ['<span class="sbchip">' + esc(VM.count(c.count)) + (c.count === 1 ? " feed" : " feeds") + "</span>"];
+    [["live", "ok", "recording"], ["late", "warn", "late"], ["stale", "warn", "stale"], ["silent", "bad", "silent"],
+      ["never", "bad", "never"], ["off", "empty", "off"]].forEach(function (k) {
+      if (c.counts[k[0]]) { chips.push('<span class="sbchip ' + (k[1] === "empty" ? "faint" : k[1]) + '">' + esc(VM.count(c.counts[k[0]])) + " " + k[2] + "</span>"); }
+    });
+    var body;
+    if (!vm.readable) {
+      body = stateBlock(vm.recorder.readable ? vm.corn.state : vm.recorder.state,
+        vm.recorder.readable ? vm.corn.note : vm.recorder.note, "");
+    } else if (!c.count) {
+      body = '<div class="empty empty--row">' + stardot("faint", "sm") + "<p>Nothing recorded for this class. Lights "
+        + esc(c.lights) + ".</p></div>";
+    } else {
+      body = '<div class="frow frow--head"><div>Feed</div><div>Last bar</div><div class="r">Age</div><div class="r">State</div></div>'
+        + c.groups.map(function (g) {
+          return (g.label ? '<div class="frow--group">' + esc(g.label) + ' <span class="gcount">' + esc(VM.count(g.count))
+            + (g.count === 1 ? " market" : " markets") + "</span></div>" : "")
+            + g.feeds.map(feedRowHtml).join("");
+        }).join("");
+    }
+    return '<div class="lcard acard acard--' + esc(c.tone) + '" data-class="' + esc(c.id) + '">'
+      + '<button class="row-expand" type="button" aria-expanded="false" aria-controls="ac-' + esc(c.id) + '">'
+      + '<div class="ac-head">'
+      + '<span class="ac-left">' + stardot(c.tone === "ok" ? "lit" : (c.tone === "bad" || c.tone === "unavailable" ? c.tone : "faint"), "sm")
+      + '<span class="ac-title">' + esc(c.label) + '</span><span class="ac-sub">' + esc(c.sub) + "</span></span>"
+      + '<span class="ac-counts">' + chips.join("") + "</span>"
+      + '<span class="ac-newest v" title="newest bar">' + esc(c.newest_text) + "</span>"
+      + '<span class="ac-health fstate ' + esc(c.tone === "empty" ? "faint" : c.tone) + '"><i></i>' + (c.tone === "unavailable" ? GLYPH_UNAVAILABLE + " " : "") + esc(c.health) + "</span>"
+      + '<span class="chev" aria-hidden="true">▾</span>'
+      + "</div></button>"
+      + '<div class="ac-body" id="ac-' + esc(c.id) + '" hidden>' + body
+      + '<div class="lcard-foot">' + esc(c.district ? c.district + " · " : "") + (c.count
+        ? "a feed turned off deliberately reads “off”, never an outage · " + esc(vm.rstamp)
+        : "lights " + esc(c.lights)) + "</div></div></div>";
+  }
+
   function dataPageHtml(vm) {
     var corn = vm.corn;
     var cUnav = (corn.state === "unavailable" || corn.state === "unknown");
     var v = vm.latest;
     var parts = [];
-    var live = vm.feeds.filter(function (f) { return f.state === "live"; }).length;
+    var live = vm.live;
     var verdictChip = v.verdict === "pass" ? {tone: "ok", label: "QC pass"}
       : (v.verdict === "fail" ? {tone: "bad", label: "QC fail"} : {tone: "empty", label: "no QC report"});
 
     parts.push(titlebar({
       title: "Data",
-      state: cUnav ? "unavailable" : (vm.feeds.length ? "lit" : "faint"),
+      state: !vm.readable ? "unavailable" : (live ? "lit" : "faint"),
       chips: [{tone: "ink", label: VM.count(vm.feeds.length) + (vm.feeds.length === 1 ? " feed" : " feeds")},
+        {tone: live ? "ok" : "ink", label: VM.count(live) + " recording"},
         {tone: vm.incidents.count ? "warn" : "ink",
           label: VM.count(vm.incidents.count) + (vm.incidents.count === 1 ? " incident" : " incidents")},
         verdictChip],
       right: ["Recorder, QC, costs and calibration. Read-only."],
-      stamp: vm.stamp
+      stamp: vm.rstamp
     }));
 
-    // --- 1 · heartbeat + clock + coverage
-    var freshest = null;
-    vm.feeds.forEach(function (f) {
-      if (f.state === "live" || f.state === "stale") {
-        if (freshest === null || f.last_seen > freshest) { freshest = f.last_seen; }
-      }
-    });
+    // --- 1 · heartbeat + clock beside the feeds, one bar per asset class
     var beats = vm.beats.map(function (b) {
       return '<i class="' + (b.ok ? "ok" : "miss") + '" style="height:' + (b.ok ? 22 : 9) + 'px" title="'
         + esc(b.date + (b.ok ? " · pass" : " · fail · gaps " + b.gaps)) + '"></i>';
     }).join("");
+    var beatWord = !vm.readable ? "unknown" : (live ? "live" : "no feed");
     var beatCard = '<div class="lcard pad">'
-      + '<div class="pad-head">' + stardot(live ? "ok" : (cUnav ? "unavailable" : "faint"), "sm")
+      + '<div class="pad-head">' + stardot(live ? "ok" : (!vm.readable ? "unavailable" : "faint"), "sm")
       + '<span class="label">Recorder heartbeat</span><span class="grow"></span>'
-      + '<span class="mono ' + (live ? "ok" : "empty") + '">' + esc(live ? "live" : (cUnav ? "unknown" : "no feed")) + "</span></div>"
-      + '<div class="big-row"><span class="bignum">' + esc(freshest === null ? MISSING : freshest.replace("T", " ").replace("Z", ""))
-      + '</span><span class="bn">UTC · newest bar seen</span></div>'
+      + '<span class="mono ' + (live ? "ok" : "empty") + '">' + esc(beatWord) + "</span></div>"
+      + '<div class="big-row"><span class="bignum">' + esc(vm.newest_iso ? vm.newest_iso.replace("T", " ").replace("Z", "") : MISSING)
+      + '</span><span class="bn">UTC · newest bar seen · ' + esc(vm.newest_text) + "</span></div>"
       + (vm.beats.length
         ? '<div class="heartbeat" aria-label="last ' + vm.beats.length + ' nightly QC reports">' + beats + "</div>"
         : '<div class="heartbeat heartbeat--empty" aria-hidden="true"></div>')
       + '<div class="pad-foot"><span>' + esc(VM.count(vm.beats.length)) + " nightly QC reports shown · "
-      + esc(VM.count(vm.missed)) + " failed</span><span>" + esc(vm.stamp) + "</span></div></div>";
+      + esc(VM.count(vm.missed)) + " failed</span><span>" + esc(vm.feed_source === "recorder"
+        ? "store read " + (vm.recorder.as_of || MISSING) : "from the nightly audit — the store could not be read here") + "</span></div></div>";
     var ck = vm.clock;
     var frac = ck.elapsed === null ? null : Math.max(0, Math.min(1, ck.elapsed / ck.target));
     var clockCard = '<div class="lcard pad">'
@@ -1244,23 +1292,13 @@
       + '<div class="pad-foot"><span>' + (ck.accepted ? "accepted" : "not yet accepted")
       + "</span><span>meta · " + esc(RULES.glossary["72h clock"].slice(0, 48)) + "…</span></div></div>";
 
-    var feedRows = vm.feeds.map(function (f) {
-      var tone = f.state === "live" ? "ok" : (f.state === "stale" ? "warn" : (f.state === "off" ? "empty" : "unavailable"));
-      return '<div class="frow"><div class="fname"><span class="s">' + esc(f.symbol) + '</span><span class="n">'
-        + esc(f.venue) + " · " + esc(f.channel) + "</span></div>"
-        + '<div class="v v--dim">' + esc(f.last_seen) + "</div>"
-        + '<div class="r v">' + esc(f.age_text) + "</div>"
-        + '<div class="r fstate ' + tone + '"><i></i>' + esc(f.state) + "</div></div>";
-    }).join("");
-    var coverage = '<div class="lcard">'
-      + cardHead("Coverage per feed", '<span class="lcard-num">' + esc(vm.stamp) + "</span>",
-        vm.feeds.length ? "lit" : "faint")
-      + (vm.feeds.length
-        ? '<div class="frow frow--head"><div>Feed</div><div>Last bar</div><div class="r">Age</div><div class="r">State</div></div>' + feedRows
-        : absent(corn.state, corn.note, "No feed is configured. The recorder's first subscription lights this list.", vm.stamp))
-      + '<div class="grow"></div>'
-      + '<div class="lcard-foot">a feed turned off deliberately reads “off”, never an outage · ' + esc(vm.stamp) + "</div></div>";
-    parts.push('<div class="dgrid">' + '<div class="dcol">' + beatCard + clockCard + "</div>" + coverage + "</div>");
+    var classes = '<div class="classes">'
+      + (vm.readable ? "" : '<div class="lcard">' + stateBlock(vm.recorder.readable ? corn.state : vm.recorder.state,
+        vm.recorder.readable ? corn.note : vm.recorder.note, "") + "</div>")
+      + vm.classes.map(function (c) { return assetClassHtml(c, vm); }).join("")
+      + '<div class="classes-foot">one bar per asset class · open a bar for every feed it records · '
+      + esc(vm.feed_source === "recorder" ? "states are the store's own, aged against the QC tolerances" : "states read from the last nightly audit") + "</div></div>";
+    parts.push('<div class="dgrid">' + '<div class="dcol">' + beatCard + clockCard + "</div>" + classes + "</div>");
 
     // --- 2 · QC verdict + incidents
     var qcCard = '<div class="lcard pad">'
