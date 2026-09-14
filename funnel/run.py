@@ -268,7 +268,7 @@ def main(
     from holdout import HoldoutReachError
     from llmclients.errors import LlmClientError
 
-    from funnel.assembly import build_audit_client, build_store, plan
+    from funnel.assembly import build_audit_client, plan
     from funnel.bindings import NoBindingError
     from funnel.data import DataUnavailable
     from funnel.errors import TrialCounterUnavailable, UncountedTrialsError
@@ -285,10 +285,13 @@ def main(
     print("=" * 72)
 
     try:
-        resolved_store = store if store is not None else build_store(args.arctic_uri)
+        # The store is chosen inside plan(), after the binding is resolved: a
+        # District 2 tribute reads a file-backed panel its binding names, not
+        # the recorder's ArcticDB store, and only the binding knows which.
         run_plan = plan(
             manifest_path,
-            store=resolved_store,
+            store=store,
+            arctic_uri=args.arctic_uri,
             registry=registry,
             data_start=args.data_start,
             data_end=args.data_end,

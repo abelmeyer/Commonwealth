@@ -33,18 +33,45 @@ instance of the tribute's own, unmodified strategy per declared symbol. That
 is the registered rule applied across the registered universe — not a new
 portfolio hypothesis, and not an edit to ``tributes/``.
 
+**A universe can be resolved rather than declared.** District 1's universe is
+three names typed into a manifest. District 2's is every common share CRSP
+lists on a date, delisted names included — thousands deep, point-in-time,
+and machine-local by licence (D-142). Freezing a name list into a binding
+would misstate that tribute and defeat the survivorship-safe loader, so a
+binding may carry a ``symbol_resolver`` instead of ``declared_symbols``: the
+set is read from the membership table at RUN time, as of the run's data end,
+never at import. ``BINDINGS`` must import on a machine that has never seen
+the table (CI, the home node); only resolving it may fail, and when it does
+the error names the loader command.
+
 Tributes with no binding are named here with the reason, because "we have not
 wired it" and "it cannot be run" are different facts and the operator needs
 the second one.
 """
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Mapping, Sequence, Tuple
+from functools import cached_property
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import pandas as pd
 
 from cornucopia.recorder import schemas as S
 from gamemaker.plateau import SPAN, perturbation_grid
 from sweep.grid import ParameterGrid
+
+#: ``(asof) -> symbols``. ``asof`` is the run's data-end date (a tz-aware
+#: timestamp) or ``None`` for the loader's own default. Called at run time,
+#: never at import, and free to raise ``FileNotFoundError`` naming the loader
+#: that writes the table it needs.
+SymbolResolver = Callable[[Optional[pd.Timestamp]], Sequence[str]]
+
+#: How many names a run-time universe is spelled out to in printed output. A
+#: point-in-time universe is hundreds to thousands of names; a plan that
+#: printed them all would bury every other line the operator needs to read.
+UNIVERSE_PREVIEW = 6
 
 #: Steps per axis in the SPEC §8 step-6 surface. 3 is the smallest odd count
 #: (``perturbation_grid`` requires odd, so the registered point is itself a
@@ -120,7 +147,6 @@ class TributeBinding:
 
     tribute_id: str
     universe_key: str
-    symbols: Tuple[str, ...]
     signal_channels: Tuple[str, ...]
     pricing_channels: Tuple[str, ...]
     registered_params: Mapping[str, float]
@@ -128,10 +154,102 @@ class TributeBinding:
     implementation: str
     #: ``(params, symbols) -> arena Strategy``. Called once per sweep cell.
     strategy_factory: Callable[[Mapping[str, Any], Sequence[str]], Any] = field(repr=False)
+    #: The universe, spelled out — the manifest's own short list (D1). Exactly
+    #: one of this and ``symbol_resolver`` is set.
+    declared_symbols: Tuple[str, ...] = ()
+    #: The universe, resolved at run time from a point-in-time membership
+    #: table (D2). See the module docstring; :attr:`symbols` calls it once.
+    symbol_resolver: Optional[SymbolResolver] = field(default=None, repr=False)
+    #: The date a resolver is asked for — the run's data end, set by
+    #: :meth:`at`. ``None`` means the resolver's own default.
+    universe_asof: Optional[pd.Timestamp] = None
+    #: The schema registry the loader validates this tribute's channels
+    #: against. ``None`` is the recorder's (``cornucopia.recorder.schemas``);
+    #: a district whose channels deliberately live outside that registry
+    #: (D-160: District 2's daily bars) names its own here.
+    schemas: Optional[Mapping[str, Any]] = field(default=None, repr=False)
+    #: ``() -> store``, for a tribute whose data is not in the recorder's
+    #: store at all. Called at run time only, by ``funnel.assembly.plan`` when
+    #: the caller supplied no store; free to raise ``FileNotFoundError``.
+    store_factory: Optional[Callable[[], Any]] = field(default=None, repr=False)
     #: What the manifest's ``sizing`` field names, restated so the record says
     #: what was actually run rather than only what was declared.
     sizing: str = ""
     notes: Tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if bool(self.declared_symbols) == (self.symbol_resolver is not None):
+            raise ValueError(
+                f"{self.tribute_id}: a binding declares its symbols OR resolves them at "
+                "run time, never both and never neither"
+            )
+        if self.universe_asof is not None and self.universe_asof.tzinfo is None:
+            raise ValueError(f"{self.tribute_id}: universe_asof must be tz-aware (UTC)")
+
+    # -- the universe ------------------------------------------------------
+
+    @cached_property
+    def symbols(self) -> Tuple[str, ...]:
+        """The names this run trades, resolved at most once per binding.
+
+        A declared universe is returned as written. A resolved one calls the
+        resolver with :attr:`universe_asof` — so the first access is the
+        moment the membership table is read, and a machine without it fails
+        here, with the loader's own message, and nowhere earlier.
+        ``cached_property`` writes to the instance ``__dict__`` directly, which
+        a frozen dataclass permits; :meth:`at` returns a fresh instance, so a
+        different date never sees a stale cache.
+        """
+        if self.symbol_resolver is None:
+            return tuple(self.declared_symbols)
+        resolved = tuple(str(s) for s in self.symbol_resolver(self.universe_asof))
+        if not resolved:
+            raise ValueError(
+                f"{self.tribute_id}: the universe resolved to no names as of "
+                f"{self.universe_asof or 'the loader default'}; a run over an empty "
+                "universe would be a number about nothing"
+            )
+        return resolved
+
+    @property
+    def resolves_at_runtime(self) -> bool:
+        return self.symbol_resolver is not None
+
+    def at(self, asof: Any) -> "TributeBinding":
+        """This binding with its universe pinned to ``asof`` (the run's data end).
+
+        A no-op for a declared universe. For a resolved one it returns a new
+        instance — the frozen dataclass is never mutated and the symbol cache
+        starts empty — so the names a run trades are the names listed at the
+        date the run actually reads to, not at whatever date the binding was
+        first looked at.
+        """
+        if self.symbol_resolver is None:
+            return self
+        ts = pd.Timestamp(asof)
+        if ts.tzinfo is None:
+            raise ValueError("asof must be tz-aware (UTC)")
+        return dataclasses.replace(self, universe_asof=ts.tz_convert("UTC"))
+
+    def describe_universe(self, limit: int = UNIVERSE_PREVIEW) -> str:
+        """The universe as one printable line: every name when short, a count
+        and a preview when not. Resolves a run-time universe."""
+        names = self.symbols
+        if len(names) <= limit:
+            listed = ", ".join(names)
+        else:
+            listed = f"{', '.join(names[:limit])}, ... (+{len(names) - limit:,} more)"
+        if not self.resolves_at_runtime:
+            return listed
+        asof = self.universe_asof.date() if self.universe_asof is not None else "the loader default"
+        return f"{len(names):,} names, point-in-time as of {asof} — {listed}"
+
+    def _universe_words(self) -> str:
+        """How the universe was specified, WITHOUT resolving it — for messages
+        that may be raised on a machine that has no membership table."""
+        if self.resolves_at_runtime:
+            return "symbols resolved at run time from the point-in-time universe"
+        return ", ".join(self.declared_symbols)
 
     # -- what gets replayed -----------------------------------------------
 
@@ -206,7 +324,7 @@ class TributeBinding:
             raise NoBindingError(
                 f"{self.tribute_id}: the manifest now declares universe {universe!r}, "
                 f"but this binding was written for {self.universe_key!r} "
-                f"({', '.join(self.symbols)}). A universe change is a "
+                f"({self._universe_words()}). A universe change is a "
                 "pre-registration change; it must be reflected here deliberately, "
                 "not absorbed silently."
             )
@@ -245,7 +363,7 @@ def _t0002() -> TributeBinding:
     return TributeBinding(
         tribute_id="T-0002",
         universe_key="kraken_spot_btc_eth_sol",
-        symbols=("BTC-USD", "ETH-USD", "SOL-USD"),
+        declared_symbols=("BTC-USD", "ETH-USD", "SOL-USD"),
         signal_channels=(S.CHANNEL_TRADES,),
         pricing_channels=(S.CHANNEL_BOOK,),
         registered_params={"window": 20.0, "threshold": 0.6},
@@ -267,11 +385,122 @@ def _t0002() -> TributeBinding:
     )
 
 
-#: Tribute id -> binding. One entry, deliberately: D-111 fixed H2/T-0002 as the
-#: first tribute to be judged, and a binding is a methodological commitment (it
-#: fixes the grid, and the grid is trials) best made one tribute at a time,
-#: when that tribute is the one about to run.
-BINDINGS: Dict[str, TributeBinding] = {"T-0002": _t0002()}
+def d2_universe_symbols(
+    asof: Optional[Any] = None, path: Optional[Path] = None
+) -> Tuple[str, ...]:
+    """Every CRSP common share listed at ``asof``, from the machine-local table.
+
+    The District 2 resolver. Reads ``data/d2/universe.csv.gz`` (or ``path``)
+    through ``districts.d2.universe_loader.read_table`` — which raises
+    ``FileNotFoundError`` naming the loader command when the table is absent
+    — and hands it to ``districts.d2.bars_loader.select_symbols`` with NO cap,
+    so the set is the loader's own "listed at this date" rule and nothing
+    invented here. ``asof`` defaults to the bar loader's ``RESEARCH_END``, the
+    last session before D2's locked holdout: the same default the pull used,
+    so a run that names no ``--data-end`` reads the names the panel holds.
+
+    Names delisted before ``asof`` are not in the set. That is not a
+    survivorship screen: a name that had stopped trading before the run's
+    data end has no bars the run could read, and survivorship is handled per
+    decision date by ``D2Universe`` (D-160). A name listed at ``asof`` but
+    absent from the panel is refused by ``funnel.data.resolve_feeds`` — the
+    universe is applied as declared, or the run does not happen.
+
+    Imports are local on purpose: this is what keeps ``BINDINGS`` importable
+    on a machine that will never hold a CRSP row.
+    """
+    from districts.d2.bars_loader import RESEARCH_END, select_symbols
+    from districts.d2.universe_loader import DEFAULT_TABLE_PATH, read_table
+
+    table = read_table(DEFAULT_TABLE_PATH if path is None else Path(path))
+    when = RESEARCH_END if asof is None else pd.Timestamp(asof)
+    return tuple(select_symbols(table, when, max_symbols=None))
+
+
+def _t0007() -> TributeBinding:
+    """H7 — short-term reversal, volume-conditioned (District 2, CRSP daily bars).
+
+    Every number is the one ``tributes/reversal/T-0007-short-term-reversal.md``
+    states in its ``entry_rules``/``exit_rules``: ``lookback (5)``,
+    ``baseline_window (60)``, ``move_threshold (0.05)``, ``volume_ratio_max
+    (1.0)``, ``hold (5)``. Five registered axes at three steps each is 243
+    cells — 243 trials against the ``reversal``/``D2`` counter, which is the
+    SPEC §8 step-6 surface the manifest pre-registered and not a number this
+    module gets to shrink. ``size``/``urgency`` stay at the implementation's
+    defaults (``fixed_units_draft_v1``), as for T-0002.
+
+    **The universe is resolved, not declared** (this is why T-0007 sat in
+    ``UNBOUND`` through D-160). ``universe: crsp_common_shares`` is thousands
+    of point-in-time names in a table that exists only on the machine that
+    pulled it (D-142). ``symbol_resolver`` reads that table when a run asks,
+    as of the run's data end; nothing here touches ``data/`` at import. The
+    channel is ``d2_daily_bars``, which lives in District 2's own registry and
+    not the recorder's (D-160 says why), so the binding names that registry
+    and the file-backed store the loader serves it from.
+    """
+
+    def factory(params: Mapping[str, Any], symbols: Sequence[str]) -> Any:
+        from tributes.reversal.short_term_reversal import ShortTermReversalStrategy
+
+        return per_symbol(
+            lambda symbol: ShortTermReversalStrategy(
+                symbol,
+                lookback=int(params["lookback"]),
+                baseline_window=int(params["baseline_window"]),
+                move_threshold=float(params["move_threshold"]),
+                volume_ratio_max=float(params["volume_ratio_max"]),
+                hold=int(params["hold"]),
+            ),
+            symbols,
+        )
+
+    def store() -> Any:
+        from districts.d2.bars_loader import D2BarStore
+
+        return D2BarStore.from_file()
+
+    from districts.d2 import schemas as D2S
+
+    return TributeBinding(
+        tribute_id="T-0007",
+        universe_key="crsp_common_shares",
+        symbol_resolver=d2_universe_symbols,
+        signal_channels=(D2S.CHANNEL_D2_BARS,),
+        pricing_channels=(),
+        registered_params={
+            "lookback": 5.0,
+            "baseline_window": 60.0,
+            "move_threshold": 0.05,
+            "volume_ratio_max": 1.0,
+            "hold": 5.0,
+        },
+        integer_params=("lookback", "baseline_window", "hold"),
+        implementation="tributes.reversal.short_term_reversal.ShortTermReversalStrategy",
+        strategy_factory=factory,
+        schemas=D2S.SCHEMAS,
+        store_factory=store,
+        sizing="fixed_units_draft_v1 — 1.0 unit per signal, the implementation's own default",
+        notes=(
+            "The universe is not a list in this file: it is every CRSP common share "
+            "listed at the run's data end, read from data/d2/universe.csv.gz when the "
+            "run is planned (never at import — the table is machine-local, D-142). "
+            "Freezing names here would misstate the tribute and defeat the "
+            "survivorship-safe loader, which is why T-0007 waited in UNBOUND.",
+            "One row per name per session, on known_ts = close + publication lag. "
+            "The hold is counted in the asset's own sessions, never wall clock.",
+            "D2's holdout is a locked interval, not a forward boundary, so a run must "
+            "name --data-end explicitly (RULES §1); the universe is then resolved as "
+            "of that same date.",
+        ),
+    )
+
+
+#: Tribute id -> binding. Two entries: D-111 fixed H2/T-0002 as the first
+#: tribute to be judged, and D-159/D-160 made H7/T-0007 the first that needs
+#: no recorder. A binding is a methodological commitment (it fixes the grid,
+#: and the grid is trials), so it is made one tribute at a time, when that
+#: tribute is the one about to run.
+BINDINGS: Dict[str, TributeBinding] = {"T-0002": _t0002(), "T-0007": _t0007()}
 
 #: Why the rest of the implemented slate has no binding. These are data facts,
 #: not TODOs: each names the feed that does not exist yet. Sourced from
@@ -301,18 +530,6 @@ UNBOUND: Dict[str, str] = {
         "D-162 (2026-09-14), and the manifest's settled_positions_below floor is 500 "
         "in-band settlements — days of recording, not hours. Bind it when the census "
         "(tools/kalshi_15m_calibration.py) shows the floor is reachable."
-    ),
-    "T-0007": (
-        "H7 short-term reversal is implemented and its data exists — CRSP daily bars, "
-        "pulled by districts/d2/bars_loader.py — but a binding cannot yet express its "
-        "universe. TributeBinding.symbols is a frozen tuple, and funnel/assembly.py "
-        "iterates and prints it; District 2's universe is point-in-time and thousands "
-        "of names deep, so freezing a name list into the pre-registration would both "
-        "misstate the tribute and defeat districts/d2/universe_loader.py's whole "
-        "purpose (the name set must be resolved at each decision date, delisted names "
-        "included). Binding it needs symbols resolved from a PITUniverse at run time. "
-        "That is a deliberate design step, and it spends trials the moment it lands, "
-        "so it waits until H7 is the tribute about to run."
     ),
     "T-0005": (
         "H4 cross-venue lead-lag needs a SECOND venue's feed. We record Kraken only "
@@ -351,8 +568,11 @@ __all__ = [
     "BINDINGS",
     "GRID_STEPS",
     "NoBindingError",
+    "SymbolResolver",
     "TributeBinding",
     "UNBOUND",
+    "UNIVERSE_PREVIEW",
     "binding_for",
+    "d2_universe_symbols",
     "per_symbol",
 ]
