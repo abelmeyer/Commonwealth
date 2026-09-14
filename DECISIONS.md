@@ -2901,6 +2901,40 @@ Context: with the three standing timers installed, the droplet finally has watch
 **D-158 · 2026-09-12 · The Capitol answers "does anything need me?" in the chrome of every page, on the phone as well as the desktop, and a board it could not read never reads as calm.**
 Context: the operator, verbatim — *"I don't want to have to look at Claude Code or the repo to know if something is wrong with the trading system."* Every fact needed to answer that was already exported (per-feed recorder states, the nightly QC verdict, the Warden's sweep), but spread across three files, two of which need interpreting, and all of them below the fold of a page nobody opens when things are fine. **The design.** `alerts.json` is a derived snapshot, like `arena_map`: it opens nothing and asks nobody, so the board and the pages it summarises can never disagree about the same fact. Each alert carries four things and refuses to exist without them — what it is, what it *means* in the operator's own language, what to *do* about it naming a runbook section, and *where* (the machine whose answer counts). A line that says something is wrong without saying where to go is a line that gets ignored on the third day. The chip lives in the chrome of **every** page, desktop and phone, because a card can be scrolled past; it shows the worst thing currently true in three words plus a count, and links to the Data page, which holds the detail. **The rule that shapes everything else: a check that could not be made raises an alert of its own.** An unreadable recorder, an absent audit, a missing input — each becomes a warning worded as ignorance rather than passing quietly, and the chip's `unknown` tone and word ("could not read") are distinct from `clear` ("all clear"). The failure this whole surface exists to prevent is a calm green word over a dead tape, which is exactly what this project lived through for nineteen days in August (D-150), and the cheapest way to build one is to score an absent input as a passing check. `clear` is therefore only ever reached by checks that actually ran. **Rejected:** a dropdown panel on the chip — it would need overlay machinery on the Atlas's absolutely-positioned stage and a second interaction model on the phone, for one click's saving over a link to a page that already exists; the chip can gain one later without moving anything. **Rejected:** deriving the alerts in the renderer — the severity of a silent feed is a rule, and `render.js` is string assembly. **Deliberately not built yet:** pushing these to the operator's phone. The Slack webhook the recorder and QC already post to is the honest channel for that, and it is one wiring step, but alerts that reach a phone need a de-duplication rule first (a feed silent for a week must not send 672 messages) and that rule deserves its own entry. FINAL.
 
+**D-159 · 2026-09-14 · Session close for the 2026-08-29 re-orientation session: the owed testing-methodology doc delivered, the PROGRESS record corrected, `trade_id`'s root cause recorded, and the Supabase migration ledger repaired.**
+
+Context: the operator asked for everything this session had planned and not done, then to close it.
+The audit was run against the current main, not the session's memory of it — the scouting and design
+sessions had advanced main from D-128 to D-158 in the meantime — so each candidate was checked for
+existence first. Three were dropped as superseded rather than done twice: a design-language doc and
+reference folder (the canvas-first design round D-136…D-147 supersedes an Aug-29 token vocabulary), the
+Tardis research-queue row (D-133), and the parked disk/recorder decision (D-144, #131, #134).
+
+Choices. (1) `docs/testing-methodology.md` written — the end-to-end pipeline owed since the 2026-08-12
+handoff, in plain language, against the code as implemented: `funnel.stages.STAGE_ORDER`, the
+gauntlet's NOT_RUN-never-passes rule and holdout unreachability, the closed charge-disposition table,
+`lifecycle.states` transitions, registration's crystallization (D-120), the sweep's count-before-run
+invariant, and the ratified positions on dynamic N (D-135 adopted, D-137's alternatives declined). It
+links `docs/continuous-testing.md` and `docs/first-trial-runbook.md` instead of restating them, and
+its built/pending table is the honest inventory (C22 pending, Bench Phase 6, holdout never run, $0 live).
+The doc no longer gates the LLM key — the operator connected it — but it remains the reference the
+key was to "fit into". (2) PROGRESS's Phase 0 checklist and blocked table said branch protection was
+DONE 2026-08-03; it has been verifiably inactive since at least 2026-08-29 (`protected: false`,
+free-plan private repo). The record now says so. The decision (Pro / public / accept) stays HELD by the
+operator — correcting a false fact is not taking a held decision. (3) `trade_id` NULL on every trade
+row (D-128 defect) traced to its cause: Kraken WS v1 sends no trade id and cryptofeed's handler
+builds `Trade` without one. Recorded in `docs/recorder-data-usability.md` with two reviewed-change
+paths (WS v2 `trade_id`; a separately-named synthetic dedup key). Rejected: silently synthesizing an
+id into the `trade_id` column — a fabricated key indistinguishable from the venue's would be a
+schema lie. (4) `supabase_migrations.schema_migrations` disagreed with `supabase/migrations/`: the
+D-057 mechanism-floor migration was live but unrecorded, and `verdict_evidence` (applied via MCP on
+2026-09-06) carried an auto-generated version. Repaired by inserting the missing row and aligning the
+version to `20260811120000`, after re-verifying the live constraints. `supabase db push` will now
+skip both correctly. (5) The sweep-grid confirmation and the local 60 GB `data/` question remain HELD
+at the operator's explicit word and are not re-raised. Method note: all edits were made in a
+detached git worktree of main because the shared checkout was on the scouting session's branch;
+switching it under another session is exactly the partial-execution hazard D-065 names.
+
 ---
 
 **D-160 · 2026-09-14 · CF Benchmarks is evaluated and declined for District 1; the seventy-two-hour gate is an infrastructure acceptance criterion, not a statistical one, and the way past it is District 2 rather than a data purchase.**
