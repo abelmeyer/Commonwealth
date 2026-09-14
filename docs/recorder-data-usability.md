@@ -85,6 +85,19 @@ Not urgent — nothing depends on it yet — but it is a silent schema-versus-re
 gap of exactly the kind the schema audit exists to catch, and it should be fixed
 before the first live fill, not after.
 
+**Root cause (found 2026-09-14): not a recorder bug.** `cornucopia/recorder/
+normalize.py` does the right thing — `getattr(trade, "id", None)` — but Kraken's
+WebSocket **v1** trade payload is `[price, amount, timestamp, side, order_type,
+misc]` and carries no identifier, so cryptofeed's Kraken handler constructs
+`Trade(...)` with no `id` at all. Every row is null because the venue never sent
+one. Two honest ways to close it, neither taken unilaterally because each is a
+reviewed change to the tape's meaning: (a) move to Kraken WebSocket **v2**, whose
+trade messages do carry `trade_id` (Tardis's Kraken notes confirm v2 from
+2026-07-10) — contingent on the pinned cryptofeed version supporting it;
+(b) synthesize a deterministic dedup key from `(venue, symbol, event_ts, price,
+size, side)` in a *separately named* column, so a fabricated key is never
+mistaken for the venue's. Until one lands, `trade_id` stays null and says so.
+
 ## `book_l2` — unusable on BTC and ETH
 
 `costs.book.book_state` is the shipped reconstruction: fold the deltas
