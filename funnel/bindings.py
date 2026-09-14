@@ -288,6 +288,25 @@ UNBOUND: Dict[str, str] = {
         "written, because writing one fixes its sweep grid and therefore spends "
         "trials. Add it here when that tribute is the one about to run."
     ),
+    "T-0006": (
+        "H8's longshot-fade limb needs SETTLEMENT OUTCOMES. The Kalshi poller records "
+        "books and trades; kalshi_resolutions is a young channel and the archive holds "
+        "no settled series long enough to measure calibration against. A calibration "
+        "edge is a claim about how often longshots actually resolve YES, and that "
+        "number cannot be computed from prices alone."
+    ),
+    "T-0007": (
+        "H7 short-term reversal is implemented and its data exists — CRSP daily bars, "
+        "pulled by districts/d2/bars_loader.py — but a binding cannot yet express its "
+        "universe. TributeBinding.symbols is a frozen tuple, and funnel/assembly.py "
+        "iterates and prints it; District 2's universe is point-in-time and thousands "
+        "of names deep, so freezing a name list into the pre-registration would both "
+        "misstate the tribute and defeat districts/d2/universe_loader.py's whole "
+        "purpose (the name set must be resolved at each decision date, delisted names "
+        "included). Binding it needs symbols resolved from a PITUniverse at run time. "
+        "That is a deliberate design step, and it spends trials the moment it lands, "
+        "so it waits until H7 is the tribute about to run."
+    ),
     "T-0005": (
         "H4 cross-venue lead-lag needs a SECOND venue's feed. We record Kraken only "
         "(D-036); H4 was registered expecting a null after fees, and measuring that "

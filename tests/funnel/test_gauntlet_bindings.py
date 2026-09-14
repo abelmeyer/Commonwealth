@@ -8,6 +8,8 @@ than quietly changing what the gauntlet runs.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from cornucopia.recorder import schemas as S
@@ -114,8 +116,27 @@ def test_the_grid_is_immutable_once_declared(t0002_frontmatter):
 
 
 def test_only_t0002_is_bound_and_the_rest_say_why():
+    """Derived from the manifests on disk, not from a list typed here.
+
+    A hard-coded set let T-0006 land with no entry either way — neither bound
+    nor explained — which is exactly the silence this module's docstring says
+    it exists to prevent ("we have not wired it" and "it cannot be run" are
+    different facts). Deriving it means the next manifest either gets a
+    binding or gets a reason, and cannot get neither.
+    """
+    from tools.lint_manifests import parse_frontmatter
+
+    repo_root = Path(__file__).resolve().parents[2]
+    manifest_ids = {
+        str(parse_frontmatter(p.read_text(encoding="utf-8"))["id"])
+        for p in sorted((repo_root / "tributes").rglob("*.md"))
+    }
     assert sorted(BINDINGS) == ["T-0002"]
-    assert set(UNBOUND) == {"T-0001", "T-0004", "T-0005"}
+    accounted = set(BINDINGS) | set(UNBOUND)
+    assert manifest_ids <= accounted, (
+        f"manifest(s) {sorted(manifest_ids - accounted)} are neither bound nor listed "
+        "in UNBOUND with a reason"
+    )
     for tribute_id, reason in UNBOUND.items():
         with pytest.raises(NoBindingError) as exc:
             binding_for({"id": tribute_id})

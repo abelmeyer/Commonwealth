@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional
 import pandas as pd
 
 from ..recorder import schemas as S
+from .store import validate_against
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from holdout import HoldoutBoundary
@@ -89,6 +90,7 @@ class PITLoader:
         on_leak: str = "raise",
         leak_tolerance: pd.Timedelta = pd.Timedelta(0),
         holdout: "Optional[HoldoutBoundary]" = None,
+        schemas: "Optional[Mapping[str, Any]]" = None,
     ) -> None:
         if on_leak not in _ON_LEAK_MODES:
             raise ValueError(f"on_leak must be one of {_ON_LEAK_MODES}, got {on_leak!r}")
@@ -96,6 +98,12 @@ class PITLoader:
         self._on_leak = on_leak
         self._leak_tolerance = leak_tolerance
         self._holdout = holdout
+        # Which channels this loader will serve, and what validates them. The
+        # recorder's contract is the default because every streamed channel
+        # lives there; District 2's daily bars deliberately do not (see
+        # store.py's docstring on why registering them there would make the
+        # nightly audit report a permanently silent equities feed).
+        self._schemas = S.SCHEMAS if schemas is None else schemas
 
     @classmethod
     def for_tribute(
@@ -133,8 +141,10 @@ class PITLoader:
         Returns an empty frame (correct columns) for a feed or window with no
         data — absence of data is a QC finding, not a load error.
         """
-        if channel not in S.SCHEMAS:
-            raise KeyError(f"unknown channel {channel!r}; expected one of {sorted(S.SCHEMAS)}")
+        if channel not in self._schemas:
+            raise KeyError(
+                f"unknown channel {channel!r}; expected one of {sorted(self._schemas)}"
+            )
         start = _require_utc("start", start)
         end = _require_utc("end", end)
         if end < start:
@@ -150,9 +160,9 @@ class PITLoader:
 
         raw = self._store.read(channel, venue, symbol, start, end)
         if raw is None or raw.empty:
-            return pd.DataFrame(columns=list(S.SCHEMAS[channel].columns))
+            return pd.DataFrame(columns=list(self._schemas[channel].columns))
 
-        df = S.validate(channel, raw.reset_index(drop=True))
+        df = validate_against(self._schemas, channel, raw.reset_index(drop=True))
         df = df[(df[S.KNOWN_TS] >= start) & (df[S.KNOWN_TS] <= end)]
         df = df.sort_values(S.KNOWN_TS, kind="stable").reset_index(drop=True)
 

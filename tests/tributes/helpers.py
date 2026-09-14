@@ -76,3 +76,44 @@ def funding_ctx(
         mid_prices={symbol: mark_price},
         portfolio=Portfolio(1_000_000.0),
     )
+
+
+def bar_ctx(
+    symbol: str,
+    *,
+    close: float,
+    volume: float,
+    session: int = 0,
+    venue: str = "ALPACA",
+    lag: pd.Timedelta = pd.Timedelta(hours=1),
+) -> EventContext:
+    """An EventContext wrapping one synthetic District 2 daily bar.
+
+    ``session`` indexes trading days from ``T0``; ``event_ts`` is that day's
+    close and ``known_ts`` is the close plus a publication lag, so the
+    two-timestamp rule is real in the synthetic data rather than assumed.
+    """
+    from districts.d2 import schemas as D2S
+
+    event_ts = T0 + pd.Timedelta(days=session)
+    known_ts = event_ts + lag
+    event = MarketEvent(
+        channel=D2S.CHANNEL_D2_BARS,
+        known_ts=known_ts,
+        event_ts=event_ts,
+        venue=venue,
+        symbol=symbol,
+        fields={
+            D2S.OPEN: close,
+            D2S.HIGH: close,
+            D2S.LOW: close,
+            D2S.CLOSE: close,
+            D2S.VOLUME: volume,
+        },
+    )
+    return EventContext(
+        event=event,
+        known_ts=known_ts,
+        mid_prices={symbol: close},
+        portfolio=Portfolio(1_000_000.0),
+    )
