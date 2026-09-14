@@ -10,7 +10,7 @@ decision (SPEC §17 / D-014 — this track owns only ``llmclients/`` and
 through :func:`build_client` rather than constructing a client class
 directly, so the opt-in flags are enforced in exactly one place.
 
-Two flags, two gates (docs/decisions-inbox/w1-omniroute.md):
+Two flags, two gates (DECISIONS.md D-169):
 
 * ``LLMCLIENTS_LIVE_ENABLED`` — may this process make ANY live LLM call.
   Off: :func:`build_client` raises :class:`LlmDisabledError` for every tier.

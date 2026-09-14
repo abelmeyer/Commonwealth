@@ -9,7 +9,7 @@ chat-completions shape and forwards to whichever provider — including
 free-tier providers — its own rules pick. This module speaks that one
 endpoint and nothing else. It is built by :func:`llmclients.factory.build_client`
 for :attr:`~llmclients.config.ModelTier.CHEAP` ONLY, and only when
-``LLMCLIENTS_ROUTER_ENABLED=true`` (docs/decisions-inbox/w1-omniroute.md).
+``LLMCLIENTS_ROUTER_ENABLED=true`` (DECISIONS.md D-169).
 
 DATA-HANDLING RULE (binding for every caller of this class)
 ============================================================
