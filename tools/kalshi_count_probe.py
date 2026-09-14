@@ -75,7 +75,13 @@ def _market_volume(market: "dict") -> "float | None":
 
 def main() -> int:
     config = KalshiPollerConfig()
-    client = KalshiClient(config.api_base, timeout=config.request_timeout)
+    client = KalshiClient(
+        config.api_base,
+        timeout=config.request_timeout,
+        min_request_interval=config.min_request_interval,
+        max_retries=config.max_retries,
+        retry_backoff_seconds=config.retry_backoff_seconds,
+    )
     universe = config.load_universe()
 
     values: list[float] = []

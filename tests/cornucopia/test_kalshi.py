@@ -648,3 +648,104 @@ def test_closed_is_not_asked_for_because_an_unsettled_result_reads_as_void():
         [{"ticker": "STILL-OPEN", "result": "", "close_time": "2026-08-02T12:00:00Z"}], RECEIPT
     )
     assert rows[0][S.RESULT] == "void", "this is why `closed` must not be polled"
+
+
+# ---------------------------------------------------------------------------
+# D-168: pacing and 429 backoff
+# ---------------------------------------------------------------------------
+
+
+def _paced_client(responses, **kw):
+    """A client over a fake clock, so pacing is asserted without spending time."""
+    from cornucopia.kalshi.client import KalshiClient
+
+    now = {"t": 0.0}
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        now["t"] += seconds
+
+    def fetch(url, timeout):
+        now["t"] += 0.001  # every request costs a little wall clock
+        path = url.split("/trade-api/v2", 1)[1].replace("&cursor=", "")
+        value = responses.get(path)
+        if value is None:
+            raise RuntimeError(f"HTTP Error 400: Bad Request ({path})")
+        if isinstance(value, Exception):
+            raise value
+        if callable(value):
+            return value()
+        return value
+
+    client = KalshiClient(
+        "https://api.elections.kalshi.com/trade-api/v2", 5.0, fetch=fetch,
+        sleep=sleep, monotonic=lambda: now["t"], **kw
+    )
+    return client, slept
+
+
+def test_requests_are_paced_so_a_big_cycle_does_not_burst():
+    """249 markets is ~500 requests. Released back-to-back they drew a 429."""
+    page = {"markets": [], "cursor": None}
+    client, slept = _paced_client(
+        {"/markets?series_ticker=S&status=open": page}, min_request_interval=0.05
+    )
+    for _ in range(4):
+        client.open_markets("S")
+    # First request is free; each subsequent one waits out the floor.
+    assert len(slept) == 3
+    assert all(abs(s - 0.049) < 0.002 for s in slept), slept
+
+
+def test_no_pacing_when_the_interval_is_zero():
+    client, slept = _paced_client(
+        {"/markets?series_ticker=S&status=open": {"markets": [], "cursor": None}},
+        min_request_interval=0.0,
+    )
+    for _ in range(3):
+        client.open_markets("S")
+    assert slept == []
+
+
+def test_a_429_is_retried_with_exponential_backoff_then_succeeds():
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise RuntimeError("HTTP Error 429: Too Many Requests")
+        return {"markets": [{"ticker": "M0"}], "cursor": None}
+
+    client, slept = _paced_client(
+        {"/markets?series_ticker=S&status=open": flaky},
+        max_retries=3, retry_backoff_seconds=1.0,
+    )
+    assert [m["ticker"] for m in client.open_markets("S")] == ["M0"]
+    assert slept == [1.0, 2.0], "exponential, not flat"
+
+
+def test_a_429_that_outlasts_the_retries_still_raises():
+    """A rate-limited poll must never be indistinguishable from one that
+    found nothing — the failure has to reach the per-series handler."""
+    client, _ = _paced_client(
+        {"/markets?series_ticker=S&status=open": RuntimeError("HTTP Error 429: Too Many Requests")},
+        max_retries=2, retry_backoff_seconds=0.5,
+    )
+    with pytest.raises(RuntimeError, match="429"):
+        client.open_markets("S")
+
+
+def test_a_400_is_not_retried_because_backing_off_will_not_fix_it():
+    attempts = {"n": 0}
+
+    def counted():
+        attempts["n"] += 1
+        raise RuntimeError("HTTP Error 400: Bad Request")
+
+    client, slept = _paced_client(
+        {"/markets?series_ticker=S&status=open": counted}, max_retries=3
+    )
+    with pytest.raises(RuntimeError, match="400"):
+        client.open_markets("S")
+    assert attempts["n"] == 1 and slept == []

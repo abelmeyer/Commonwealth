@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import urllib.parse
 import urllib.request
 from typing import Any, Callable, Optional
@@ -57,20 +58,90 @@ def http_fetch(url: str, timeout: float) -> "dict[str, Any]":  # pragma: no cove
         return json.loads(resp.read().decode("utf-8"))
 
 
+def is_rate_limited(exc: BaseException) -> bool:
+    """True for a venue response that means "slow down", not "no".
+
+    Checks the HTTP status where the exception carries one (``HTTPError``
+    exposes ``.code``) and falls back to the rendered message, because the
+    transport is injectable and a fake raises whatever it likes. 5xx is
+    included: a retry is the right response to a server that is briefly
+    unwell, and the caller still sees the error if the retries run out.
+    """
+    code = getattr(exc, "code", None)
+    if isinstance(code, int):
+        return code == 429 or 500 <= code < 600
+    text = str(exc)
+    return "429" in text or "Too Many Requests" in text
+
+
 class KalshiClient:
     """GET wrappers for the three endpoints the poller needs."""
 
-    def __init__(self, api_base: str, timeout: float, fetch: Optional[Fetch] = None) -> None:
+    def __init__(
+        self,
+        api_base: str,
+        timeout: float,
+        fetch: Optional[Fetch] = None,
+        *,
+        min_request_interval: float = 0.0,
+        max_retries: int = 0,
+        retry_backoff_seconds: float = 1.0,
+        sleep: Optional[Callable[[float], None]] = None,
+        monotonic: Optional[Callable[[], float]] = None,
+    ) -> None:
         self.api_base = api_base.rstrip("/")
         self.timeout = timeout
         self._fetch = fetch or http_fetch
+        self.min_request_interval = max(0.0, float(min_request_interval))
+        self.max_retries = max(0, int(max_retries))
+        self.retry_backoff_seconds = max(0.0, float(retry_backoff_seconds))
+        # Injectable so the tests assert on pacing without spending the time.
+        self._sleep = sleep or time.sleep
+        self._monotonic = monotonic or time.monotonic
+        self._last_request_at: Optional[float] = None
+
+    def _pace(self) -> None:
+        """Hold the floor between requests, so a big cycle does not burst.
+
+        Measured from the END of the previous request, which is the honest
+        reading of "requests per second" for a serial caller: the venue sees
+        one request per ``min_request_interval`` regardless of how long each
+        one took.
+        """
+        if self.min_request_interval <= 0 or self._last_request_at is None:
+            return
+        waited = self._monotonic() - self._last_request_at
+        remaining = self.min_request_interval - waited
+        if remaining > 0:
+            self._sleep(remaining)
 
     def _get(self, path: str, **params: Any) -> "dict[str, Any]":
         query = {k: v for k, v in params.items() if v is not None}
         url = f"{self.api_base}{path}"
         if query:
             url += "?" + urllib.parse.urlencode(query)
-        return self._fetch(url, self.timeout)
+
+        attempt = 0
+        while True:
+            self._pace()
+            try:
+                result = self._fetch(url, self.timeout)
+                self._last_request_at = self._monotonic()
+                return result
+            except Exception as exc:  # noqa: BLE001 - classified immediately
+                self._last_request_at = self._monotonic()
+                if attempt >= self.max_retries or not is_rate_limited(exc):
+                    # Not a backoff-able error, or the budget is spent: let it
+                    # out. A rate-limited poll must never be indistinguishable
+                    # from a poll that found nothing.
+                    raise
+                delay = self.retry_backoff_seconds * (2 ** attempt)
+                log.warning(
+                    "Kalshi %s: %s — backing off %.1fs (retry %d/%d)",
+                    path, exc, delay, attempt + 1, self.max_retries,
+                )
+                self._sleep(delay)
+                attempt += 1
 
     def open_markets(self, series_ticker: str) -> "list[dict[str, Any]]":
         """All open markets under one series, following cursor pagination."""
