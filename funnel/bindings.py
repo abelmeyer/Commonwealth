@@ -298,7 +298,7 @@ UNBOUND: Dict[str, str] = {
     "T-0008": (
         "H8's longshot-fade limb on the 15-minute crypto series needs TAPE that does "
         "not exist yet: KXBTC15M/KXETH15M/KXSOL15M joined the recording universe in "
-        "D-161 (2026-09-14), and the manifest's settled_positions_below floor is 500 "
+        "D-162 (2026-09-14), and the manifest's settled_positions_below floor is 500 "
         "in-band settlements — days of recording, not hours. Bind it when the census "
         "(tools/kalshi_15m_calibration.py) shows the floor is reachable."
     ),

@@ -50,7 +50,7 @@ RULES_TEXT = {
         "Reversal stronger when move was NOT volume-confirmed",
     ),
     # T-0008 is T-0006's sibling: the same first limb of H8 on the 15-minute
-    # crypto series D-161 added. Same row, quoted whole, for the same reason.
+    # crypto series D-162 added. Same row, quoted whole, for the same reason.
     "kalshi_15m_favourite": (
         "Retail lottery preference; slow updating vs. public nowcasts; segmented markets pricing the same event",
         "Fade extremes; follow nowcast gaps; trade cross-market disagreement toward the deeper market",

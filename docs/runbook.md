@@ -864,7 +864,7 @@ is not installed`, run `pip install -r requirements-wrds.txt` first; if it
 fails on credentials, `python tools/check_wrds_access.py` is the preflight that
 says which half is missing. Add `--dry-run` to count without writing.
 
-## Pull District 2's price panel from CRSP (D-160)
+## Pull District 2's price panel from CRSP (D-161)
 
 The universe block above says which names existed on a date. This one says
 what they traded at — the daily OHLCV panel every District 2 backtest reads.

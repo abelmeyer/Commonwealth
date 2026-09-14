@@ -12,7 +12,7 @@ mechanism: >
   Predicted trade: "Fade extremes; follow nowcast gaps; trade cross-market
   disagreement toward the deeper market." This tribute registers the FIRST
   limb only — longshot bias — on Kalshi's 15-minute crypto up/down series
-  (KXBTC15M, KXETH15M, KXSOL15M), which D-161 added to the recording
+  (KXBTC15M, KXETH15M, KXSOL15M), which D-162 added to the recording
   universe. It is T-0006's hypothesis on a different set of markets, not a
   new hypothesis: narrowing to one named limb of H8, never widening it.
   Expansion (elaboration only, not improvement): with eight minutes left
