@@ -24,6 +24,16 @@ _PRICING_PER_MTOK: Dict[str, Tuple[Decimal, Decimal]] = {
 _TOKENS_PER_MTOK = Decimal(1_000_000)
 
 
+def has_price(model: str) -> bool:
+    """Whether ``model`` has a sticker rate in this table.
+
+    The router adapter asks this BEFORE :func:`estimate_cost_usd` so an
+    unpriced model can be recorded as ``unknown`` instead of the ``0`` that
+    function returns — an unknown cost must never read as free.
+    """
+    return model in _PRICING_PER_MTOK
+
+
 def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int) -> Decimal:
     """Best-effort USD cost for one completion.
 

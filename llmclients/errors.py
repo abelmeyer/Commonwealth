@@ -44,10 +44,22 @@ class LlmHttpError(LlmClientError):
     branch on the status code without parsing the exception string.
     """
 
-    def __init__(self, status: int, message: str) -> None:
+    def __init__(self, status: int, message: str, *, provider: str = "Anthropic API") -> None:
         self.status = status
         self.message = message
-        super().__init__(f"Anthropic API returned HTTP {status}: {message}")
+        self.provider = provider
+        super().__init__(f"{provider} returned HTTP {status}: {message}")
+
+
+class LlmDataHandlingError(LlmClientError):
+    """A prompt was refused BEFORE any network call because it carried
+    material the router tier must never receive — see the data-handling
+    rule in :mod:`llmclients.openai_compat_client` and the patterns in
+    :mod:`llmclients.data_handling`.
+
+    The message names the pattern that matched (e.g. ``sk-ant-``), never the
+    matched text itself, so the refusal cannot leak what it refused.
+    """
 
 
 class LlmProtocolError(LlmClientError):
