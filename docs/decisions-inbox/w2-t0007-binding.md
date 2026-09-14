@@ -11,7 +11,7 @@ universe at run time from a point-in-time membership table instead of
 declaring it; District 2's registry and file-backed store are threaded through
 `funnel.assembly.plan` by the binding, not by the CLI.**
 
-Context: D-160 pre-registered H7 as T-0007 and left it deliberately unbound for
+Context: D-161 pre-registered H7 as T-0007 and left it deliberately unbound for
 exactly one reason — `TributeBinding.symbols` was a frozen tuple that
 `funnel/assembly.py` iterated and printed, and District 2's universe is
 point-in-time, thousands of names deep, and machine-local by licence (D-142).
@@ -60,7 +60,7 @@ the recorder's registry through `PITLoader.for_tribute`'s default, and
 `funnel/run.py` built the recorder's `LazyStore` before calling `plan()`, i.e.
 before anything knew whether the tribute was a District 1 or a District 2 one.
 Options: (a) a `--d2` flag or district switch in `run.py`; (b) register
-`d2_daily_bars` in the recorder's registry (rejected in D-160: the nightly
+`d2_daily_bars` in the recorder's registry (rejected in D-161: the nightly
 audit would report an equities feed as permanently silent); (c) two optional
 fields on the binding — `schemas` (the registry the loader validates against,
 `None` = the recorder's) and `store_factory` (`() -> store`, called at run

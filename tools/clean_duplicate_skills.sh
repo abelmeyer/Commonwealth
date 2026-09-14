@@ -10,13 +10,19 @@
 # another folder, keeping the one whose directory name matches the skill's own
 # name. It prints what it would do and asks before deleting anything.
 #
-# The detection is in python3 rather than bash because macOS ships bash 3.2,
-# which has no associative arrays — the first version of this script used
-# `declare -A` and died on line 15 on the operator's machine.
+# Written for macOS bash 3.2, which is what the operator's machine ships. Two
+# earlier versions died there: `declare -A` (no associative arrays in 3.2) and
+# then a heredoc inside `$(...)` (3.2 mis-parses that as an unterminated
+# backquote). So the detection is a python3 script written to a temp file and
+# run from there — no bash-4 features, no heredoc inside a substitution.
 set -euo pipefail
 DEST="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.claude/skills"
 
-dupes="$(python3 - "$DEST" <<'PY'
+detector="$(mktemp)"
+listing="$(mktemp)"
+trap 'rm -f "$detector" "$listing"' EXIT
+
+cat > "$detector" <<'PY'
 import pathlib, re, sys
 dest = pathlib.Path(sys.argv[1])
 keep = {}       # declared name -> folder we keep
@@ -33,23 +39,25 @@ for md in sorted(dest.glob("*/SKILL.md")):
         dupes.append(folder)
 print("\n".join(dupes))
 PY
-)"
 
-if [ -z "$dupes" ]; then
+python3 "$detector" "$DEST" > "$listing"
+
+if [ ! -s "$listing" ]; then
   echo "No duplicate skills found. $(find "$DEST" -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ') skill(s) vendored."
   exit 0
 fi
 
-count="$(printf '%s\n' "$dupes" | wc -l | tr -d ' ')"
+count="$(wc -l < "$listing" | tr -d ' ')"
 echo "$count duplicate folder(s) would be removed:"
-printf '%s\n' "$dupes" | sed 's/^/  /'
+sed 's/^/  /' "$listing"
 echo
-read -r -p "Remove them? [y/N] " reply
+printf 'Remove them? [y/N] '
+read -r reply
 case "$reply" in
   [yY]*)
-    printf '%s\n' "$dupes" | while IFS= read -r d; do
+    while IFS= read -r d; do
       [ -n "$d" ] && rm -rf "${DEST:?}/$d"
-    done
+    done < "$listing"
     echo "Removed. $(find "$DEST" -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ') skill(s) remain." ;;
   *) echo "Nothing removed." ;;
 esac

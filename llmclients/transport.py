@@ -1,4 +1,5 @@
-"""The HTTP seam :class:`~llmclients.anthropic_client.AnthropicClient` calls
+"""The HTTP seam :class:`~llmclients.anthropic_client.AnthropicClient` and
+:class:`~llmclients.openai_compat_client.OpenAiCompatClient` call
 through — a plain callable, so every test in ``tests/llmclients`` can inject
 a deterministic fake and never touch a socket (mirrors
 ``cornucopia.kalshi.client.Fetch`` and ``cornucopia.recorder.alerts`` — the
@@ -52,4 +53,4 @@ def urllib_transport(url: str, data: bytes, headers: Mapping[str, str], timeout:
         # exc carries only a connection-level reason (e.g. "Connection
         # refused", a gaierror) — never the request headers, so the API key
         # cannot reach this message.
-        raise LlmTransportError(f"transport error calling the Anthropic API: {exc}") from None
+        raise LlmTransportError(f"transport error calling {url}: {exc}") from None

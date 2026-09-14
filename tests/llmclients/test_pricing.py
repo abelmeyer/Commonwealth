@@ -22,3 +22,10 @@ def test_unknown_model_returns_zero_rather_than_raising():
 def test_fractional_token_counts_scale_linearly():
     cost = estimate_cost_usd("claude-sonnet-5", input_tokens=500_000, output_tokens=0)
     assert cost == Decimal("1.50")
+
+
+def test_has_price_distinguishes_priced_from_unpriced_models():
+    from llmclients.pricing import has_price
+
+    assert has_price("claude-haiku-4-5") is True
+    assert has_price("free-tier/some-open-model") is False

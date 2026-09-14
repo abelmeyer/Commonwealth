@@ -1778,3 +1778,41 @@ replaces the previous integrator; do not run two at once.
 > Do not end a session without updating PROGRESS.md, and write each decision to
 > DECISIONS.md at the moment it is made — a decision that lives only in chat
 > does not survive a context compaction.
+
+
+## Lesson (2026-09-14, Round 16): a worker session must be created WITH the repo
+
+Round 15's lesson was "call no `mcp__` tool — they hang on permission prompts nobody is
+watching." Applied alone, it strands the worker: a session created without a source has no
+checkout, and the only way to get one is `add_repo`, which is an `mcp__` tool. Both Round 16
+workers were blocked inside three minutes, ~$2 spent, nothing done.
+
+**Every `create_session` passes `source_url` and `source_revision`.** The repo is then checked
+out before the first turn, the worker branches from where it stands, and the `mcp__` ban costs
+it nothing. `source_revision` is the base the task depends on — `main` for a task against
+merged code, the integrator's branch for a task that builds on unmerged work (W2 needed the
+District 2 loaders that only existed on `claude/commonwealth-resource-scout-rqg03g`).
+
+Also confirmed: `list_sessions` cannot filter by tag on this surface; poll workers by the
+session ids `create_session` returned.
+
+## Rule (2026-09-14, operator instruction): workers run on the cheapest model the task allows
+
+The operator is on a 5× Max plan and pays for every worker token. CLAUDE.md already tiers the
+work — frontier for architecture, Gamemaker math, `cornucopia/`, risk and execution logic;
+Sonnet for routine modules against interfaces already written; Haiku for test-running,
+PROGRESS drafting, log summarisation and audit-checklist runs — and Round 16's first two
+workers were launched on the frontier model for Sonnet-tier tasks. That is the integrator's
+mistake, not the workers'.
+
+**`create_session` passes `model` explicitly, every time**, chosen from the task's tier:
+
+| task shape | `model` |
+|---|---|
+| a module against an interface that already exists; a binding; a client behind a seam; tests for written code | `claude-sonnet-5` |
+| summarising logs, drafting PROGRESS lines, running a checklist, triage of a CI failure | `claude-haiku-4-5-20251001` |
+| anything touching `cornucopia/`, Gamemaker statistics, risk or execution, or an unsettled design | frontier (the integrator's own model) — and usually the integrator does it, not a worker |
+
+Sessions are Claude Code and cannot route through OmniRoute; the router (W1's work) is for the
+project's *in-code* cheap-tier LLM calls, not for agent sessions. The model flag is the only
+cost lever a session has, so it is never left to default.

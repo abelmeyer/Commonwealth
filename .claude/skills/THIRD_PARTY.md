@@ -29,7 +29,7 @@ build under `no-ai-design-slop` + Anthropic `frontend-design`'s process; `animat
 `docs/design-audit-2026-09-08.md` (the Atlas prototype).
 
 
-## Operator-installed sets (2026-09-14; D-162) — `bash tools/install_skills.sh`
+## Operator-installed sets (2026-09-14; D-163) — `bash tools/install_skills.sh`
 
 Nine repositories the operator asked for. They are **not copied into this repo by the agent**:
 writing into `.claude/skills/` changes the agent's own instruction surface, and the session

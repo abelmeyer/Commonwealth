@@ -20,7 +20,7 @@ series:
   - KXU3          # Unemployment rate (U-3)
   - KXGDP         # GDP growth
 
-  # 15-minute crypto up/down binaries (D-161 widens D-002's ECONOMIC-only
+  # 15-minute crypto up/down binaries (D-162 widens D-002's ECONOMIC-only
   # scope). A fresh pair opens every quarter hour and settles when the window
   # closes, so these produce ~96 resolved contracts per series per day — and
   # RULES §1 makes D3 natively out-of-sample, because every contract resolving

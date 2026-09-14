@@ -303,7 +303,7 @@ def load_for_tribute(
 
     ``schemas`` is the registry the loader validates channels against:
     ``None`` is the recorder's, which every streamed channel lives in. District
-    2's daily bars deliberately do not (D-160 — registering a once-pulled
+    2's daily bars deliberately do not (D-161 — registering a once-pulled
     panel as a recorder channel would make the nightly audit report it as a
     feed gone permanently silent), so a D2 binding names its own registry and
     it is threaded through here. Nothing else about the load changes: the

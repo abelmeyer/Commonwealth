@@ -72,7 +72,13 @@ class KalshiPoller:
         clock: Any = time,
     ) -> None:
         self.config = config
-        self.client = client or KalshiClient(config.api_base, config.request_timeout)
+        self.client = client or KalshiClient(
+            config.api_base,
+            config.request_timeout,
+            min_request_interval=config.min_request_interval,
+            max_retries=config.max_retries,
+            retry_backoff_seconds=config.retry_backoff_seconds,
+        )
         self.writer = writer  # duck-typed ArcticWriter; injectable for tests
         self.clock = clock
         self.alerter = SlackAlerter(config.slack_webhook_url)

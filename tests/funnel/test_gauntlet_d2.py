@@ -1,6 +1,6 @@
 """T-0007 through ``funnel.assembly.plan``: a District 2 tribute, end to end, offline.
 
-What D-160 left unbound was the universe; this file is the proof that a
+What D-161 left unbound was the universe; this file is the proof that a
 binding whose symbols are resolved at run time goes through the same plan the
 D1 tribute does, and that the three District-2-specific facts are threaded
 rather than assumed:
@@ -8,7 +8,7 @@ rather than assumed:
 * the universe is read from a point-in-time membership table AS OF the run's
   data end, and printed as a count with a preview, never as a name dump;
 * the loader validates ``d2_daily_bars`` against District 2's own registry,
-  not the recorder's (D-160);
+  not the recorder's (D-161);
 * the store is the one the binding names, and on a machine without the
   panel or the table the plan refuses as NO DATA, naming the loader command.
 
