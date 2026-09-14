@@ -1795,3 +1795,24 @@ District 2 loaders that only existed on `claude/commonwealth-resource-scout-rqg0
 
 Also confirmed: `list_sessions` cannot filter by tag on this surface; poll workers by the
 session ids `create_session` returned.
+
+## Rule (2026-09-14, operator instruction): workers run on the cheapest model the task allows
+
+The operator is on a 5× Max plan and pays for every worker token. CLAUDE.md already tiers the
+work — frontier for architecture, Gamemaker math, `cornucopia/`, risk and execution logic;
+Sonnet for routine modules against interfaces already written; Haiku for test-running,
+PROGRESS drafting, log summarisation and audit-checklist runs — and Round 16's first two
+workers were launched on the frontier model for Sonnet-tier tasks. That is the integrator's
+mistake, not the workers'.
+
+**`create_session` passes `model` explicitly, every time**, chosen from the task's tier:
+
+| task shape | `model` |
+|---|---|
+| a module against an interface that already exists; a binding; a client behind a seam; tests for written code | `claude-sonnet-5` |
+| summarising logs, drafting PROGRESS lines, running a checklist, triage of a CI failure | `claude-haiku-4-5-20251001` |
+| anything touching `cornucopia/`, Gamemaker statistics, risk or execution, or an unsettled design | frontier (the integrator's own model) — and usually the integrator does it, not a worker |
+
+Sessions are Claude Code and cannot route through OmniRoute; the router (W1's work) is for the
+project's *in-code* cheap-tier LLM calls, not for agent sessions. The model flag is the only
+cost lever a session has, so it is never left to default.

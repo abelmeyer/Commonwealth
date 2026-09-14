@@ -31,6 +31,24 @@ class KalshiPollerConfig(BaseSettings):
     # HTTP timeout per request; a slow venue must not wedge a whole cycle.
     request_timeout: float = Field(default=10.0, gt=0)
 
+    # Minimum gap between HTTP requests, in seconds (D-168). Until the
+    # 15-minute crypto series landed, a cycle was a few dozen markets and the
+    # poller could fire every request back-to-back without the venue minding.
+    # At 249 markets it is ~500 requests (an orderbook and a trades page each)
+    # released as fast as urllib can open sockets, and Kalshi answered 429.
+    # 0.05s paces that at 20 req/s, which spends ~25s of a 120s cycle and
+    # leaves the cadence intact. Raise it if 429s persist; the poller reports
+    # them per series rather than hiding them.
+    min_request_interval: float = Field(default=0.05, ge=0.0, le=5.0)
+
+    # How many times a request that came back 429 (or 5xx) is retried, with
+    # exponential backoff from `retry_backoff_seconds`. A retry is NOT a
+    # success: after the last one the error propagates to the per-series
+    # handler, which records a failure — a rate-limited poll must never be
+    # indistinguishable from a poll that found nothing.
+    max_retries: int = Field(default=3, ge=0, le=6)
+    retry_backoff_seconds: float = Field(default=1.0, gt=0, le=30.0)
+
     # Same ArcticDB store as the D1 recorder (kalshi_* channels get their own
     # libraries), so one node has one data root to back up.
     arctic_uri: str = Field(default=f"lmdb://{REPO_ROOT / 'data' / 'arctic'}")

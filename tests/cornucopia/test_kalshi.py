@@ -62,11 +62,10 @@ PAYLOADS = {
             {"trade_id": "t2", "taker_side": "no", "yes_price": 42, "count": 3,
              "created_time": "2026-08-02T23:59:30Z"},
         ]},
-    # settled markets, asked for under both spellings (D-151)
+    # Ended markets. Only `settled` is canned; any other status raises out of
+    # `fake_fetch`, which is what the live API does to `status=finalized`
+    # (HTTP 400) and what the old fixture hid by mocking it as valid (D-167).
     "/markets?series_ticker=GOODSERIES&status=settled": {
-        "markets": [{"ticker": "GOOD-M0", "result": "yes",
-                     "close_time": "2026-08-01T18:00:00Z"}], "cursor": None},
-    "/markets?series_ticker=GOODSERIES&status=finalized": {
         "markets": [{"ticker": "GOOD-M0", "result": "yes",
                      "close_time": "2026-08-01T18:00:00Z"}], "cursor": None},
 }
@@ -570,3 +569,183 @@ def test_a_batch_with_a_void_market_survives_the_schema_and_the_store():
     assert sorted(s for _, s in store.list_feeds(S.CHANNEL_KALSHI_RESOLUTIONS)) == [
         "KXBTC15M-NO", "KXBTC15M-VOID", "KXBTC15M-YES",
     ]
+
+
+# ---------------------------------------------------------------------------
+# D-167: one invalid status must not discard another status's results
+# ---------------------------------------------------------------------------
+
+
+def _status_client(responses, statuses=None):
+    """A KalshiClient whose fetch answers from `responses`, raising otherwise."""
+    from cornucopia.kalshi.client import KalshiClient
+
+    def fetch(url, timeout):
+        path = url.split("/trade-api/v2", 1)[1].replace("&cursor=", "")
+        if path not in responses:
+            raise RuntimeError(f"HTTP Error 400: Bad Request ({path})")
+        return responses[path]
+
+    client = KalshiClient("https://api.elections.kalshi.com/trade-api/v2", 5.0, fetch=fetch)
+    if statuses is not None:
+        client.SETTLED_STATUSES = statuses
+    return client
+
+
+def test_finalized_is_not_a_status_this_client_asks_for():
+    """The live API answers status=finalized with HTTP 400. D-151 assumed it
+    was a synonym for settled and the fixture mocked it as valid, so every
+    resolution poll in production failed while CI stayed green."""
+    from cornucopia.kalshi.client import KalshiClient
+
+    assert "finalized" not in KalshiClient.SETTLED_STATUSES
+
+
+def test_a_failing_status_does_not_discard_the_results_already_collected():
+    """The actual defect: `settled` succeeded, the next status raised, and the
+    markets already merged were thrown away with it — resolutions=0 forever."""
+    client = _status_client(
+        {"/markets?series_ticker=S&status=settled": {
+            "markets": [{"ticker": "M0", "result": "yes"}], "cursor": None}},
+        statuses=("settled", "bogus"),
+    )
+    out = client.settled_markets("S")
+    assert [m["ticker"] for m in out] == ["M0"], "the good status's markets must survive"
+
+
+def test_all_statuses_failing_raises_rather_than_reporting_nothing_settled():
+    """An empty list would claim the series settled nothing. Absence of data
+    and inability to read it are never the same answer."""
+    client = _status_client({}, statuses=("settled", "closed"))
+    with pytest.raises(RuntimeError, match="400"):
+        client.settled_markets("S")
+
+
+def test_results_from_several_statuses_merge_by_ticker_without_duplicating():
+    client = _status_client(
+        {
+            "/markets?series_ticker=S&status=settled": {
+                "markets": [{"ticker": "M0", "result": "yes"}], "cursor": None},
+            "/markets?series_ticker=S&status=closed": {
+                "markets": [{"ticker": "M0", "result": "yes"},
+                            {"ticker": "M1", "result": "no"}], "cursor": None},
+        },
+        statuses=("settled", "closed"),
+    )
+    out = client.settled_markets("S")
+    assert sorted(m["ticker"] for m in out) == ["M0", "M1"]
+
+
+def test_closed_is_not_asked_for_because_an_unsettled_result_reads_as_void():
+    """A closed market has stopped trading but may not have paid out, so its
+    `result` is empty — and normalize_resolutions reads an empty result as
+    `void`. Asking for `closed` would file every market that merely stopped
+    trading as refunded, in the one channel a D3 tribute is judged on."""
+    from cornucopia.kalshi.client import KalshiClient
+
+    assert KalshiClient.SETTLED_STATUSES == ("settled",)
+    rows = N.normalize_resolutions(
+        [{"ticker": "STILL-OPEN", "result": "", "close_time": "2026-08-02T12:00:00Z"}], RECEIPT
+    )
+    assert rows[0][S.RESULT] == "void", "this is why `closed` must not be polled"
+
+
+# ---------------------------------------------------------------------------
+# D-168: pacing and 429 backoff
+# ---------------------------------------------------------------------------
+
+
+def _paced_client(responses, **kw):
+    """A client over a fake clock, so pacing is asserted without spending time."""
+    from cornucopia.kalshi.client import KalshiClient
+
+    now = {"t": 0.0}
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        now["t"] += seconds
+
+    def fetch(url, timeout):
+        now["t"] += 0.001  # every request costs a little wall clock
+        path = url.split("/trade-api/v2", 1)[1].replace("&cursor=", "")
+        value = responses.get(path)
+        if value is None:
+            raise RuntimeError(f"HTTP Error 400: Bad Request ({path})")
+        if isinstance(value, Exception):
+            raise value
+        if callable(value):
+            return value()
+        return value
+
+    client = KalshiClient(
+        "https://api.elections.kalshi.com/trade-api/v2", 5.0, fetch=fetch,
+        sleep=sleep, monotonic=lambda: now["t"], **kw
+    )
+    return client, slept
+
+
+def test_requests_are_paced_so_a_big_cycle_does_not_burst():
+    """249 markets is ~500 requests. Released back-to-back they drew a 429."""
+    page = {"markets": [], "cursor": None}
+    client, slept = _paced_client(
+        {"/markets?series_ticker=S&status=open": page}, min_request_interval=0.05
+    )
+    for _ in range(4):
+        client.open_markets("S")
+    # First request is free; each subsequent one waits out the floor.
+    assert len(slept) == 3
+    assert all(abs(s - 0.049) < 0.002 for s in slept), slept
+
+
+def test_no_pacing_when_the_interval_is_zero():
+    client, slept = _paced_client(
+        {"/markets?series_ticker=S&status=open": {"markets": [], "cursor": None}},
+        min_request_interval=0.0,
+    )
+    for _ in range(3):
+        client.open_markets("S")
+    assert slept == []
+
+
+def test_a_429_is_retried_with_exponential_backoff_then_succeeds():
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise RuntimeError("HTTP Error 429: Too Many Requests")
+        return {"markets": [{"ticker": "M0"}], "cursor": None}
+
+    client, slept = _paced_client(
+        {"/markets?series_ticker=S&status=open": flaky},
+        max_retries=3, retry_backoff_seconds=1.0,
+    )
+    assert [m["ticker"] for m in client.open_markets("S")] == ["M0"]
+    assert slept == [1.0, 2.0], "exponential, not flat"
+
+
+def test_a_429_that_outlasts_the_retries_still_raises():
+    """A rate-limited poll must never be indistinguishable from one that
+    found nothing — the failure has to reach the per-series handler."""
+    client, _ = _paced_client(
+        {"/markets?series_ticker=S&status=open": RuntimeError("HTTP Error 429: Too Many Requests")},
+        max_retries=2, retry_backoff_seconds=0.5,
+    )
+    with pytest.raises(RuntimeError, match="429"):
+        client.open_markets("S")
+
+
+def test_a_400_is_not_retried_because_backing_off_will_not_fix_it():
+    attempts = {"n": 0}
+
+    def counted():
+        attempts["n"] += 1
+        raise RuntimeError("HTTP Error 400: Bad Request")
+
+    client, slept = _paced_client(
+        {"/markets?series_ticker=S&status=open": counted}, max_retries=3
+    )
+    with pytest.raises(RuntimeError, match="400"):
+        client.open_markets("S")
+    assert attempts["n"] == 1 and slept == []
