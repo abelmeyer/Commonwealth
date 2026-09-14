@@ -41,6 +41,20 @@ RULES_TEXT = {
     # H8's registered row names three limbs; T-0006 implements the first and
     # says so. Quoting the whole row verbatim is what keeps a narrowing
     # honest: a tribute may take one of the named limbs, never add one.
+    # H7's registered row, both halves. The predicted-sign half is the one
+    # that matters here: "stronger when NOT volume-confirmed" is a comparative
+    # claim, so a manifest that quoted only "reversal" would be registering a
+    # different, older and much weaker hypothesis.
+    "short_term_reversal": (
+        "Liquidity provision to non-informational demand",
+        "Reversal stronger when move was NOT volume-confirmed",
+    ),
+    # T-0008 is T-0006's sibling: the same first limb of H8 on the 15-minute
+    # crypto series D-162 added. Same row, quoted whole, for the same reason.
+    "kalshi_15m_favourite": (
+        "Retail lottery preference; slow updating vs. public nowcasts; segmented markets pricing the same event",
+        "Fade extremes; follow nowcast gaps; trade cross-market disagreement toward the deeper market",
+    ),
     "kalshi_longshot_fade": (
         "Retail lottery preference; slow updating vs. public nowcasts; segmented markets pricing the same event",
         "Fade extremes; follow nowcast gaps; trade cross-market disagreement toward the deeper market",

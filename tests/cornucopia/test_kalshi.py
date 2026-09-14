@@ -537,3 +537,36 @@ def test_a_void_market_carries_no_settlement_price():
     rows = N.normalize_resolutions([{"ticker": "T", "result": "", "close_time": "2026-08-02T12:00:00Z"}], RECEIPT)
     assert rows[0][S.RESULT] == "void"
     assert rows[0][S.SETTLEMENT_PRICE] is None
+
+
+def test_a_batch_with_a_void_market_survives_the_schema_and_the_store():
+    """The void row above only checked the normalizer's dict. Downstream, the
+    schema declared settlement_price as `int` with coerce=True, and pandera
+    cannot coerce a null into int64 — so the whole batch failed validation
+    and the poller's per-series isolation dropped every resolution in it,
+    settled markets included. Because `_seen_resolutions` is updated after
+    the write, nothing was marked seen; on a running poller the window slides
+    forward and the dropped settled markets age out with the void and are
+    never written. This pins the fix (the nullable `Int64` dtype) end to end."""
+    import pandas as pd
+    from cornucopia.loaders.store import MemoryStore
+
+    rows = N.normalize_resolutions(
+        [
+            {"ticker": "KXBTC15M-VOID", "result": "", "close_time": "2026-08-02T12:00:00Z"},
+            {"ticker": "KXBTC15M-YES", "result": "yes", "close_time": "2026-08-02T12:00:00Z"},
+            {"ticker": "KXBTC15M-NO", "result": "no", "close_time": "2026-08-02T12:00:00Z"},
+        ],
+        RECEIPT,
+    )
+    assert [r[S.RESULT] for r in rows] == ["void", "yes", "no"]
+    df = S.validate(S.CHANNEL_KALSHI_RESOLUTIONS, pd.DataFrame(rows))
+    assert str(df[S.SETTLEMENT_PRICE].dtype) == "Int64"
+    assert df[S.SETTLEMENT_PRICE].isna().tolist() == [True, False, False]
+    assert df[S.SETTLEMENT_PRICE].dropna().tolist() == [100, 0]
+
+    store = MemoryStore()
+    assert store.ingest(S.CHANNEL_KALSHI_RESOLUTIONS, pd.DataFrame(rows)) == 3
+    assert sorted(s for _, s in store.list_feeds(S.CHANNEL_KALSHI_RESOLUTIONS)) == [
+        "KXBTC15M-NO", "KXBTC15M-VOID", "KXBTC15M-YES",
+    ]

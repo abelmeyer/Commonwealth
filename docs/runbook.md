@@ -864,6 +864,45 @@ is not installed`, run `pip install -r requirements-wrds.txt` first; if it
 fails on credentials, `python tools/check_wrds_access.py` is the preflight that
 says which half is missing. Add `--dry-run` to count without writing.
 
+## Pull District 2's price panel from CRSP (D-161)
+
+The universe block above says which names existed on a date. This one says
+what they traded at — the daily OHLCV panel every District 2 backtest reads.
+Same machine (**home node**, where the WRDS credentials are), same licence
+rule: it writes `data/d2/bars.csv.gz`, which is gitignored, and the writer
+refuses any target inside the repository that is not `data/`.
+
+Two things about it are deliberate and worth knowing before you read the
+output. **The end date stops at 2024-06-30** — the day before District 2's
+locked holdout opens (RULES §1, 2024-07-01 → 2026-06-30). The WRDS source
+refuses a window that reaches into the holdout before any SQL leaves the
+machine, so the default simply never has to be refused. **The `--max-symbols`
+cap is alphabetical, not a liquidity screen.** "The 500 most liquid names"
+would mean reading prices to decide what to study, which is a selection no
+manifest declared; the liquidity condition belongs inside a registered
+strategy. If you want more names, raise the cap; the ordering stays arbitrary
+on purpose.
+
+Start with the dry run, which opens no connection and writes nothing:
+
+```
+cd ~/Commonwealth && git pull --ff-only && source .venv/bin/activate && python -m districts.d2.bars_loader --dry-run
+```
+
+Expected: one `D2 bar pull: N symbols · 2004-01-01 → 2024-06-30` line and a
+chunk count. If it says no universe table, run the universe block above first.
+Then the real pull — it takes a while (one round trip per hundred names) and
+prints a progress line per chunk:
+
+```
+cd ~/Commonwealth && source .venv/bin/activate && python -m districts.d2.bars_loader
+```
+
+Expected: chunk lines, then `wrote data/d2/bars.csv.gz` and a summary reading
+roughly `N bars · 500 symbols · 2004-01-02 → 2024-06-28 · N sessions`. Around
+two and a half million bars for 500 names over twenty years is right. Nothing
+it prints is a price — the summary is counts and date spans only, by design.
+
 ## Update the home node to a branch (D-145) — `checkout` is not `pull`
 
 `git checkout <branch>` on a branch that **already exists locally** leaves it at
