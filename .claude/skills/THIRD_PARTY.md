@@ -61,7 +61,16 @@ deliberately). claude-mem changes how context is carried between sessions, which
 make on purpose. The two skill-routing meta-skills would be competing for the very selection they
 arbitrate.
 
-**The count is the real cost.** All nine is 149 skills on top of the ~40 above — about 190
-auto-triggering descriptions competing for every match, including this repo's own `steward` and
-`babysit`. Skill selection degrades as that number grows; CORE is 69 and is the recommended
-starting point.
+**The counts above are FILE counts and they overstate the real number.** Most of these repos ship
+one skill packaged for a dozen hosts — `impeccable` is 23 copies of a single skill plus a fake
+`audit` skill that exists as a fixture for its own test suite; ponytail's six each ship twice
+(`skills/` and `.openclaw/skills/`). Counting distinct declared `name:` values and dropping test
+fixtures, the nine repos carry **120 skills, not 149**: CORE is **47** (ponytail 6,
+addyosmani/agent-skills 25, superpowers 14, impeccable 1) and the gated set is **73** (OmniRoute 47
+— genuinely 47 distinct — claude-mem 23, and one each from graphify, skillspool-find-skill and
+one-skill-to-rule-them-all). The installer dedupes on `name:` and skips `tests/` paths, so it
+installs the distinct set.
+
+The count is still the reason for the split: CORE plus the 38 design skills above is 85
+auto-triggering descriptions, and adding the gated 73 would nearly double that field for every
+match, including this repo's own `steward` and `babysit`. Selection quality falls as it grows.

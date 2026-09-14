@@ -49,8 +49,8 @@ CORE_REPOS=(
 #                change to how context is carried, and it should be a decision
 #                you make explicitly, not one a description match makes.
 #   skillspool-find-skill, one-skill-to-rule-them-all — both are skill-routing
-#                meta-skills. With ~190 skills installed they would be
-#                competing for the same selection they are trying to arbitrate.
+#                meta-skills. They would be competing for the same selection
+#                they are trying to arbitrate.
 GATED_REPOS=(
   diegosouzapw/OmniRoute
   Graphify-Labs/graphify
@@ -80,8 +80,19 @@ install_repo() {  # $1 = owner/name, $2 = "gated" or "auto"
   git clone --depth 1 --quiet "https://github.com/$slug.git" "$src"
   echo "  $slug @ $(git -C "$src" rev-parse --short HEAD)  ($mode)"
 
+  local seen_names=""
   while IFS= read -r skill_md; do
-    local dir; dir="$(dirname "$skill_md")"
+    local dir skill_name; dir="$(dirname "$skill_md")"
+    # Most of these repos ship ONE skill packaged for a dozen hosts
+    # (.cursor/, .gemini/, .github/, .pi/, cursor-plugin/, plugin/ ...).
+    # Installing every copy would install the same skill many times under
+    # different folder names, which is worse than useless: it multiplies the
+    # description-match field the selector has to choose from. Dedupe on the
+    # declared `name:`, first copy wins.
+    skill_name="$(sed -n 's/^name:[[:space:]]*//p' "$skill_md" | head -1)"
+    skill_name="${skill_name:-$(basename "$dir")}"
+    case " $seen_names " in *" $skill_name "*) continue ;; esac
+    seen_names="$seen_names $skill_name"
     dest_name="$(basename "$dir")"
     # Collisions are real: OmniRoute ships its own copy of `ponytail`.
     # Namespace anything that would overwrite an existing folder.
@@ -93,7 +104,7 @@ install_repo() {  # $1 = owner/name, $2 = "gated" or "auto"
     touch "$DEST/$dest_name/.from-$name"
     [ "$mode" = "gated" ] && gate_skill "$DEST/$dest_name/SKILL.md"
     count=$((count + 1))
-  done < <(find "$src" -name SKILL.md -not -path '*/.*/*' | sort)
+  done < <(find "$src" -name SKILL.md -not -path '*/.*/*' -not -path '*/tests/*' -not -path '*/test/*' | sort)
 
   licence="$(find "$src" -maxdepth 1 -iname 'LICENSE*' | head -1 || true)"
   if [ -n "$licence" ]; then
