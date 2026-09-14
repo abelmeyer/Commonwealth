@@ -1778,3 +1778,20 @@ replaces the previous integrator; do not run two at once.
 > Do not end a session without updating PROGRESS.md, and write each decision to
 > DECISIONS.md at the moment it is made — a decision that lives only in chat
 > does not survive a context compaction.
+
+
+## Lesson (2026-09-14, Round 16): a worker session must be created WITH the repo
+
+Round 15's lesson was "call no `mcp__` tool — they hang on permission prompts nobody is
+watching." Applied alone, it strands the worker: a session created without a source has no
+checkout, and the only way to get one is `add_repo`, which is an `mcp__` tool. Both Round 16
+workers were blocked inside three minutes, ~$2 spent, nothing done.
+
+**Every `create_session` passes `source_url` and `source_revision`.** The repo is then checked
+out before the first turn, the worker branches from where it stands, and the `mcp__` ban costs
+it nothing. `source_revision` is the base the task depends on — `main` for a task against
+merged code, the integrator's branch for a task that builds on unmerged work (W2 needed the
+District 2 loaders that only existed on `claude/commonwealth-resource-scout-rqg03g`).
+
+Also confirmed: `list_sessions` cannot filter by tag on this surface; poll workers by the
+session ids `create_session` returned.

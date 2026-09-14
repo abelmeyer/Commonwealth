@@ -147,7 +147,14 @@ KALSHI_RESOLUTIONS_SCHEMA = _schema(
         # book and trade prices: 100 for a YES resolution, 0 for NO. Nullable
         # because a voided market has no settlement price, and inventing 0 for
         # one would make a refund indistinguishable from a loss.
-        SETTLEMENT_PRICE: pa.Column(int, [pa.Check.ge(0), pa.Check.le(100)], nullable=True),
+        # Pandas' NULLABLE integer, by name. A plain `int` here reads as int64,
+        # and with coerce=True pandera cannot coerce a void market's null
+        # settlement price into int64 — so the batch failed validation and the
+        # poller's per-series isolation dropped every resolution in that
+        # cycle, void and settled alike. One voided market silently blinded
+        # the channel every D3 tribute is judged on. Found 2026-09-14 by the
+        # 15-minute census's own fixture, before any real void had occurred.
+        SETTLEMENT_PRICE: pa.Column("Int64", [pa.Check.ge(0), pa.Check.le(100)], nullable=True),
     }
 )
 
