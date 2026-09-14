@@ -266,12 +266,21 @@ def resolve_feeds(
             continue
         feeds.extend(matches)
     if missing:
+        # Lists are capped: a District 2 universe is hundreds of names, and an
+        # error that prints all of them three times over is not a message.
         raise DataUnavailable(
-            f"channel {channel!r} has no recorded data for {missing} — the manifest "
-            f"declares the universe {list(symbols)} and this run would have traded "
-            f"only {[s for _, s in feeds]}. Feeds present: {sorted(available) or 'none'}."
+            f"channel {channel!r} has no recorded data for {_preview(missing)} — the "
+            f"manifest declares the universe {_preview(list(symbols))} and this run "
+            f"would have traded only {_preview([s for _, s in feeds])}. Feeds present: "
+            f"{_preview(sorted(available)) if available else 'none'}."
         )
     return feeds
+
+
+def _preview(items: Sequence[Any], limit: int = 10) -> str:
+    if len(items) <= limit:
+        return str(list(items))
+    return f"{list(items[:limit])} (+{len(items) - limit:,} more; {len(items):,} in all)"
 
 
 def load_for_tribute(
@@ -283,6 +292,7 @@ def load_for_tribute(
     window: ReadWindow,
     venue: Optional[str] = None,
     signal_channels: Sequence[str] = (),
+    schemas: Optional[Mapping[str, Any]] = None,
 ) -> LoadedData:
     """Load every declared feed through a holdout-clamped point-in-time loader.
 
@@ -290,8 +300,17 @@ def load_for_tribute(
     constructor in ``cornucopia`` that knows about a tribute's holdout. Every
     ``load`` below therefore checks the requested window against the
     crystallized boundary *before* the store is touched.
+
+    ``schemas`` is the registry the loader validates channels against:
+    ``None`` is the recorder's, which every streamed channel lives in. District
+    2's daily bars deliberately do not (D-160 — registering a once-pulled
+    panel as a recorder channel would make the nightly audit report it as a
+    feed gone permanently silent), so a D2 binding names its own registry and
+    it is threaded through here. Nothing else about the load changes: the
+    column names are shared, so the holdout clamp and the two-timestamp guard
+    are the same code over either registry.
     """
-    loader = PITLoader.for_tribute(store, frontmatter, on_leak="warn")
+    loader = PITLoader.for_tribute(store, frontmatter, on_leak="warn", schemas=schemas)
     if loader.holdout is None:  # pragma: no cover - for_tribute cannot return this
         raise RuntimeError(
             "PITLoader.for_tribute returned an unclamped loader; refusing to read "

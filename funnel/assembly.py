@@ -46,8 +46,8 @@ from prosecutor.dossier import CostReport
 from sweep.adapter import arena_cost_model
 from sweep.grid import ParameterGrid
 
-from funnel.bindings import TributeBinding, binding_for
-from funnel.data import LoadedData, load_for_tribute, readable_window
+from funnel.bindings import UNIVERSE_PREVIEW, TributeBinding, binding_for
+from funnel.data import DataUnavailable, LoadedData, load_for_tribute, readable_window
 from funnel.errors import TrialCounterUnavailable
 from funnel.runner import FunnelConfig, TributeFunnel
 from funnel.sweeps import ArenaSweepRunner
@@ -355,10 +355,20 @@ class RunPlan:
             "THE DATA IT WOULD READ",
         ]
         lines.extend("  " + line for line in self.data.window.describe())
-        lines.append(f"  universe          : {', '.join(self.binding.symbols)}")
-        for (channel, venue, symbol), n in sorted(self.data.rows.items()):
+        # A resolved universe is hundreds to thousands of names; the count and
+        # a preview are what an operator can read, and the per-feed rows below
+        # are summarised the same way past the same limit.
+        lines.append(f"  universe          : {self.binding.describe_universe()}")
+        feeds = sorted(self.data.rows.items())
+        for (channel, venue, symbol), n in feeds[:UNIVERSE_PREVIEW]:
             role = "signal" if channel in self.binding.signal_channels else "pricing"
             lines.append(f"  {channel:<10} {venue}.{symbol:<9} {n:>9,} rows   [{role}]")
+        if len(feeds) > UNIVERSE_PREVIEW:
+            rest = feeds[UNIVERSE_PREVIEW:]
+            lines.append(
+                f"  ... and {len(rest):,} more feed(s) holding "
+                f"{sum(n for _, n in rest):,} rows between them"
+            )
         lines.append(f"  events on the shared clock : {self.data.n_events:,}")
         lines.append(f"  median gap between events  : {self.data.median_spacing()}")
         if self.with_book:
@@ -422,13 +432,21 @@ class RunPlan:
         lines.append("")
         lines.append("COST BASIS (RULES §3)")
         lines.append(f"  {SLIPPAGE_MODEL}")
-        for symbol in self.binding.symbols:
-            price = self.reference_prices.get(symbol)
+        priced = [s for s in self.binding.symbols if s in self.reference_prices]
+        unpriced = [s for s in self.binding.symbols if s not in self.reference_prices]
+        for symbol in priced[:UNIVERSE_PREVIEW]:
             lines.append(
-                f"  {symbol:<9} reference price {price:,.2f} USD/unit "
-                "(median trade in window; sizes impact and the fee tier only)"
-                if price is not None
-                else f"  {symbol:<9} reference price UNKNOWN"
+                f"  {symbol:<9} reference price {self.reference_prices[symbol]:,.2f} "
+                "USD/unit (median trade in window; sizes impact and the fee tier only)"
+            )
+        if len(priced) > UNIVERSE_PREVIEW:
+            lines.append(f"  ... and {len(priced) - UNIVERSE_PREVIEW:,} more with a reference price")
+        if unpriced:
+            preview = ", ".join(unpriced[:UNIVERSE_PREVIEW])
+            more = f", ... (+{len(unpriced) - UNIVERSE_PREVIEW:,} more)" if len(unpriced) > UNIVERSE_PREVIEW else ""
+            lines.append(
+                f"  {len(unpriced):,} symbol(s) with reference price UNKNOWN — no trade "
+                f"prints in the window to take a median of: {preview}{more}"
             )
         lines.append("")
         lines.append("PROVENANCE")
@@ -451,7 +469,8 @@ class RunPlan:
 def plan(
     manifest_path: Any,
     *,
-    store: Any,
+    store: Any = None,
+    arctic_uri: Optional[str] = None,
     registry: Optional[TrialRegistry] = None,
     data_start: Optional[Any] = None,
     data_end: Optional[Any] = None,
@@ -463,9 +482,12 @@ def plan(
 ) -> RunPlan:
     """Resolve every dependency of a real run without spending anything.
 
-    ``store`` is the recorded-data backend (``cornucopia.loaders.store``).
-    ``registry`` is constructed here when not injected — on first use, never
-    at import (D-112).
+    ``store`` is the data backend (the ``cornucopia.loaders.store`` contract).
+    When it is not injected, the binding decides: a binding with its own
+    ``store_factory`` (District 2's file-backed panel) supplies it, and every
+    other tribute gets the recorder's store at ``arctic_uri`` — opened lazily,
+    so it stays step 6 in the refusal order above. ``registry`` is constructed
+    here when not injected — on first use, never at import (D-112).
     """
     validated = load_and_validate(manifest_path)
     frontmatter = validated.frontmatter
@@ -478,14 +500,24 @@ def plan(
     gate = audit_gate(llm_config)
     git = git_state(repo)
 
+    # Step 6. The universe is pinned to the window's end and resolved here —
+    # the first (and, cached, the only) read of a point-in-time membership
+    # table — and the store is chosen; both are "no data on this machine"
+    # refusals when they fail, and they are the last refusals, after every
+    # cheaper one above has had its turn.
+    binding = binding.at(window.end)
+    symbols = _resolve_universe(binding)
+    store = _store_for(binding, store, arctic_uri)
+
     data = load_for_tribute(
         store,
         frontmatter,
         channels=binding.channels(with_book),
-        symbols=binding.symbols,
+        symbols=symbols,
         window=window,
         venue=venue,
         signal_channels=binding.signal_channels,
+        schemas=binding.schemas,
     )
     bars, note = data.horizon_in_bars(str(frontmatter["horizon"]))
 
@@ -504,6 +536,45 @@ def plan(
         with_book=with_book,
         starting_cash=starting_cash,
     )
+
+
+def _resolve_universe(binding: TributeBinding) -> Tuple[str, ...]:
+    """The names this run trades, or the refusal ``funnel.run`` knows how to print.
+
+    A resolver reads a machine-local membership table (D-142); on a machine
+    without one it raises ``FileNotFoundError`` naming the loader command.
+    That is exactly a :class:`funnel.data.DataUnavailable` — there is no
+    universe to read on this machine — and it is re-raised as one so the CLI
+    reports NO DATA with the fix rather than a traceback.
+    """
+    try:
+        return binding.symbols
+    except FileNotFoundError as exc:
+        raise DataUnavailable(
+            f"{binding.tribute_id}'s universe could not be resolved on this machine: "
+            f"{exc}. Nothing ran and no trial was spent."
+        ) from exc
+
+
+def _store_for(binding: TributeBinding, store: Any, arctic_uri: Optional[str]) -> Any:
+    """The store this run reads: injected, the binding's own, or the recorder's."""
+    if store is not None:
+        return store
+    if binding.store_factory is None:
+        return build_store(arctic_uri)
+    if arctic_uri is not None:
+        raise DataUnavailable(
+            f"{binding.tribute_id}'s binding supplies its own data store (its channels "
+            f"{list(binding.signal_channels)} are not recorder channels), so --arctic-uri "
+            f"{arctic_uri!r} does not apply to it. Drop the flag."
+        )
+    try:
+        return binding.store_factory()
+    except FileNotFoundError as exc:
+        raise DataUnavailable(
+            f"{binding.tribute_id}'s data is not on this machine: {exc}. Nothing ran and "
+            "no trial was spent."
+        ) from exc
 
 
 def _build_registry() -> TrialRegistry:
