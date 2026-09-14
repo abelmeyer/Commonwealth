@@ -83,40 +83,75 @@ class KalshiClient:
             if not cursor:
                 return markets
 
+    #: The status(es) asked for when looking for an ended market.
+    #:
+    #: `finalized` USED TO BE HERE and is not a valid value: the live API
+    #: answers `status=finalized` with HTTP 400 (D-167). D-151 recorded the
+    #: belief that "Kalshi uses the two words for the same state at different
+    #: ages" — an assumption never checked against the venue, and the test
+    #: fixture mocked it as valid, so CI stayed green over a call that has
+    #: never once worked in production.
+    #:
+    #: `closed` is deliberately NOT here either, and for a sharper reason.
+    #: A closed market has stopped trading but may not have paid out, so its
+    #: `result` is still empty — and `normalize_resolutions` reads an empty
+    #: result as **void**. Asking for `closed` would therefore file every
+    #: market that merely stopped trading as refunded, which is a false
+    #: outcome written into the one channel a D3 tribute is judged on. A
+    #: settled market is the only market whose result is a fact.
+    SETTLED_STATUSES: "tuple[str, ...]" = ("settled",)
+
     def settled_markets(
         self, series_ticker: str, min_close_ts: Optional[int] = None
     ) -> "list[dict[str, Any]]":
-        """Markets under one series that have SETTLED, newest window first.
+        """Markets under one series that have ENDED, merged by ticker.
 
         ``min_close_ts`` (epoch seconds) bounds the query to markets that
         closed since then — without it the set grows without limit and every
         two-minute cycle would re-page the whole history of the series.
 
-        Kalshi has two spellings for "this is over": `status=settled` and
-        `status=finalized` (settled markets move to finalized once payouts
-        complete). Both are asked for and the results merged by ticker, so a
-        resolution is recorded whichever side of that transition the poll
-        catches — the same defensiveness the trade parser needed when the
-        venue renamed its price fields under us (D-051).
+        **A failure on one status does not discard another's results.** That
+        is the actual defect behind D-167, and it is worth stating because
+        the merge was written to be defensive and was not: one invalid status
+        raised out of the middle of the loop, so the `settled` markets already
+        collected were thrown away with it and every cycle reported
+        ``resolutions=0``. Books and trades kept recording, so nothing looked
+        broken — the one channel a D3 tribute is judged on was simply empty.
+
+        Every status is therefore attempted independently and its failure
+        recorded. If **all** of them fail the last error is re-raised, because
+        an empty list would say "this series has settled nothing", which is a
+        different and false claim (the honest-empty doctrine: absence of data
+        and inability to read are never the same answer).
         """
         by_ticker: "dict[str, dict[str, Any]]" = {}
-        for status in ("settled", "finalized"):
-            cursor: Optional[str] = None
-            while True:
-                page = self._get(
-                    "/markets",
-                    series_ticker=series_ticker,
-                    status=status,
-                    min_close_ts=min_close_ts,
-                    cursor=cursor,
+        failures: "list[tuple[str, Exception]]" = []
+        for status in self.SETTLED_STATUSES:
+            try:
+                cursor: Optional[str] = None
+                while True:
+                    page = self._get(
+                        "/markets",
+                        series_ticker=series_ticker,
+                        status=status,
+                        min_close_ts=min_close_ts,
+                        cursor=cursor,
+                    )
+                    for market in page.get("markets") or []:
+                        ticker = market.get("ticker")
+                        if ticker:
+                            by_ticker.setdefault(str(ticker), market)
+                    cursor = page.get("cursor") or None
+                    if not cursor:
+                        break
+            except Exception as exc:  # noqa: BLE001 - isolate one status
+                failures.append((status, exc))
+                log.warning(
+                    "Kalshi %s: status=%s failed (%s); continuing with the other statuses",
+                    series_ticker, status, exc,
                 )
-                for market in page.get("markets") or []:
-                    ticker = market.get("ticker")
-                    if ticker:
-                        by_ticker.setdefault(str(ticker), market)
-                cursor = page.get("cursor") or None
-                if not cursor:
-                    break
+        if failures and len(failures) == len(self.SETTLED_STATUSES):
+            raise failures[-1][1]
         return list(by_ticker.values())
 
     def orderbook(self, market_ticker: str) -> "dict[str, Any]":
