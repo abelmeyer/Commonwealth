@@ -2991,23 +2991,7 @@ Context: the second cycle after the 15-minute crypto series reached the droplet 
 
 ---
 
-**D-169 · 2026-09-14 · ---**
-
-title: "Decisions inbox — Round 16 W1: the cheap tier may route through OmniRoute"
-date: 2026-09-14
-status: pending-integrator
-branch: claude/w1-omniroute-haiku-tier
-related: [D-014, D-012, D-050, D-160]
----
-
-# For the integrator: one DECISIONS.md entry, next free number
-
-Append verbatim (renumber `D-16x` to the next free number). The worker was forbidden from
-editing DECISIONS.md (append-point conflict, Round 16 ground rules).
-
----
-
-**D-16x · 2026-09-14 · The CHEAP tier may route through the operator's OmniRoute router; the mid and frontier tiers stay on Anthropic unconditionally; an unknown cost is recorded as unknown, never as zero.**
+**D-169 · 2026-09-14 · The CHEAP tier may route through the operator's OmniRoute router; the mid and frontier tiers stay on Anthropic unconditionally; an unknown cost is recorded as unknown, never as zero.**
 
 Context: the operator installed OmniRoute (github.com/diegosouzapw/OmniRoute), a local LLM
 router that exposes an OpenAI-compatible `/chat/completions` endpoint and can forward to
