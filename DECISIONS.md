@@ -2988,3 +2988,235 @@ Context: the first cycle after the 15-minute crypto series reached the droplet p
 **D-168 · 2026-09-14 · The poller had no rate limiting at all; at 249 markets it burst ~500 requests per cycle and Kalshi answered 429. Requests are paced and 429/5xx is retried with backoff — but a rate-limited poll still fails loudly rather than reading as "nothing found".**
 
 Context: the second cycle after the 15-minute crypto series reached the droplet printed `markets=249 book_rows=5763 trade_rows=32249 dropped_unparseable=3389 failures=8`, and among the failures a new one: `series KXSOL15M: resolution poll failed: HTTP Error 429: Too Many Requests`. A grep for any throttling in `cornucopia/kalshi/` returned exactly one sleep — the cycle cadence in `poller.run`. **There was no pacing between requests and no retry anywhere.** That was survivable while a cycle meant a few dozen economic markets; the crypto series changed the shape of the load rather than its nature. Each market costs an orderbook and a trades page, so 249 markets is ~500 requests released as fast as `urllib` opens sockets, plus one resolution poll per series. **Fix, in the client because that is where requests happen.** `min_request_interval` (default 0.05s → 20 req/s) holds a floor measured from the END of the previous request, which is the honest reading of "requests per second" for a serial caller; ~500 requests then spend ~25s of a 120s cycle and the cadence is untouched. `max_retries` (default 3) with exponential backoff from `retry_backoff_seconds` (1s) covers 429 **and 5xx** — a briefly unwell server deserves a retry for the same reason a rate limiter does. `is_rate_limited` reads `HTTPError.code` where the exception carries one and falls back to the message text, because the transport is injectable and a fake raises what it likes. **What is deliberately NOT done: swallowing the failure.** When the retries run out the error propagates to the poller's per-series handler and the cycle records a failure. A rate-limited poll must never be indistinguishable from a poll that found nothing — the same honest-empty distinction D-167 restored for resolutions, applied to the transport. A 400 is not retried at all: backing off does not make an invalid parameter valid, and retrying it would have turned D-167's bug into four times the requests. Tests use an injected clock and sleep, so pacing and backoff are asserted without spending the time. **Two observations recorded but NOT acted on, because neither blocks T-0008 and both deserve their own measurement.** (1) `trade_rows=32249` in one cycle against `trade_rows=1` in the previous one: the crypto series produce three orders of magnitude more trade volume than the economic series, which is a storage-growth question for the 50 GB droplet before it is anything else. (2) `dropped_unparseable=3389` — roughly 10% of trades in that cycle. The earlier cycle's warnings show fractional `count_fp` values (0.16, 0.26, 0.19, 0.01) rounding below the 1-contract floor, which is D-072's open question answered by accident: Kalshi is returning fractional counts on these markets. The floor is left in place rather than guessing a scale factor, because `tools/kalshi_count_probe.py` exists precisely to settle it against the venue's own published `volume`, and a guessed scaling would silently corrupt every trade row rather than loudly drop it.
+
+---
+
+**D-169 · 2026-09-14 · The CHEAP tier may route through the operator's OmniRoute router; the mid and frontier tiers stay on Anthropic unconditionally; an unknown cost is recorded as unknown, never as zero.**
+
+Context: the operator installed OmniRoute (github.com/diegosouzapw/OmniRoute), a local LLM
+router that exposes an OpenAI-compatible `/chat/completions` endpoint and can forward to
+free-tier providers, and wants the project's cheap LLM jobs to run through it to stretch
+capacity. CLAUDE.md already tiers the work — frontier for architecture, Gamemaker math,
+cornucopia, risk and execution; Sonnet for routine modules; Haiku for the test-runner,
+PROGRESS drafting, log summarization and the LLM audit checklist — and `llmclients/` already
+maps that to `ModelTier.CHEAP / MID / FRONTIER` with one real adapter, `AnthropicClient`.
+The question was how to add a second provider for the cheap tier without weakening any of
+the invariants the first adapter was built around: OFF by default, key in the environment
+only, nothing repaired, every call in the ledger, zero write access to capital.
+
+**(1) Which tier routes, and why it is a structural split, not a flag.** Only
+`ModelTier.CHEAP` can ever be built as the new `OpenAiCompatClient`; `factory.ROUTED_TIERS`
+is a frozen one-element set and is deliberately not configurable. Options considered:
+(a) a per-tier `LLMCLIENTS_<TIER>_PROVIDER` setting — rejected: it makes routing the
+Prosecutor or verdict synthesis through a free-tier provider a one-line `.env` edit, which
+is the wrong shape for a decision about where unpublished results go; (b) route everything
+and trust the operator's OmniRoute rules — rejected for the same reason, from the other
+side; (c) **chosen**: the tier is the boundary. **The reason the frontier tier stays on
+Anthropic is not capability, it is data handling.** Free-tier providers may retain, log or
+train on inputs. The frontier tier is the tier that sees Gamemaker statistics (DSR, PBO,
+purged-CV results), gauntlet verdicts and holdout outcomes before they are public; the
+Prosecutor's dossier is exactly that material. Sending it to a provider whose retention
+terms the project does not control would publish unpublished results by accident, and the
+locked holdout (RULES.md §1) must never be read at all, let alone transmitted. The cheap
+tier's CLAUDE.md job list — test output, log excerpts, draft prose, the audit checklist
+over a manifest whose text is public pre-registration by RULES.md's own doctrine — is
+material that is already published or is going to be. **This is capacity for the cheap tier
+only.** It is not a cost-saving path for anything above it.
+
+**(2) The DATA-HANDLING RULE, and how much of it is enforced.** Stated in
+`llmclients/openai_compat_client.py`'s module docstring and `.env.example`: the router tier
+never receives `.env` contents, credentials, locked-holdout data, unpublished tribute results
+or Gamemaker statistics. Two layers of enforcement. Structural: the tier split above, plus
+the existing fact that the Prosecutor / verdict code is frontier-tier. Tripwire:
+`llmclients/data_handling.py` refuses, before the key is read and before the transport is
+touched, any prompt or system text that carries credential-shaped material — `sk-ant-`,
+OpenAI-style `sk-<vendor>-…` keys, `KALSHI-ACCESS` headers, an `.env`-shaped
+`NAME_KEY=value` / `_SECRET=` / `_TOKEN=` / `_PASSWORD=` / `_WEBHOOK_URL=` line with a
+non-empty value, a PEM private-key block, a JWT (the Supabase key shape). The refusal
+(`LlmDataHandlingError`) names the pattern label, never the matched text, so it cannot leak
+what it refused; a test proves the transport is never called and nothing is billed or
+recorded. **What the tripwire does not do, stated plainly:** it cannot recognise a holdout
+window or a DSR value in prose. Those are kept out by which call sites are wired to the
+cheap tier, not by pattern matching, and the rule's documentation says so.
+
+**(3) OFF by default, twice.** `LLMCLIENTS_ROUTER_ENABLED` defaults to false and building
+the router client with it false raises `LlmDisabledError`, exactly as `build_client` does
+with `LLMCLIENTS_LIVE_ENABLED` false. The two flags are layered, not alternative:
+`LIVE_ENABLED` remains the master switch for *any* live LLM call, and `ROUTER_ENABLED` only
+decides *where the cheap tier goes* once live calls are allowed. Rejected: letting the router
+flag alone enable cheap-tier calls — it would give the project a second master switch, and
+`funnel.assembly.audit_gate` (which reports readiness from `is_live_enabled`) would then
+disagree with what `build_client` does.
+
+**(4) Misconfiguration is a refusal, never a fallback.** Router on and any of
+`OMNIROUTE_BASE_URL`, `OMNIROUTE_MODEL`, `OMNIROUTE_API_KEY` empty → `LlmConfigError` naming
+every missing variable, raised at build time. Rejected: falling back to Anthropic — the
+operator turned the router on to stretch a budget, and a silent fallback spends the budget
+while the operator believes it is being spared; that is the same silent-substitution failure
+D-014 / Track BD refused when they made `build_client` raise instead of returning a fake.
+`base_url` and `model` default to empty strings rather than a guessed port or model name for
+the same reason. The key is checked for presence only at build time and discarded; it is
+read fresh inside every `complete()` and never held on the object (the Anthropic adapter's
+discipline, unchanged).
+
+**(5) Every call in the ledger, and an unknown cost is `unknown`.** Rows carry
+`provider=omniroute` and the router-side model name. `llmclients.pricing` has no rates for
+free-tier models, and `estimate_cost_usd` returns `0` for an unknown model — the red-team's
+R3b finding (`tests/redteam_ii/test_llmclients_spend.py`) already names that as a hole for
+the Anthropic adapter. The router adapter does not inherit it: `pricing.has_price` is asked
+first, and an unpriced model is recorded with the literal word `unknown` in the amount cell
+and an `UNPRICED` marker in the note. `bursar.parser` cannot sum that row; it reports it as
+a parse error, which `bursar.report` surfaces under `errors` (reported, never dropped). That
+is the intended, honest-empty outcome: a free-tier call whose true cost nobody looked up must
+not read as free. Consequence for the integrator: a bursar row that reads `unknown` is a
+prompt to add the model to the sticker table, not a bug. Also unlike the Anthropic adapter,
+a response with **no** usage block still writes a row (0 in / 0 out, `unknown`) — a free-tier
+provider whose accounting is missing is precisely the call whose cost is unknown, and an
+unrecorded call reads as free. The Anthropic adapter's own behaviour (zero-usage → no row,
+unpriced → `est. 0.0000`) is **unchanged** in this entry; its red-team xfails stay strict.
+Row text gained `via <provider>` for both adapters; past rows are append-only and unaffected.
+
+**(6) What this entry deliberately does not do.** It does not wire any call site to the
+router: `funnel.assembly.build_audit_client` still calls `build_client(ModelTier.CHEAP)`,
+which is the one place that will route once the operator sets the flag, and the audit
+context it sends is the tribute manifest's own pre-registration text. It does not install,
+configure or run OmniRoute. It does not touch `cornucopia/`, `risk/`, `execution/`,
+`funnel/`, `gamemaker/` or `bursar/` (a bursar `unknown`-amount marker would be a small
+follow-up, and belongs to whoever owns `bursar/`). Suite: `tests/llmclients` 106 passed;
+`tests/lookahead`, `tests/redteam_ii`, `tests/funnel`, `tests/bursar`, `tests/audits`
+green with no regressions. FINAL pending integrator review.
+
+---
+
+## Worker notes for the integrator (not part of the entry)
+
+* **Central claim to attack:** with `LLMCLIENTS_ROUTER_ENABLED=true`, MID and FRONTIER can
+  never leave Anthropic. `tests/llmclients/test_router_factory.py::test_with_the_router_on_only_the_cheap_tier_routes`
+  fails if they can; `test_the_routed_tier_set_is_exactly_the_cheap_tier` fails if the set grows.
+* **Unsure:** OmniRoute's default port. `.env.example` shows `http://127.0.0.1:20128/v1` as an
+  example; the operator should copy whatever their OmniRoute dashboard reports. The client
+  guesses nothing — an empty `OMNIROUTE_BASE_URL` is a refusal.
+* **Unsure:** whether OmniRoute requires a non-empty Bearer token. The client requires one
+  regardless (an empty key is "not configured"); if OmniRoute accepts any value the operator
+  can set a placeholder — this is stated in `.env.example`.
+* `LlmHttpError` gained an optional `provider=` keyword (default `"Anthropic API"`, message
+  unchanged for the Anthropic adapter) and `transport.urllib_transport`'s error message now
+  names the URL it failed to reach instead of hard-coding "the Anthropic API". No test asserted
+  either string.
+
+*(Integrated from `docs/decisions-inbox/w1-omniroute.md`, worker W1, Round 16; merged as PR #142.)*
+
+---
+
+**D-170 · 2026-09-14 · T-0007 (H7) is bound. `TributeBinding` may resolve its
+universe at run time from a point-in-time membership table instead of
+declaring it; District 2's registry and file-backed store are threaded through
+`funnel.assembly.plan` by the binding, not by the CLI.**
+
+Context: D-161 pre-registered H7 as T-0007 and left it deliberately unbound for
+exactly one reason — `TributeBinding.symbols` was a frozen tuple that
+`funnel/assembly.py` iterated and printed, and District 2's universe is
+point-in-time, thousands of names deep, and machine-local by licence (D-142).
+Freezing a name list into the binding would have misstated the tribute (the
+pre-registration says `crsp_common_shares`, not "these 500 tickers") and
+defeated `districts/d2/universe_loader.py`, whose whole purpose is that the
+name set is read from a survivorship-safe table rather than typed. This entry
+records how that was resolved and the three smaller choices it forced.
+
+**Choice 1 — the universe is a resolver, pinned to the run's data end, and
+`symbols` is a cached property over it.** Options: (a) a zero-argument
+`symbol_resolver` on the binding, called once and cached — the design the
+round brief suggested; (b) the same, but the resolver takes the run's data end
+and the binding is *pinned* to a date before it is resolved; (c) a `symbols()`
+method taking a date, with every caller in `assembly.py` changed to pass one.
+Chose (b). The reason over (a) is that "listed at which date?" is not a detail
+the binding can settle for itself: the bar panel was pulled for the names open
+at the pull's `--end`, and the run's `--data-end` is the operator's choice, so
+the honest set is the names listed at the date the run actually reads to.
+`TributeBinding.at(asof)` returns a *copy* with `universe_asof` set
+(`dataclasses.replace`; the frozen dataclass is never mutated) and the
+`functools.cached_property` starts empty on that copy, so the run's binding
+resolves once and the shipped template is never resolved at all — the tests
+pin both. Rejected (c) because it would have put a date argument on four call
+sites for the benefit of one district and made `describe()` re-resolve. The
+default when no date is pinned is `bars_loader.RESEARCH_END`, the last session
+before D2's locked holdout, which is the default the pull itself uses.
+
+**Choice 2 — a binding declares its symbols OR resolves them, never both,
+never neither, and nothing about a binding reads `data/` at import.**
+`__post_init__` refuses a binding with both `declared_symbols` and a resolver,
+or with neither. `d2_universe_symbols` imports the D2 loaders *inside the
+function*, so `funnel.bindings` — and therefore `python -m funnel.run --help`,
+CI, and the home node — imports on a machine that has never held a CRSP row.
+The first thing that can fail is resolution, at step 6 of `plan()`'s refusal
+order, and it fails with `universe_loader.read_table`'s own message naming the
+loader command; `plan()` re-raises it as `DataUnavailable` so the CLI reports
+NO DATA rather than a traceback. The manifest-mismatch message in
+`check_manifest` used to print the symbols; it now prints "resolved at run
+time from the point-in-time universe" without resolving, because that error
+can be raised on a machine with no table.
+
+**Choice 3 — the binding names its registry and its store; the CLI no longer
+builds the store before it knows the tribute.** `funnel/data.py` hard-coded
+the recorder's registry through `PITLoader.for_tribute`'s default, and
+`funnel/run.py` built the recorder's `LazyStore` before calling `plan()`, i.e.
+before anything knew whether the tribute was a District 1 or a District 2 one.
+Options: (a) a `--d2` flag or district switch in `run.py`; (b) register
+`d2_daily_bars` in the recorder's registry (rejected in D-161: the nightly
+audit would report an equities feed as permanently silent); (c) two optional
+fields on the binding — `schemas` (the registry the loader validates against,
+`None` = the recorder's) and `store_factory` (`() -> store`, called at run
+time only) — and `plan()` chooses: injected store > the binding's own > the
+recorder's store at `arctic_uri`, opened lazily as before. Chose (c): the
+binding is already "the only place a tribute id maps onto Python", and *which
+data this tribute reads* is exactly that kind of fact. `--arctic-uri` on a
+tribute whose binding supplies its own store is refused, not ignored. T-0002
+sets neither field and its path is byte-for-byte what it was; the assembly,
+data, CLI and holdout tests that exercise it are unchanged and green.
+
+**What the grid is, and that it is large.** Registered params quoted verbatim
+from the manifest: `lookback 5`, `baseline_window 60`, `move_threshold 0.05`,
+`volume_ratio_max 1.0`, `hold 5`. Integer axes `lookback`, `baseline_window`,
+`hold`. The ±50% surface at three steps gives `lookback` and `hold` ∈ {2, 5,
+8} (2.5 and 7.5 round to distinct integers; `lookback=2` clears the strategy's
+`>= 2` floor), `baseline_window` ∈ {30, 60, 90}, `move_threshold` ∈ {0.025,
+0.05, 0.075}, `volume_ratio_max` ∈ {0.5, 1.0, 1.5}: **243 distinct cells, so
+243 trials against the `reversal`/`D2` counter the moment a real run
+happens.** That is 3⁵, the pre-registered SPEC §8 step-6 surface applied to a
+five-parameter manifest, and this module does not get to shrink it. It is
+stated here so the number is a recorded fact before the run rather than a
+surprise at the confirmation prompt. Nothing in this branch runs, registers,
+or spends anything: `python -m funnel.run` and `python -m intake.register`
+were never invoked, and the manifest still says `status: draft`.
+
+**Printing.** `describe()` prints a resolved universe as a count plus the
+first six names, summarises per-feed rows past six feeds, and reports symbols
+without a reference price as one line rather than one per name; the
+`resolve_feeds` refusal caps its three name lists at ten. Over a 300-name
+synthetic panel the plan is under 80 lines.
+
+**Left open, deliberately (not this binding's to decide):**
+
+1. *Costs.* `RunPlan.cost_model()` prices fills from
+   `costs.aggregate.DEFAULT_ASSET_PARAMS`, which holds Kraken's three spot
+   pairs and no equity. A real T-0007 run therefore stops at
+   `sweep_runner()` with the existing RULES §3 refusal ("no calibrated
+   parameters … never measured or guessed") — after `plan()` and the dry
+   run succeed, before any trial is registered. Wiring D2's cost model
+   (`districts.d2.costs.D2CostModel`, borrow included) into the sweep is a
+   RULES §3 decision for the integrator/operator, and reference prices for
+   daily bars (median close?) are part of it.
+2. *Which date the universe is listed at.* Chosen as the run's data end
+   (Choice 1). A stricter reading — "every name listed at any point in the
+   window" — would include names delisted mid-window, whose bars the panel
+   does not hold unless it was pulled that way. The current choice matches
+   what `bars_loader` pulls; changing both together is a D2 data decision.
+3. The five-name illustrative fixture `config/d2_universe.yaml` is not used
+   by the binding and never will be: `from_store` is the only path.
+
+Tests: 531 passed / 1 skipped in `tests/funnel tests/tributes
+tests/districts tests/lookahead` (506 before; 25 new — 12 in
+`test_gauntlet_bindings.py`, 13 in the new `test_gauntlet_d2.py`), plus the
+49 funnel-dependent tests under `tests/redteam` and `tests/tools`.
+
+*(Integrated from `docs/decisions-inbox/w2-t0007-binding.md`, worker W2, Round 16; merged as PR #144.)*

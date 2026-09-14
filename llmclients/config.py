@@ -1,6 +1,6 @@
 """Configuration for the real Anthropic adapter: model tier -> model ID
 (SPEC §17 LLM tiering), request timeout/retries, and the live-call feature
-flag — plus, since Round 16 (docs/decisions-inbox/w1-omniroute.md), the
+flag — plus, since Round 16 (DECISIONS.md D-169), the
 OpenAI-compatible router settings for the cheap tier only.
 
 Same posture as ``cornucopia.kalshi.config`` / ``cornucopia.recorder.config``:

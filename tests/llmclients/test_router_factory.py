@@ -1,5 +1,5 @@
 """Routing by tier and the router's own OFF-by-default gate
-(docs/decisions-inbox/w1-omniroute.md).
+(DECISIONS.md D-169).
 
 The claims: with the router flag off nothing changes; with it on, the CHEAP
 tier — and only the CHEAP tier — is the OmniRoute client; a router that is
