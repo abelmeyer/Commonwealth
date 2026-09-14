@@ -95,13 +95,18 @@ install_repo() {  # $1 = owner/name, $2 = "gated" or "auto"
     seen_names="$seen_names $skill_name"
     dest_name="$(basename "$dir")"
     # Collisions are real: OmniRoute ships its own copy of `ponytail`.
-    # Namespace anything that would overwrite an existing folder.
-    if [ -e "$DEST/$dest_name" ] && [ ! -e "$DEST/$dest_name/.from-$name" ]; then
+    # Namespace only a folder that belongs to a DIFFERENT source repo. The
+    # provenance marker is written as `.vendored-from` and is NEVER deleted —
+    # an earlier version cleaned the markers up at the end of each run, so the
+    # next run saw every folder as a stranger's, namespaced all of them, and
+    # doubled the tree (85 skills became 130). A re-run must replace what it
+    # installed last time, not shadow it.
+    if [ -e "$DEST/$dest_name" ] && [ "$(cat "$DEST/$dest_name/.vendored-from" 2>/dev/null)" != "$name" ]; then
       dest_name="${name}-${dest_name}"
     fi
     rm -rf "${DEST:?}/$dest_name"
     cp -r "$dir" "$DEST/$dest_name"
-    touch "$DEST/$dest_name/.from-$name"
+    printf '%s\n' "$name" > "$DEST/$dest_name/.vendored-from"
     [ "$mode" = "gated" ] && gate_skill "$DEST/$dest_name/SKILL.md"
     count=$((count + 1))
   done < <(find "$src" -name SKILL.md -not -path '*/.*/*' -not -path '*/tests/*' -not -path '*/test/*' | sort)
@@ -133,7 +138,6 @@ for slug in "${SETS[@]}"; do
   i=$((i + 1))
 done
 
-find "$DEST" -name '.from-*' -delete
 total=$(find "$DEST" -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
 echo
 echo "Done. $total skill(s) now vendored in .claude/skills/."
