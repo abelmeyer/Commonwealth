@@ -99,3 +99,57 @@ def test_record_usage_crossing_a_month_boundary_writes_two_files(tmp_path):
     )
     assert (tmp_path / "2026-07.md").exists()
     assert (tmp_path / "2026-08.md").exists()
+
+
+def test_record_usage_carries_the_provider_in_the_note(tmp_path):
+    record_usage(
+        ledger_dir=tmp_path,
+        on_date=date(2026, 9, 14),
+        model="router-alias",
+        tier=ModelTier.CHEAP,
+        input_tokens=10,
+        output_tokens=10,
+        cost_usd=Decimal("0.0001"),
+        provider="omniroute",
+    )
+    rows, errors = parse_ledger_file(tmp_path / "2026-09.md")
+    assert errors == []
+    assert "router-alias via omniroute" in rows[0].notes
+
+
+def test_record_usage_defaults_the_provider_to_anthropic(tmp_path):
+    record_usage(
+        ledger_dir=tmp_path,
+        on_date=date(2026, 9, 14),
+        model="claude-haiku-4-5",
+        tier=ModelTier.CHEAP,
+        input_tokens=10,
+        output_tokens=10,
+        cost_usd=Decimal("0.0001"),
+    )
+    rows, _errors = parse_ledger_file(tmp_path / "2026-09.md")
+    assert "via anthropic" in rows[0].notes
+
+
+def test_record_usage_with_unknown_cost_writes_a_row_bursar_reports_rather_than_sums(tmp_path):
+    """The honest-empty rule: ``cost_usd=None`` is the word ``unknown`` in
+    the amount cell — bursar surfaces it as a parse error (visible, never
+    dropped) instead of counting it as $0."""
+    record_usage(
+        ledger_dir=tmp_path,
+        on_date=date(2026, 9, 14),
+        model="free-tier/some-open-model",
+        tier=ModelTier.CHEAP,
+        input_tokens=10,
+        output_tokens=10,
+        cost_usd=None,
+        provider="omniroute",
+    )
+    text = (tmp_path / "2026-09.md").read_text(encoding="utf-8")
+    assert "| unknown |" in text
+    assert "UNPRICED" in text
+    assert "0.0000" not in text
+    rows, errors = parse_ledger_file(tmp_path / "2026-09.md")
+    assert rows == []
+    assert len(errors) == 1
+    assert "unparseable amount_usd 'unknown'" in errors[0].reason
