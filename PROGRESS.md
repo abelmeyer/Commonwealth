@@ -85,7 +85,7 @@ At the end of 7 the system is **running on paper**.
 - [x] Recorder **built** (home-node cryptofeed → ArcticDB, both venues, two-timestamp rule) — `5ed8991`
 - [x] GitHub repo created — `github.com/abelmeyer/Commonwealth`
 - [x] Actions CI running the test suite + lookahead gate — `256eef8`, D-031. **First run GREEN 2026-08-03** (run #1, all three jobs, ~30s): `lookahead` ✅ · `tests (py3.9)` ✅ · `tests (py3.11)` ✅
-- [x] **Branch protection on main** — DONE 2026-08-03 by user: 3 required checks + require-up-to-date + no-admin-bypass (the self-binding form)
+- [ ] **Branch protection on main** — recorded as DONE 2026-08-03, but **found NOT ACTIVE 2026-08-29**: `GET /branches/main` returns `protected: false`, and the protection and rulesets endpoints answer 403 "Upgrade to GitHub Pro or make this repository public" (private repo on the free plan). The CI gate is honour-system until the operator picks Pro / public / accept-and-document — **decision HELD by operator**
 - [x] **Kraken account created** (2026-08-03; Intermediate verification + app-2FA per setup steps; NO deposit, NO API keys — those wait for Phase 4 with withdrawal-disabled key ceremony)
 - [x] **cryptofeed recorder running (home node)** — STARTED 2026-08-03 ~00:16 local (Kraken spot; post event-loop fix; user-reported holding). 72h zero-gap window under evaluation from the recorded data
 - [x] **VPS provisioned as the PRIMARY recorder** (D-053) — DigitalOcean `commonwealth-recorder`, 64.225.31.215, NYC3, Ubuntu 24.04, $6/mo. Runbook in `docs/runbook.md`
@@ -192,7 +192,7 @@ At the end of 7 the system is **running on paper**.
 | Exchange + Kalshi + Alpaca accounts/keys | Account creation and key generation require user | User (withdrawal-disabled keys only) |
 | ~~Supabase project + schema~~ | ✅ RESOLVED 2026-08-04 — user re-scoped the connector to lucien org; `commonwealth` created + migration v1 applied + verified (D-044) | — |
 | Slack incoming webhook URLs | **Channel switched Discord → Slack 2026-08-03 (D-043, user instruction)**; Slack webhooks must be created by user (api.slack.com/apps → Incoming Webhooks, one per channel) | User → paste URL(s) into `.env` as `RECORDER_SLACK_WEBHOOK_URL` / `KALSHI_SLACK_WEBHOOK_URL` / `QC_SLACK_WEBHOOK_URL` (everything runs fine without them — log-only) |
-| ~~Branch protection on main~~ | ✅ RESOLVED 2026-08-03 — user set 3 required checks + require-up-to-date + no-admin-bypass. Claude holds routine merge authority under D-037 | — |
+| **Branch protection on main** | NOT active (verified 2026-08-29: `protected: false`; free-plan private repo cannot enforce it). The 2026-08-03 tick was wrong. Claude still holds routine merge authority under D-037 | Operator: GitHub Pro, go public, or accept-and-document — HELD |
 | **Verify the D3 series tickers** | `config/d3_universe.yaml` guesses Kalshi's economic series names; Kalshi's API is unreachable from the build environment | **User** → on the home node: `python run_kalshi_poller.py --once` and paste the output |
 | ~~GitHub push access~~ | ✅ RESOLVED 2026-08-03 — Claude GitHub App had been installed on a different account; once installed on `abelmeyer`, pushes work. Branch `claude/commonwealth-project-setup-4jamy2` pushed (6 commits) | — |
 
@@ -260,8 +260,10 @@ box. Recorder restarts are now permissible ONCE that evidence is banked.
    minimum honest grid for run #1, and fold "continuous testing" into the
    methodology doc below.
 4. **API key: operator will connect one, but FIRST wants the full testing
-   methodology outlined** so the LLM audit fits a complete system. OWED:
-   docs/testing-methodology.md — plain-language end-to-end pipeline
+   methodology outlined** so the LLM audit fits a complete system. ~~OWED~~
+   **DELIVERED 2026-09-14: `docs/testing-methodology.md`** (the key was
+   connected in the meantime; the doc is the reference it was asked to be).
+   Original ask: docs/testing-methodology.md — plain-language end-to-end pipeline
    (hypothesis → manifest → registration [crystallizes holdout, D-120] →
    gauntlet 8 gates [where the step-1 LLM audit sits, cheap tier ≈ cents] →
    verdict → bench → holdout → live), what each stage costs (trials, money,
@@ -559,3 +561,26 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   the operator runs the D-144 VPS block.
 - **2026-09-12 (cont. 8)** — Operator: "I want the data feeds broken down by asset class … lets finish any necessary things or remove anything unnecessary from phases 0-2 so we can enter phase 3." Wiring round 1, in plan mode, approved. **D-149**: the Data page was not reading the recorder at all — it parsed last night's QC *reports*, stamped every one of 694 feeds with the report's window end, and could not represent a paused channel. New `recorder.json` reads the store (newest row per feed, aged against the QC tolerances; `live/late/silent/off/never`), `paused_channels` in the universe file closes **C25** at the source, the nightly audit now records per-feed `last_known_ts` and the exporter prefers its JSON sidecar, and `--recorder-url` lets the home node show the droplet's own two snapshots. The page became one bar per asset class (prediction markets / crypto / equities), each with a health word, opening on its feeds (Kalshi grouped by series). Correction to D-147: the narrow-screen line moves 1160 → 1200px (at 1160 the TRADING label touched the wordmark; the layout screen caught it). **D-148**: Phases 0–2 closed — two lines finished (§deploy block written, `.env.example` gains the audit key), four deferred by dated SPEC v1.8 entries (Obsidian, EDGAR, the six Supabase migrations, BTC/ETH fill-sim), **Phase 2 acceptance ticked on SOL-USD** (248 real orders, ≤2e-12 bps), **Phase 3 opened** with a slate the tape can actually serve (T-0002 now; a D3 tribute once resolutions record; H7 once the CRSP loader lands — SPEC's suggested trio was unreachable, and T-0003 never existed). **D-150**: the droplet's `activating` is a crash loop by construction, its units become files in `deploy/`, and a verification block is `;`-joined. Layout screen: 174 loads × 3 worlds, 0 findings. **Next:** PR A (this work), then PR B (D2 universe loader, D3 resolutions + `districts/d3`), then trial #1 on the operator's key and go.
 - **2026-09-12 (W3, Round 15)** — **The Warden can now be pointed at the real system.** `flows.warden.default_dependencies()` imported `lifecycle.predicates.PredicateEvaluator` and `lifecycle.warden.CryochamberRegistry`; neither existed, so the nightly loop's production bundle raised on import and a test faked around the drift. Built both, plus the reviver the same function was mis-calling (**D-155**). **`PredicateEvaluator`** sources ONE readings snapshot per sweep from `observatory.regime_journal` — the only Observatory store that records *when* a reading became known — asks it only for what was knowable at the run instant (two-timestamp rule), refuses anything older than two nightly runs, and evaluates through the existing `evaluate_predicate` (no comparison re-implemented, no operator's meaning changed). **Fail closed, stated as the rule:** a missing, NaN/±inf/non-numeric, stale or unreadable reading RAISES — `holds()` has no path that returns `True` without a measured number behind it — and `sweep_once` already isolates that tribute, records it failed, and turns the run red. The tribute stays frozen; nothing is ever revived on a guess. **`CryochamberRegistry`** reads the committed manifests (`tributes/**/T-*.md`, `status: cryo`) through `tools.lint_manifests`/`intake`, not Supabase: a revival predicate is pre-registration, and the thing it authorises is an automatic trial, so it belongs where changing it is a reviewable diff. **`CryochamberReviver`** assembles record/family/district/sha/trial-registry honestly and *refuses* rather than defaults the gauntlet data window (`WARDEN_REVIVAL_DATA_START`) — everything up to the re-entry still runs. **`deploy/commonwealth-warden.{service,timer}`** (oneshot, 04:00 UTC, half an hour after QC) + `python -m flows.warden`, added to the runbook's §deploy install block. `tests/flows/test_no_live_infrastructure.py` now exercises the REAL bundle under the D-112 blocker instead of faking around it. Suite **5,769 passed / 72 skipped / 18 xfailed** (was 5,635; +134, no regressions). **Next:** PR opened against `main`, not merged. Still open for the operator: state `WARDEN_REVIVAL_DATA_START` before the Warden is expected to actually revive anything, and install the three timers with the §deploy block.
+
+- **2026-09-14 — SESSION CLOSE (the 2026-08-29 re-orientation session, at the operator's request).**
+  Final sweep of everything this session planned and had not delivered, checked against the *current*
+  main (which the scouting/design sessions moved from D-128 to D-158 in the meantime — every item was
+  re-verified as still absent before being done, and three were dropped as superseded: a design-language
+  doc and reference folder (the operator's canvas-first design round, D-136…D-147, made an Aug-29 token
+  doc wrong), the Tardis queue row (D-133), and the parked disk/recorder call (D-144/#131/#134 resolved
+  it: droplet resized to 50 GB, recorder recording trades-only)). **Delivered:** (1) `docs/testing-
+  methodology.md` — the plain-language end-to-end pipeline owed since the 08-12 handoff (answer #4),
+  written against the code as it stands (STAGE_ORDER, gauntlet NOT_RUN semantics, lifecycle graph,
+  D-135/D-137 positions) and linked to `docs/continuous-testing.md` rather than duplicating it;
+  (2) this file's **false branch-protection claim corrected** (line 88 + blocked table) — the fact,
+  not the held decision; (3) `trade_id` root cause recorded in `docs/recorder-data-usability.md`:
+  Kraken WS v1 carries no trade id and cryptofeed builds `Trade` without one — a venue/library
+  limitation, not a recorder bug; two honest fixes named, neither taken unilaterally; (4) the Supabase
+  migration ledger **repaired** to match `supabase/migrations/` (mechanism_floor row added with its
+  file version; verdict_evidence's auto-version aligned to `20260811120000`) — `supabase db push` will
+  no longer try to re-apply either; (5) D-159 records all of it. **Not done, and why:** nothing else
+  remains from this session's plans; the sweep-grid confirmation and the 60 GB local `data/` question
+  stay HELD at the operator's word. **State at close:** VPS four units active, disk 48 GB / 50% free,
+  Capitol live on the tailnet, recorder trades-only (D-144). Tests: no code changed this close; docs
+  only. Worked in an isolated worktree so the shared checkout (on the scouting session's branch) was
+  never switched.
