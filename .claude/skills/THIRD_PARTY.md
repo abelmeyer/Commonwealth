@@ -27,3 +27,41 @@ build under `no-ai-design-slop` + Anthropic `frontend-design`'s process; `animat
 `break` to render every state; review with `better-interface`, `review-animations`,
 `audit-ai-design-slop` and the `critique-*` set; the operator reviews on the phone. First use:
 `docs/design-audit-2026-09-08.md` (the Atlas prototype).
+
+
+## Operator-installed sets (2026-09-14; D-162) — `bash tools/install_skills.sh`
+
+Nine repositories the operator asked for. They are **not copied into this repo by the agent**:
+writing into `.claude/skills/` changes the agent's own instruction surface, and the session
+permission classifier refuses that as self-modification — correctly, so the install is a script a
+human reads and runs. `--list` prints the sets, no argument installs CORE, `--all` installs
+everything. Commits below are what HEAD was when the sets were chosen; the script re-clones at
+HEAD, so update this table when you re-run it.
+
+| Repo | Commit (2026-09-14) | Skills | Set |
+|---|---|---|---|
+| [dietrichgebert/ponytail](https://github.com/dietrichgebert/ponytail) | `356918e` | 6 | CORE — auto |
+| [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | `be4e44a` | 25 | CORE — auto |
+| [obra/superpowers](https://github.com/obra/superpowers) | `b36e082` | 14 | CORE — auto |
+| [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | `cb56ed6` | 24 | CORE — auto |
+| [diegosouzapw/OmniRoute](https://github.com/diegosouzapw/OmniRoute) | `152d951` | 47 | **gated** |
+| [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | `fe66389` | 1 | **gated** |
+| [thedotmack/claude-mem](https://github.com/thedotmack/claude-mem) | `40be934` | 30 | **gated** |
+| [mechanicianwang/skillspool-find-skill](https://github.com/mechanicianwang/skillspool-find-skill) | `af6236d` | 1 | **gated** |
+| [rebelytics/one-skill-to-rule-them-all](https://github.com/rebelytics/one-skill-to-rule-them-all) | `7518a85` | 1 | **gated** |
+
+**Gated** means the script adds `disable-model-invocation: true`, the same mechanism the design
+sets above use: the skill is installed and reachable by name, but never fires on a description
+match. The reasons are structural, not taste. OmniRoute's 47 are operating instructions for an
+LLM-router product — API keys, tunnels, cloud sync, webhooks — and this repo's hard invariants say
+secrets live only in `.env`, are never printed, and that nothing routes around a failing check;
+skills coaching an agent through key handling should not self-trigger here. graphify clones repos,
+runs Whisper and pushes to Neo4j/FalkorDB (the `tastemaker` class: network-reaching tooling, run
+deliberately). claude-mem changes how context is carried between sessions, which is a decision to
+make on purpose. The two skill-routing meta-skills would be competing for the very selection they
+arbitrate.
+
+**The count is the real cost.** All nine is 149 skills on top of the ~40 above — about 190
+auto-triggering descriptions competing for every match, including this repo's own `steward` and
+`babysit`. Skill selection degrades as that number grows; CORE is 69 and is the recommended
+starting point.
