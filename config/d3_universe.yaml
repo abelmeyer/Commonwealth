@@ -13,8 +13,21 @@
 # This file is the versioned source of truth; expand via a reviewed change.
 
 series:
+  # Economic data families (D-002's original scope).
   - KXCPIYOY      # CPI year-over-year
   - KXFED         # Fed funds target rate at next FOMC
   - KXPAYROLLS    # Nonfarm payrolls
   - KXU3          # Unemployment rate (U-3)
   - KXGDP         # GDP growth
+
+  # 15-minute crypto up/down binaries (D-161 widens D-002's ECONOMIC-only
+  # scope). A fresh pair opens every quarter hour and settles when the window
+  # closes, so these produce ~96 resolved contracts per series per day — and
+  # RULES §1 makes D3 natively out-of-sample, because every contract resolving
+  # after a forecast's registration timestamp is already OOS. That is the
+  # fastest honest evidence in the project, which is why the tape starts now
+  # and the hypothesis is written while it accumulates. RECORDING ONLY: no
+  # tribute is registered against these, and nothing trades them.
+  - KXBTC15M      # Bitcoin, 15-minute
+  - KXETH15M      # Ethereum, 15-minute
+  - KXSOL15M      # Solana, 15-minute
