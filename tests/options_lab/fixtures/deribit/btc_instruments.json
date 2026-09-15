@@ -1,0 +1,146 @@
+[
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "BTC-1-46000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 46000.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "BTC-1-51500-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 51500.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "BTC-1-58000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 58000.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "BTC-1-65000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 65000.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "BTC-1-73000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 73000.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "BTC-1-82000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 82000.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "BTC-1-92000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 92000.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "BTC-1-92500-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 92500.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "BTC-2-47000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 47000.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "BTC-2-52500-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 52500.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "BTC-2-59000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 59000.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "BTC-2-66500-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 66500.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "BTC-2-74500-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 74500.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "BTC-2-84000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 84000.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "BTC-2-94500-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 94500.0
+  },
+  {
+    "currency": "BTC",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "BTC-2-95000-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 95000.0
+  }
+]
