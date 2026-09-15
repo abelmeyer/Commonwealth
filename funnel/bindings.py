@@ -172,6 +172,16 @@ class TributeBinding:
     #: store at all. Called at run time only, by ``funnel.assembly.plan`` when
     #: the caller supplied no store; free to raise ``FileNotFoundError``.
     store_factory: Optional[Callable[[], Any]] = field(default=None, repr=False)
+    # RULES §3 cost basis. ``cost_params`` maps the RESOLVED symbols to the
+    # per-asset parameters the Arena prices fills with; ``None`` means
+    # ``costs.aggregate.DEFAULT_ASSET_PARAMS`` (District 1, measured from our
+    # own tape). District 2 has no tape to measure from, so its binding names
+    # the modelled parameters here, and ``cost_basis`` is the one sentence the
+    # plan prints and the record keeps — §3 D2: "documented per run".
+    cost_params: Optional[Callable[[Sequence[str]], Mapping[str, Any]]] = field(
+        default=None, repr=False
+    )
+    cost_basis: str = ""
     #: What the manifest's ``sizing`` field names, restated so the record says
     #: what was actually run rather than only what was declared.
     sizing: str = ""
@@ -459,6 +469,11 @@ def _t0007() -> TributeBinding:
 
         return D2BarStore.from_file()
 
+    def cost_params(symbols: Sequence[str]) -> Mapping[str, Any]:
+        from districts.d2.costs import DEFAULT_D2_PARAMS
+
+        return {symbol: DEFAULT_D2_PARAMS for symbol in symbols}
+
     from districts.d2 import schemas as D2S
 
     return TributeBinding(
@@ -479,6 +494,13 @@ def _t0007() -> TributeBinding:
         strategy_factory=factory,
         schemas=D2S.SCHEMAS,
         store_factory=store,
+        cost_params=cost_params,
+        cost_basis=(
+            "District 2 modelled half-spread + sqrt-impact (RULES §3 D2) from "
+            "districts.d2.costs.DEFAULT_D2_PARAMS — labelled guesses, one set for every "
+            "name, never measured; revised only by a dated literature review, never by "
+            "a result"
+        ),
         sizing="fixed_units_draft_v1 — 1.0 unit per signal, the implementation's own default",
         notes=(
             "The universe is not a list in this file: it is every CRSP common share "

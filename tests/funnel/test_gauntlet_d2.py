@@ -157,7 +157,9 @@ def test_describe_prints_the_universe_as_a_count_and_preview(registered_t0007, t
     assert "d2_daily_bars" in text
     assert "243 cell(s)" in text
     assert "lookback     registered 5.0  ->  swept over [2, 5, 8]" in text
-    assert "2 symbol(s) with reference price UNKNOWN" in text
+    # Bars price the run from their median close (RULES §3 D2); nothing is UNKNOWN.
+    assert "reference price UNKNOWN" not in text
+    assert "median close in window" in text
 
 
 def test_a_long_universe_never_dumps_every_name_into_the_plan(
@@ -184,7 +186,10 @@ def test_a_long_universe_never_dumps_every_name_into_the_plan(
     assert "(+294 more)" in text
     assert "S0299" not in text
     assert "... and 294 more feed(s)" in text
-    assert "300 symbol(s) with reference price UNKNOWN" in text
+    # Every name is priced from its bars (RULES §3 D2) and the list stays capped.
+    assert "reference price UNKNOWN" not in text
+    assert "... and 294 more with a reference price" in text
+    assert "params (300 names): venue=ALPACA" in text
     assert len(text.splitlines()) < 80
 
 
@@ -292,3 +297,48 @@ def test_the_cli_reports_no_data_without_the_table(monkeypatch, registered_t0007
     )
     assert code == run_module.EXIT_NO_DATA
     assert "python -m districts.d2.universe_loader" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# Costs (RULES §3 D2: modelled, documented per run)
+# ---------------------------------------------------------------------------
+
+
+def test_the_d2_cost_model_prices_every_resolved_name_from_its_median_close(
+    registered_t0007, t0007_over
+):
+    """The refusal that used to stop a T-0007 run at the cost model is gone —
+    the binding names District 2's modelled parameters — and every resolved
+    name has a reference price taken from its bars' median close."""
+    p = _plan(registered_t0007)
+    model = p.cost_model()
+    assert p.binding.symbols, "the fixture universe resolves to names"
+    for symbol in p.binding.symbols:
+        assert p.reference_prices[symbol] > 0
+        bps, std = model(symbol, 10.0, 1.0, 0.5)
+        assert bps > 0 and std >= 0
+
+
+def test_the_plan_documents_the_d2_cost_basis_and_never_claims_a_measured_one(
+    registered_t0007, t0007_over
+):
+    p = _plan(registered_t0007)
+    text = p.describe()
+    assert "RULES §3 D2" in text and "DEFAULT_D2_PARAMS" in text
+    assert "venue=ALPACA" in text and "spread 3.0±2.0 bps" in text and "fees maker 0.0 / taker 0.0" in text
+    assert "median close in window" in text
+    # District 1's sentence would be false here and must not be recorded.
+    assert "recorded-L2-calibrated" not in text
+    assert "recorded-L2-calibrated" not in p.slippage_model()
+    assert "optimistic bound" in p.slippage_model()
+
+
+def test_a_name_the_cost_hook_leaves_out_is_still_refused(registered_t0007, t0007_over, monkeypatch):
+    real = BINDINGS["T-0007"]
+    partial = dataclasses.replace(
+        real, cost_params=lambda symbols: {symbols[0]: real.cost_params(symbols)[symbols[0]]}
+    )
+    monkeypatch.setitem(BINDINGS, "T-0007", partial)
+    p = _plan(registered_t0007)
+    with pytest.raises(KeyError, match="never measured or guessed"):
+        p.cost_model()
