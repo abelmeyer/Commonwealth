@@ -3250,3 +3250,384 @@ Context: the operator asked, on "T-0008 = go", whether we could "not just get th
 Choices. **(1) Its own registry and store, never the live channels.** `cornucopia/kalshi/backfill_schemas.py` holds `kalshi_trades_hist`, `kalshi_resolutions_hist` (the live contracts, reused) and `kalshi_candles` (a new contract in `recorder/schemas.py`, deliberately kept out of `SCHEMAS`); rows go to `data/arctic-backfill`, and `ArcticWriter` now takes a registry the way `MemoryStore`/`PITLoader` do (D-161). The reason is the same as D-161's: the recorder registry is what QC and the nightly audit read as the list of continuously streamed feeds, and a backfilled channel would be reported as permanently silent. **(2) The venue's clock.** On a backfilled row `known_ts` is the venue's own timestamp — the settlement instant, the trade's `created_time`, the candle's bucket end — not our receipt, because a backfill run this afternoon that stamped every row with this afternoon would make the whole history unknowable to a point-in-time read before it. Rows whose venue time is missing keep the receipt and say so in `event_ts_imputed`. The lookahead audit now covers the three backfill channels with the same three contracts plus `known_ts >= event_ts`. The stated cost: these rows carry no polling latency, so a study on them sees the venue's state up to a poll cadence before a live poller would — which is why the channels are research-only. **(3) A ledger.** ArcticDB appends; a window fetched twice doubles every row silently. Every run is recorded in `backfill-ledger.jsonl` and an overlapping window is refused (exit 64) unless `--force`. **(4) Per-market isolation and a loud exit.** Outcomes are written for every market before any per-market history is attempted, a market whose trades or candles fail is counted and named, and the exit code is 1 if any did. The CLI refuses an `--arctic-uri` that points at the recorder's live store.
 
 What it licenses: T-0008 can be *scored* against months of settled outcomes, the census's counts and spreads can be measured on months of quotes, and the eventual run has a sample. What it does not license: a **fill**. RULES §3 D3 credits a fill only "at displayed size or better", and a candle has no displayed size. A run priced from candles therefore needs a dated amendment; `docs/rules-amendment-7-draft.md` proposes one (ask close of the entry bucket + 1¢, at most one contract, hold-to-settlement tributes only, validated against our own book before graduation) and the operator decides it. Until then the backfill is data, not a cost basis. The census is not yet taught to read candles; that follows once the amendment is decided, because how a quote is read into an entry is exactly what the amendment settles.
+
+---
+
+**D-175 · 2026-09-15 · Deribit vol-surface refit: endpoint choice, IV source, honest-empty file layout**
+
+**Context.** Phase 8 (SPEC §13/§14) needed the fitting machinery in
+`options_lab/vol_surface.py` (SVI slice/surface fit + arbitrage check, tested
+only on synthetic smiles) connected to real Deribit option quotes and run as
+a daily, recorded refit. Four things needed a call with no existing precedent
+in this codebase to follow exactly: which Deribit public endpoints to poll,
+which implied-vol field to fit against, how to define and report a "dropped"
+quote, and what the honest-empty contract means for a daily fit rather than a
+poll cycle.
+
+**1. Endpoint choice: `get_instruments` + `get_book_summary_by_currency`, not
+per-instrument `get_order_book`.**
+Options considered: (a) `get_order_book` once per instrument — the only
+endpoint that actually carries `bid_iv`/`ask_iv`; (b) `get_book_summary_by_currency`
+alone, parsing strike/expiry out of its `instrument_name` string
+("BTC-8JAN27-100000-C"); (c) `get_instruments` (structured `strike`,
+`expiration_timestamp`, `option_type`) joined with `get_book_summary_by_currency`
+(bulk bid/ask/mark_iv/underlying_price) by `instrument_name`.
+Chose (c). Deribit lists 1,000+ live option instruments per currency at any
+time, so (a) would mean 1,000+ requests per currency per day against a public
+rate limit for a job that needs to run once, unattended, at 00:30 UTC — the
+pacing/retry machinery in `options_lab/deribit.py` exists mainly to make that
+volume safe, and (c) needs it far less: two currencies × two endpoints = four
+requests total. (b) was rejected specifically because this project's own
+two-timestamp/pandera discipline exists to keep "parse a formatted string for
+structured facts" out of the data path; `get_instruments`'s numeric fields
+cost one extra request per currency and remove that fragility entirely.
+
+**2. Implied-vol source: `mark_iv`, with bid/ask used only as a liquidity
+gate.**
+The bulk `get_book_summary_by_currency` response does not carry `bid_iv`/
+`ask_iv` — only `get_order_book` does, and (1) already ruled that out on
+request volume. The only IV field available in bulk is `mark_iv`, Deribit's
+own vol mark, which is what any live Deribit vol-surface consumer reads
+regardless. `bid_price`/`ask_price` are used as a **liquidity filter** instead:
+a quote is dropped when either is missing or non-positive, even though
+`mark_iv` can still be populated on a strike with no real two-sided market — an
+IV number with no live market behind it is not evidence of where the smile
+actually sits. Every drop is counted and returned per expiry
+(`options_lab/quotes.py`'s `SliceQuoteReport`), never silently absorbed.
+
+**3. Forward: Deribit's own `underlying_price`, not spot + a funding
+assumption.**
+Each book-summary row already carries the forward Deribit computed for that
+instrument's expiry (basis-adjusted from the perpetual/index), constant
+across strikes of the same expiry. Recomputing it locally would mean
+maintaining a second funding-rate model just to disagree with Deribit's own
+number for no stated reason. The per-expiry forward is the median of the
+`underlying_price` values across that expiry's *usable* strikes (post
+liquidity-filter) — a median rather than a mean so one stray row can't move
+the whole slice's forward, though in practice every row at one expiry carries
+the same value.
+
+**4. Honest-empty semantics for a once-a-day refit.**
+The CLAUDE.md doctrine ("a day whose fetch failed is recorded as FAILED, never
+as empty/partial") was written for a continuous poller; applied here it also
+had to cover a currency whose fetch *succeeds* but leaves no expiry with
+`>= min_quotes_per_slice` (5, since raw SVI has five parameters and
+`SliceQuotes` itself refuses fewer) usable strikes — treated identically to a
+transport failure: `status: "FAILED"`, a `reason` string, no `slices` key. A
+FAILED currency never blocks the other (`run_once` fits BTC and ETH
+independently and always writes both dated records + both journal lines), and
+a FAILED currency never blocks the *record*: the dated JSON file and the
+journal line land for it exactly as for an OK currency, just with a different
+shape. `flows/vol_surface_flow.py`'s `_main()` exit code mirrors the
+day's aggregate `ok` (all currencies OK → 0, any FAILED → 1) rather than
+"the script ran without crashing" — matching `flows/qc_flow.py`'s existing
+convention (exit code = report health, not process health) so a bad Deribit
+day shows up as a failed systemd unit rather than a silent green run. Verified
+by hand against the real (network-denied, sandboxed) endpoint: the module logs
+the transport failure once per currency, writes two honest FAILED records plus
+two FAILED journal lines, and exits 1 — no traceback, no partial file.
+
+**Left open, deliberately (not this track's to decide):**
+
+1. *Journal growth.* `data/vol_surface/journal.jsonl` is append-only forever;
+   no rotation/retention policy exists yet. At two lines a day this is not
+   urgent, but whoever wires monitoring around it should know it grows
+   without bound.
+2. *`min_quotes_per_slice` = 5 is a floor, not a tuned choice.* It is the
+   minimum raw SVI can be fit from at all (`SliceQuotes` already enforces this
+   independently); a stricter liquidity bar (e.g. requiring quotes on both
+   sides of the forward) is a methodology call for whoever consumes the
+   fitted surface downstream, not this plumbing track.
+3. *Currency set* is `("BTC", "ETH")` via `VolSurfaceConfig.currencies`
+   (overridable from `.env`); no other Deribit-listed currency was in scope
+   per the charter.
+4. The research questions explicitly out of scope for this track (variance
+   risk premium, skew vs. funding, wiring the fitted surface into the
+   Observatory) are untouched — this track only gets real quotes into the
+   existing fitter and records the result.
+
+Tests: 27 new (`tests/options_lab/test_deribit.py`: 11, `test_quotes.py`: 9,
+`tests/flows/test_vol_surface_flow.py`: 7), all against committed fixtures
+under `tests/options_lab/fixtures/deribit/` — no network in any test. Full
+`tests/options_lab/` + `tests/flows/` suites: run by hand in a fresh venv
+against `requirements-dev.txt` + `requirements-optionslab.txt` (this
+environment has no persistent CI to report from) — all green, no regressions,
+only the pre-existing exercise-boundary skips in
+`test_implied_vol.py`/`test_quantlib_validation_grid.py` (unrelated to this
+track). `tests/flows/test_invariants.py` passes unchanged; this module is not
+yet listed in that test's `FLOWS_MODULES` tuple (a deliberate non-edit —
+`flows/__init__.py` and that test file are outside this track's charter), so
+the recorder/alert/capital/writer invariants it enforces do not yet
+mechanically cover `flows/vol_surface_flow.py`. Worth the integrator's
+attention when merging.
+
+*(Integrated from `docs/decisions-inbox/w6-vol-surface-refit.md`, worker W6, Round 17; merged as PR #151.)*
+
+---
+
+**D-176 · 2026-09-15 · The Bench review and the hourly reconciliation sweep get `python -m` entry points and standing systemd units; the charter's stated Bench cadence (00:15 UTC) is overridden by the flow's own already-tested schedule (05:00 UTC) rather than followed literally.**
+
+Context: `flows/bench_flow.py` and `flows/reconcile_flow.py` had real `run_once(...)` logic (Track AZ / the reconciliation track) but no CLI and no systemd unit, unlike the other three standing loops (`commonwealth-qc`, `commonwealth-recorder-health`, `commonwealth-warden`). This round's charter (W5, Round 17) asked for both: an entry point per flow with pydantic-settings configuration, a matching `deploy/*.{service,timer}` pair, a runbook update, and tests over fakes for the three exit paths (0 ran, 2 nothing to do, 1 failed).
+
+**Choice 1 — the CLI is a thin, separately-testable dispatcher, not inline in `_main`.** Each module gains `_run_cli(deps, ...) -> (exit_code, line)`, a pure function over already-built dependencies, plus `_main()` which does argparse + `logging.basicConfig` + `default_dependencies(<FlowConfig>())` + calls `_run_cli`. `_main` stays `# pragma: no cover` (matching `qc_flow.py`/`recorder_flow.py`'s existing convention for their systemd-only entry points) while `_run_cli` carries the tested exit-code contract, driven entirely by fakes in `tests/flows/test_bench_flow.py` / `test_reconcile_flow.py`. Considered and rejected: putting everything in `_main` and testing it via `sys.argv`/`monkeypatch.setenv` — it would work, but couples every exit-path test to the real `default_dependencies()` (and therefore to whatever `_NotBuilt` placeholder happens to be wired at the time), instead of letting the test hand `_run_cli` a `roster`/`reconciliation_source` that's empty, populated, or raising, directly.
+
+**Choice 2 — exit-code semantics.** 0 = the pass reviewed/read at least one live record (`result.artifact_status() == "live"`). 2 = `artifact_status() == "empty"` — the honest-empty state `bench_flow`/`reconcile_flow` already compute and describe in a `note` (no benched tribute; no benched tribute with a recorded shadow day yet; no pod has a reconciliation report yet). 1 = `default_dependencies()`'s `_NotBuilt` placeholder raising `NotImplementedError` on first use, or the flow's own hard-failure exception (`BenchRunError`, `ReconciliationSweepError`) — both already distinguish "nothing happened" from "we could not tell", and the CLI just maps that existing distinction onto exit codes rather than inventing a new one.
+
+**Choice 3 — a small, documented seam in `default_dependencies`, not a parallel dependency builder.** Both flows already read exactly one or two environment variables via raw `os.environ.get(...)` inside `default_dependencies()` (`BENCH_JOURNAL_PATH`, `BENCH_SLACK_WEBHOOK_URL`, `RECONCILE_SLACK_WEBHOOK_URL`). Rather than duplicate that wiring in the CLI, each module gained one pydantic-settings class (`BenchFlowConfig`, `ReconcileFlowConfig` — same `env_prefix`/`env_file=".env"`/`extra="ignore"` pattern as `cornucopia/kalshi/config.py`, verified to produce the *same* env-var names, so nothing already reading `.env` by hand needs to change) and `default_dependencies(config: Optional[...] = None)` gained one optional parameter, defaulting to reading that config itself. `flows/deploy.py` and the existing `tests/flows/test_reconcile_flow.py::test_the_production_source_is_still_the_loud_placeholder_not_a_stub` (and its bench equivalent) call `default_dependencies()` with no arguments and are unaffected — verified by running the full `tests/flows` suite (169 passed) both before and after. This is the "small, documented seam" the charter allowed against otherwise-reserved `run_once` machinery; the two functions' actual review/sweep logic was not touched.
+
+**Choice 4 — one test-file change, narrowly scoped: the `__main__` guard exemption.** Both `test_bench_flow.py` and `test_reconcile_flow.py` carry `test_..._defines_no_module_level_side_effects`, an AST walk over `tree.body` that only allows `Import`/`ImportFrom`/`FunctionDef`/`ClassDef`/`Assign`/`AnnAssign`/`Expr`/`Pass` at module level — written before either module had a CLI, so it had no reason to admit `if __name__ == "__main__":`. Rather than widen the allowed set to `ast.If` generally (which would let any top-level conditional side effect through, including one that runs at import time), a `_is_main_guard(node)` helper recognizes exactly the `__name__ == "__main__"` comparison and nothing else; every other top-level statement shape is still rejected. This is the one edit made to a test outside `tests/flows` additions for this track's own new tests, and it does not touch the invariant the test polices (no code executes at import time) — `if __name__ == "__main__":` by construction only runs under `python -m`.
+
+**Choice 5 — flagged, not resolved: the Bench timer's cadence.** The charter said "daily 00:15 UTC" for `commonwealth-bench.timer`. `flows/bench_flow.py`'s own `BENCH_LOOP.schedule` is `"0 5 * * *"` (05:00 UTC) — asserted by `tests/flows/test_bench_flow.py::test_module_declares_its_metadata` — and that exact string is already the cron `flows/deploy.py::build_deployments` wires into the (not-yet-served) Prefect deployment for this loop. The loop's own docstring states why: 05:00 is deliberately after the nightly QC audit (03:30) and the Warden sweep (04:00), so a Bench review reads data those two have already checked, mirroring the reasoning `commonwealth-warden.timer`'s own header comment gives for running after QC. Installing the systemd timer at 00:15 would run the review *before* that data is vetted, silently reintroducing the class of ordering bug D-150 exists to prevent, and would leave the Python-declared schedule and the systemd schedule disagreeing — the exact drift the qc/warden timers' header comments (D-150) warn a future editor about. **Chosen:** install `commonwealth-bench.timer` at 05:00 UTC, matching `BENCH_LOOP.schedule`, and flag the discrepancy here rather than silently picking either value. If 00:15 UTC was actually intended, that is a schedule change to `BENCH_LOOP.schedule` itself (and its test), not just to the timer file, and belongs to a session authorized to touch `flows/bench_flow.py`'s declared metadata under its own review — reconciling the two is left to the integrator. The reconciliation timer's cadence ("hourly") had no such conflict — it matches `RECONCILE_LOOP.schedule == "0 * * * *"` exactly, which is also SPEC §12's own literal requirement.
+
+**Choice 6 — log file naming.** `bench.log` / `reconcile.log` under `data/`, per the charter's literal `data/<name>.log` instruction. Noted for the integrator: `commonwealth-qc.service` instead uses `data/qc_service.log` (to avoid colliding with the pre-existing `data/qc/YYYY-MM-DD.md` report directory) while `commonwealth-warden.service`/`commonwealth-recorder-health.service` do use the plain `<name>.log` form this track follows. No existing `data/bench/` or `data/reconcile/` file-vs-directory collision was found (`data/bench/` holds the shadow journal, a different path from `data/bench.log`), so the plain form was safe to use here.
+
+**What is deliberately still red today, by design.** Both `default_dependencies()`'s genuinely-unbuilt pieces — the Bench roster (lifecycle/Victors' Village status store) and the reconciliation source (venue-statement persistence, same Phase 5/7 gap `flows/allocator_flow.py` already flags) — are untouched `_NotBuilt` placeholders, exactly as `flows/bench_flow.py`/`flows/reconcile_flow.py` left them. Installing these two timers today means `commonwealth-bench.service` and `commonwealth-reconcile.service` will show `systemctl --failed` on every fire until one of those stores exists; this is documented in both `.service` files' header comments and in the runbook's new verification block, and is the intended, honest behaviour rather than a defect in this track's work — silencing it with a stub would be exactly the "plausible-looking placeholder" `flows/deploy.py`'s own docstring says these loops deliberately avoid.
+
+**Not touched, per the charter's reserved list:** `run_once`/`review_batch`/`sweep_once` logic in both flows (only `default_dependencies`'s signature gained the one optional `config` parameter described in Choice 3); `village/`, `execution/`, `allocator/`, `cornucopia/`; `RULES.md`, `SPEC.md`, `PROGRESS.md`, `DECISIONS.md`, `risk.yaml`; `.github/`.
+
+Test suite: `tests/flows` — 169 passed (up from 148 before this track; the new tests are `tests/flows/test_deploy_units.py`, the CLI/config sections added to `test_bench_flow.py` and `test_reconcile_flow.py`, and the `_is_main_guard` exemption to both files' existing side-effect tests), no regressions. Ran locally against a fresh venv (`requirements-core.txt` + `pytest`) — no live infrastructure, no network, no `arcticdb`/`prefect` installed.
+
+*(Integrated from `docs/decisions-inbox/w5-standing-flows.md`, worker W5, Round 17; merged as PR #150.)*
+
+---
+
+**D-177 · 2026-09-15 · Wire SPEC §11 factor attribution into the funnel and Capitol as a post-verdict report, never a verdict input (D-010).**
+
+Context: `factors/` (model.py, exposures.py, covariance.py, attribution.py, timeseries.py) existed
+complete and tested, but nothing in `funnel/` called it — `grep -rn "from factors" funnel/` was
+empty. Phase 7 acceptance is "factor attribution on every judged tribute" (SPEC §11, §18), and
+D-010 pre-registers the constraint that attribution is a report and can never feed back into the
+verdict.
+
+Options considered:
+1. **Run attribution inside `gamemaker.gauntlet` or fold it into `run_gauntlet`'s return value.**
+   Rejected outright — `gamemaker/` is reserved for this track and, more to the point, giving the
+   Gamemaker package any awareness of a report that exists purely to describe its own output
+   inverts the dependency D-010 requires: attribution reads the verdict, the verdict must never
+   read attribution.
+2. **Add a new `ATTRIBUTION` stage to `funnel.stages.StageName`/`STAGE_ORDER`.** Rejected. A new
+   stage would need its own PASS/FAIL/BLOCKED semantics and would appear in every stage-order
+   assertion across the test suite (`tests/funnel/test_rehearsal_walk.py` pins
+   `STAGE_ORDER` exactly). Since attribution can never gate anything, giving it stage status would
+   overstate what it is.
+3. **File the attribution artifact under the existing GAUNTLET stage, called from
+   `TributeFunnel.run()` strictly after `_stage_gauntlet` returns a `Verdict`, with the whole call
+   wrapped so no exception can reach `run()`.** Chosen. `funnel/attribution.py` is a new,
+   self-contained module; the only touch to the pipeline itself is one call inside
+   `TributeFunnel.run()` (`funnel/runner.py`, not reserved) that appends an `"attribution"`
+   `Artifact` and extends the GAUNTLET `StageResult.artifact_keys` tuple by one entry — the
+   stage's `outcome`/`summary`/`detail`, and the `Verdict`/`Disposition` computed before it runs,
+   are never touched. Pinned by
+   `tests/funnel/test_attribution_never_touches_verdict.py`: `funnel.stages.STAGE_ORDER` is
+   asserted unchanged, and an injected attribution failure (`funnel.runner.run_after_verdict`
+   monkeypatched to raise) is shown to leave the verdict, disposition and the gauntlet's own
+   recorded stage result byte-identical to a clean run — the one difference is the presence or
+   absence of the `attribution` artifact itself.
+
+Reasoning for the reuse boundary: `funnel.attribution.attribute_tribute_returns` never
+recomputes the tribute's own return series — it takes the SAME per-period array
+`gamemaker.gauntlet.SweepOutput.selected_returns` already produced. That array had no index of
+its own (`SweepOutput.returns_matrix` is a bare ndarray by design — the Gamemakers never need row
+timestamps), so a new optional field `SweepOutcome.returns_index` was added in `funnel/sweeps.py`
+(additive, defaults to `None`, populated from the sweep's own `DataFrame.index` in both
+`ArenaSweepRunner` and `MatrixSweepRunner`) purely so a report-only consumer downstream could
+recover the timestamps without re-deriving a clock. This is the one place this track touched a
+data structure rather than only adding new code.
+
+The factor-return panel itself (the K-factor series attribution regresses the tribute's returns
+against) is new computation — nothing built it before. It is assembled from whatever
+`price/volume/funding` frames the sweep already read (`TributeFunnel.sweep_runner.frames`,
+reshaped by `funnel.attribution.district1_exposure_inputs` into the per-asset PIT frames
+`factors.exposures` expects), at evaluation periods equal to the tribute's own return series
+timestamps (floored to an hourly `return_freq`), using the *most recent completed bucket* as each
+period's realized return. That periodization is this track's own choice, not `factors/`'s —
+flagged per `docs/parallel-tracks.md`'s "ambiguous architectural choice -> most conservative
+option, flag in the PR body" convention, same as `factors/exposures.py`'s own module docstring
+already flags its market-composite construction.
+
+**A structural finding, not a bug, worth recording because it determines what `factors.json` will
+show on live D1 data for some time: `factors.model.estimate_period_factor_returns` drops a row
+(an asset) the moment ANY of its factor exposures is NaN, not just the NaN factor.** D1 today
+records no funding channel (`factors.exposures.carry_exposure`'s own documented NaN case, pending
+the Kraken Derivatives US connector), so CARRY is NaN for every asset in every period, which
+means every period's cross-sectional regression currently has zero assets left after the NaN
+drop, and `estimate_factor_return_panel` raises `InsufficientDataError` before it ever reaches the
+"D1 has 3 assets vs. 4 factors" limit the package's own docstring already documents. Both facts
+compound: even once D1's universe grows past four assets, attribution will not produce a live
+result until either funding is recorded or the model is changed to drop the affected FACTOR
+column instead of the affected ASSET row when a column is globally absent. Neither change is
+made here — `factors/model.py` is untouched, D1's own honest-empty state is that attribution
+reports `ran: false` with this reason, and `funnel/attribution.py`'s module docstring and this
+track's test fixtures (`tests/funnel/test_attribution.py`) both supply their own synthetic
+`funding` series specifically so the success path is exercised at all. Flagged for whoever owns
+`factors/` next, not fixed here.
+
+**Wiring into Supabase.** `funnel.attribution.AttributionOutcome` is packaged into
+`public.verdicts.stats.attribution` at file time (`TributeFunnel._file`, `funnel/store.py`
+untouched — `stats` is already a free-form JSONB column, so no migration was needed). This is the
+same kind of extraction `dsr`/`pbo` already get out of the verdict for storage, done after
+everything is decided, and is why it does not conflict with D-010. `capitol/export/snapshots.py`'s
+new `build_factors` reads the same `public.verdicts` rows `build_verdicts` already reads
+(an independent read — no builder in this module shares a fetch, by existing convention) and
+projects `stats.attribution` per row; a verdict row with no `attribution` key (funnel halted
+before the sweep, or predates this track) is silently absent from `factors.json` rather than
+backfilled. `capitol/CONTRACT.md` bumped to v1.5 with a `factors.json` (v1.0) entry;
+`capitol/export/schemas/factors.schema.json` added; `SNAPSHOT_NAMES` extended in
+`capitol/export/runner.py` and mirrored in `tests/capitol_site/conftest.py`;
+`capitol/site/js/boot.js`'s `SNAPSHOTS` and `PAGE_NEEDS.tributes` extended; the three
+`tests/capitol_site/fixtures/*` worlds regenerated via `_generate.py` (factors reads `unavailable`
+in the unavailable world, `empty` — "no tribute has been judged yet" — in the empty and populated
+worlds, matching `verdicts.json`'s own story in each). Per-tribute factor bars (alpha, an R² bar
+reusing the existing `.bar`/`.bar-fill` CSS already used by the fill-sim page, the largest
+|loading| exposure, and a repackaged-beta chip) were added to `capitol/site/js/viewmodel.js`
+(`factors()`) and `render.js` (`factorAttributionHtml`, wired into `tributeCard`/
+`tributesSection`), with two new `capitol/site/js/rules.js` glossary entries
+("factor attribution", "repackaged beta").
+
+Tests: `tests/funnel/test_attribution.py` (unit tests on the funnel-side module — the bookkeeping
+identity from `factors.attribution` holds through the funnel's own wiring, `district1_exposure_inputs`
+reshapes without inventing, `run_after_verdict` never raises), `tests/funnel/
+test_attribution_never_touches_verdict.py` (the pin this track's brief asked for),
+`tests/capitol/test_factors_snapshot.py` (the builder's honest-empty/unavailable/live shapes,
+schema-checked), `tests/capitol_site/test_factors_render.py` (the shipped JS, run under node,
+proving the honest-empty wording, a live render, a `ran: false` render and the unavailable case
+all read distinctly on the actual page). `python tools/capitol_layout_audit.py` reports 0
+findings across all three worlds; `python -m pytest tests/lookahead -q` stays green (this track
+never touched `cornucopia/`).
+
+Status: FINAL for this track's scope. Open for the integrator: assign the D-number; the
+`factors/model.py` NaN-column finding above may warrant its own follow-up entry once someone
+picks it up.
+
+*(Integrated from `docs/decisions-inbox/w3-factor-attribution.md`, worker W3, Round 17; merged as PR #152.)*
+
+---
+
+**D-178 · 2026-09-15 · The Observatory page ships with real content today (RULES §5's tilt
+table) while its two journal-fed sections carry their own per-section status inside one `live`
+envelope, and the hysteresis reading is a stated cold-start assumption, not a live positioning
+read.**
+
+Context: `grep -rln counterfactual capitol` was empty and there was no Observatory page — SPEC
+§11's regime rotation and its mandatory dynamic-vs-static counterfactual line had nowhere to
+render, and `docs/parallel-tracks.md` chartered W4 to build one from the existing, tested logic
+in `observatory/` and `allocator/` (BUILD-ONLY on my side; I did not touch either package).
+
+**Choice 1 — one snapshot, four sub-sections, three different sources.** `observatory.json`
+reads three things that have nothing to do with each other operationally: RULES.md §5 (a
+committed file, always present in a normal checkout), `observatory.regime_journal.RegimeJournal`
+(an append-only journal nothing has written to yet), and a counterfactual journal that does not
+exist anywhere in the codebase (see Choice 3). Collapsing all three into one top-level tri-state
+status would force a false choice: RULES §5's tilt table is real, committed content today (like
+`registry.json`'s slate table), so calling the whole file `empty` or `unavailable` just because
+the regime journal is empty would misrepresent the one part of the file that has always been
+true. I followed the precedent `datasets.json` (D-154) and `cornucopia.json`'s per-feed rows
+already set: the top-level envelope answers "could RULES §5 be read at all", and `regime`,
+`hysteresis` and `counterfactual` each carry their own `status`/`note` inside a `live` file.
+**Rejected**: a single top-level status derived from the worst sub-section — it would report
+`empty` or `unavailable` for a file that, in fact, has a fully quotable, always-available tilt
+table, which is exactly the kind of over-eager collapse the honest-empty doctrine warns against
+in the other direction (making a real thing look absent, not the usual failure mode of making an
+absent thing look real).
+
+**Choice 2 — a package-import failure degrades only the journal-fed sections, never the tilt
+table.** `observatory.regime_journal` transitively imports pandas; on a machine where that
+import fails, the first version of this builder returned the whole snapshot `unavailable` and
+lost the tilt table with it. Caught this myself, in my own sandbox, which happens to lack
+network access to install `observatory/`'s dependencies (see the environment note below) — the
+same failure mode would hit any real machine with a stripped `requirements-core`. Fixed: the
+import failure now degrades `regime` and `hysteresis` to their own `unavailable` sections while
+the tilt table and the top-level `live` status stand.
+
+**Choice 3 — a counterfactual-journal path this exporter defines, not one that exists.**
+`allocator.counterfactual.compare_dynamic_vs_static` computes the walk-forward comparison on
+demand and persists nothing (confirmed: no writer, no path constant, no test fixture anywhere in
+the repo references a persisted series). The task's brief was to "make the page ready for it," so
+`capitol/export/snapshots.py` defines `COUNTERFACTUAL_JOURNAL_PATH =
+"data/allocator/counterfactual_series.jsonl"` (one JSON object per line, matching
+`DynamicVsStatic.series()`'s row shape exactly) as **this exporter's own convention** for where
+such a journal would live, and reads it if present. Today it is never present, so the section is
+honestly `empty` with a note naming the function that would need a persistence wrapper. This is a
+convention, not a commitment — the integrator or a future track may choose a different path or
+format when Track BB's optimizer actually gets a live-evidence deployment to compare against; if
+so, only `COUNTERFACTUAL_JOURNAL_PATH` and `_counterfactual_section`'s row-field list need to
+change.
+
+**Choice 4 — the hysteresis section evaluates `allocator.regime.resolve_regime` from a cold
+start, and says so.** Nothing in the repo persists the allocator's actual current positioning or
+the date of its last structural rotation — that is runtime state a live deployment would hold in
+memory or a database row, and no such deployment exists yet (the allocator ships BUILD-ONLY per
+D-095/D-037, capital-gated). So `_hysteresis_section` calls `resolve_regime` with
+`current_regime=None, last_rotation_on=None` on every export, using only the journal's own
+history. This means `eligible_for_tilt` answers "has the latest label persisted long enough on
+its own to justify an initial tilt" — the persistence half of the gate — and **cannot** answer
+the rotation-cap half (`≤ 1 structural rotation / 2 weeks`), because that check needs a
+`last_rotation_on` this system does not remember. The page and `capitol/CONTRACT.md` both say
+this plainly rather than silently answering only half the question. Flagging this explicitly for
+the integrator: if a future track adds a place to persist the allocator's live positioning (e.g.
+an allocator-side journal analogous to the regime journal), `_hysteresis_section` should read it
+instead of assuming a cold start — this is the one piece of the page that is honest today but
+structurally incomplete until that exists.
+
+**Choice 5 — a regime-journal failure reports the exception type, never the on-disk path.** The
+task brief was explicit and stricter than CONTRACT rule 6's literal text (which only forbids
+*absolute home* paths; the journal's path is a relative `data/observatory/regime_readings.jsonl`
+under the repo). `RegimeJournal.status()`'s own note embeds `self.path` for a human debugging on
+the machine that ran the export; `_regime_section` in `capitol/export/snapshots.py` instead calls
+`journal.verify()` and `journal.records()` directly and builds its own note from
+`type(exc).__name__` only, so a published snapshot never carries even a relative in-repo path.
+Not a defect in `observatory/` — `RegimeJournal`'s own path-bearing note is correct and useful
+for its actual callers (an operator's terminal); this is a stricter rule for one specific
+published artifact.
+
+**No defect found in `observatory/` or `allocator/`.** Both packages behaved exactly as their own
+docstrings and tests describe; the only friction was the absence of a counterfactual persistence
+layer, which is a known, previously-flagged scope boundary (Track BB's charter: "the dynamic-vs-
+static counterfactual series Mission Control's line consumes" — built, but never asked to persist
+it) rather than a bug.
+
+**Environment note for the integrator, not a design decision.** This sandbox's outbound network
+reaches `pypi.org` (index) but every attempt to download an actual package from
+`files.pythonhosted.org` timed out at 0 bytes after 60s, confirmed with plain `curl` independent
+of pip — so `pandas`, `pydantic`, `numpy`, and `pytest` could not be installed here, and neither
+could `playwright` (Chromium itself is preinstalled at `/opt/pw-browsers` but the Python
+`playwright` package is not). Concretely this means I could **not** run
+`python -m pytest tests/capitol tests/capitol_site tests/lookahead` or
+`python tools/capitol_layout_audit.py` in this container. What I did instead, and what I'm asking
+the integrator to confirm by actually running the suites:
+
+1. Loaded `capitol/export/local_sources.py`, `capitol/export/snapshots.py`,
+   `capitol/export/envelope.py`, and `allocator/regime.py` + `allocator/errors.py` directly via
+   `importlib.util.spec_from_file_location`, bypassing the `pydantic`-dependent
+   `capitol.export.config` and the `numpy`-dependent `allocator/__init__.py`, with small stub
+   modules standing in for `capitol.export.config`/`readers`. This let me run
+   `build_observatory` end-to-end against the real repo checkout and against a bare empty
+   directory, and validate every emitted document against `tests/capitol/_schema.py`'s validator
+   and the new `observatory.schema.json` — all passing, including CONTRACT rule 5 (no
+   measurement in an `unavailable` document) and the honest-empty/unavailable distinction.
+2. Extracted `_regime_section`, `_hysteresis_section`, and `_counterfactual_section` and ran them
+   directly against hand-built fakes (a fake journal with controllable `verify()`/`records()`
+   behaviour, synthetic `RegimeObservation` histories, and temp-file counterfactual journals) —
+   these are the same cases written up as `tests/capitol/test_observatory_snapshot.py`, and I ran
+   every one of them this way before committing the test file, so the numbers in the test file
+   (e.g. `earliest_persistence_met_date == "2026-09-14"` for a 3/5-day case starting 2026-09-12)
+   are not guesses.
+3. `node` (v22) is present and unaffected by the pip issue, and `capitol/site/js/*.js` has no
+   npm dependencies, so I ran the real shipped JavaScript directly (`tests/capitol_site/harness.js`
+   against all three fixture worlds) to render every page, including the new `observatory.html`,
+   and checked: no `undefined`/`[object Object]`/`NaN` leakage, the alert chip present everywhere,
+   no duplicate element ids, every rendered `href` passing `mirror.py`'s `safe_href`, the
+   strict-JSON `rules.js` block still parsing, and `empty` vs `unavailable` rendering
+   byte-different text (not just different statuses) on the Observatory page specifically. I could
+   not verify actual browser layout (overflow, text-size floors, phone-width behaviour) since that
+   needs `playwright`; the new CSS reuses existing, already-audited classes (`.panel`, `.trail`,
+   `.lcard`, `.chip`, `.meter`, `.clock-ring`, `.table-scroll`) almost entirely, with a handful of
+   new rules (`.obs-*`, `.cf-*`) using `max-width`/`flex-wrap`/the project's existing 1200px
+   breakpoint, but **please run `python tools/capitol_layout_audit.py` before merge** — I have not
+   been able to.
+4. I made zero changes to any file `tests/lookahead` audits (`cornucopia/`, `arena/`, or anything
+   else under lookahead's scope) — my diff is confined to `capitol/`, `tests/capitol*`,
+   `tools/capitol_layout_audit.py`. That suite is untouched by construction, not merely "probably
+   fine," but I could not run it to confirm it is still green on `main` plus this diff.
+
+*(Integrated from `docs/decisions-inbox/w4-observatory-page.md`, worker W4, Round 17; merged as PR #153 with two integrator fixes — a dotted `rows_key` for the drift guard and the Arena Map's built-pages list.)*

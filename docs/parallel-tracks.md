@@ -18,6 +18,40 @@ related: [D-048, D-050, D-037, D-046, D-113, D-116]
 > **Exception, 2026-08-10: Round 13 below is LIVE** — the operator surfaced
 > the need (visual layer, D-118) and chose the path.
 
+## Round 17 — Phase 5+ acceptance plumbing, on Sonnet (chartered 2026-09-15; CLOSED 2026-09-15)
+
+Operator instruction: "if any parallel sessions can do any of phase 5 or later do them
+immediately", with the standing budget (up to the Max plan) and the model-tiering rule below.
+Inventory first: most of Phases 5–8 already had code (`village/`, `execution/`, `factors/`,
+`observatory/`, `allocator/`, `bench/`, `options_lab/`); what was unticked was acceptance
+evidence and four pieces of wiring. Phase 5's live-execution items stay main-thread + operator
+(risk, capital, human approval — CLAUDE.md), so the four tracks were:
+
+| Track | Branch → PR | Built | Cost |
+|---|---|---|---|
+| **W3 · factor attribution on judged tributes** (Phase 7 acceptance) | `claude/w3-factor-attribution` → #152, D-177 | `funnel/attribution.py` filed after the verdict under the GAUNTLET stage (D-010 pinned by a test); `factors.json` + tribute bars in the Capitol | $14.93 |
+| **W4 · the Observatory page** (Phase 7 counterfactual line) | `claude/w4-observatory-page` → #153, D-178 | `observatory.json` (RULES §5 tilt table, regime, hysteresis, counterfactual) + `observatory.html` | $20.11 |
+| **W5 · standing units for bench + reconcile** (Phase 6/5) | `claude/w5-standing-flows` → #150, D-176 | `python -m flows.{bench,reconcile}_flow` with 0/2/1 exit codes; two unit pairs; runbook install block | $5.71 |
+| **W6 · Deribit vol-surface daily refit** (Phase 8) | `claude/w6-vol-surface-refit` → #151, D-175 | GET-only Deribit client, quote conversion, recorded daily fits, unit pair | $3.00 |
+
+**Lessons, for the next charter.**
+
+* **Sonnet is cheap per token, not per task.** W3 and W4 each used ~0.5M of a 1M context and
+  cost more than a Round 16 frontier worker; W5 and W6, scoped to one package each, cost a
+  fifth of that. Scope is the cost lever, not the model: one package, one interface, one
+  test directory per worker.
+* **A worker that could not run its suites says so — read that line before anything else.**
+  W4's final message carried "network timeout prevented local verification"; its tree had
+  two failing tests (a live snapshot without a counted collection for `meta.json`'s drift
+  guard; an Arena Map test that still listed its own page as not-yet-built). The integrator
+  runs every worker's suites in a worktree regardless of what the worker reports.
+* **The merge is what CI tests.** Four PRs landed on `main` between the workers' fork point
+  and their PRs; each branch was re-run locally *merged with main* before merging, which is
+  what caught nothing this time but is the only run that matters.
+* **Check-run status can lag by 20 minutes.** Two `tests` jobs read "in progress" long after
+  their logs showed completion at 22:51Z; the job-detail endpoint told the truth. Read the job
+  before calling anything a hang.
+
 ## Round 15 — wiring, in parallel (LIVE, chartered 2026-09-12)
 
 Four workers, launched together on the operator's word ("can we get some parallel runs going for
