@@ -53,6 +53,22 @@ class SnapshotContractError(ValueError):
     """A snapshot was built in a way ``capitol/CONTRACT.md`` forbids."""
 
 
+
+def declared_collection(data: "Mapping[str, Any]", rows_key: str) -> "Any":
+    """The collection a snapshot's ``rows_key`` names.
+
+    A dotted key walks nested dicts — ``"tilt_table.rows"`` is the Observatory's
+    tilt rows, which live under the block that carries their provenance. The
+    drift guard (``tests/capitol/test_drift_guard.py``) resolves the key the
+    same way, so ``meta.json``'s count is always of the collection declared.
+    """
+    node: "Any" = data
+    for part in rows_key.split("."):
+        if not isinstance(node, Mapping):
+            return None
+        node = node.get(part)
+    return node
+
 @dataclass(frozen=True)
 class Snapshot:
     """One ``data/capitol/<name>.json`` file, before serialization.
@@ -120,7 +136,7 @@ class Snapshot:
         """
         if self.status == STATUS_UNAVAILABLE or self.rows_key is None:
             return None
-        rows = self.data.get(self.rows_key)
+        rows = declared_collection(self.data, self.rows_key)
         return len(rows) if isinstance(rows, list) else None
 
     def to_object(self, provenance: "Mapping[str, Any]") -> "dict":

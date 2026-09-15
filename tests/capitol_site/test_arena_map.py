@@ -230,10 +230,11 @@ def test_the_map_is_navigation_and_every_link_is_local(populated_render):
 
 
 def test_a_zone_pointing_at_a_page_that_does_not_exist_yet_says_so(populated_render):
-    """Four zones in the fixture point at views a later round will add. A dead
+    """Three zones in the fixture point at views a later round will add
+    (the Observatory's page arrived with W4, Round 17). A dead
     link would read as a broken machine; the map states the truth instead."""
     pending = [z for z in populated_render["arena_map"]["zones"] if z["page_pending"]]
-    assert {z["id"] for z in pending} == {"bench", "cryochamber", "victors_village", "observatory"}
+    assert {z["id"] for z in pending} == {"bench", "cryochamber", "victors_village"}
     assert all(z["href"] is None for z in pending)
     markup = populated_render["pages"]["arenamap"]
     assert markup.count(mirror.RULES["no_page_yet"]) == len(pending)

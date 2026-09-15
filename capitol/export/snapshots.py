@@ -1379,6 +1379,7 @@ def build_observatory(ctx: ExportContext) -> Snapshot:
     }
     return Snapshot(
         name="observatory",
+        rows_key="tilt_table.rows",
         status=STATUS_LIVE,
         source=source,
         data=data,
