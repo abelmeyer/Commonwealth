@@ -330,6 +330,11 @@ def load_for_tribute(
                 per_feed.append(df)
                 if channel == S.CHANNEL_TRADES:
                     reference_prices[symbol] = float(df[S.PRICE].median())
+                elif S.PRICE not in df.columns and "close" in df.columns:
+                    # A bar channel (District 2 daily bars, districts.d2.schemas.CLOSE)
+                    # has no prints; the median close is what the cost model
+                    # sizes impact against (RULES §3 D2).
+                    reference_prices[symbol] = float(df["close"].median())
         if per_feed:
             frames[channel] = pd.concat(per_feed, ignore_index=True)
 
