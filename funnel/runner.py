@@ -54,6 +54,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
+import pandas as pd
+
 from audits.checklist import ChecklistReport, run_checklist
 from audits.llm_client import LlmClient as AuditLlmClient
 from cornucopia.trials import TrialRegistry
@@ -68,6 +70,7 @@ from prosecutor.llm import LlmClient as ProsecutorLlmClient
 from prosecutor.prosecutor import Prosecutor, utc_now_iso
 from prosecutor.record import ProsecutorFiling
 
+from funnel.attribution import run_after_verdict
 from funnel.disposition import (
     CryoPolicy,
     Destination,
@@ -210,6 +213,7 @@ class TributeFunnel:
         if halt is None:
             sweep = self._stage_sweep(stages, artifacts, tribute_id)
             verdict = self._stage_gauntlet(sweep, stages, artifacts, tribute_id)
+            self._file_attribution_report(sweep, stages, artifacts, tribute_id)
             filing = self._stage_prosecution(
                 tribute_id, frontmatter, verdict, sweep, audit, stages, artifacts
             )
@@ -527,6 +531,58 @@ class TributeFunnel:
             )
         )
         return verdict
+
+    # -- SPEC §11 factor attribution: a report, filed after the verdict -----
+
+    def _file_attribution_report(
+        self,
+        sweep: SweepOutcome,
+        stages: List[StageResult],
+        artifacts: List[Artifact],
+        tribute_id: str,
+    ) -> None:
+        """D-010: attribution never affects the verdict — it is filed after it.
+
+        Casts no PASSED/FAILED/BLOCKED outcome of its own and adds no
+        ``StageName``: the artifact is filed under the GAUNTLET stage that
+        already ran (same pattern as ``gamemaker.verdict`` and
+        ``gamemaker.verdict.memo``), and only that stage's ``artifact_keys``
+        is extended — its ``outcome``/``summary``/``detail`` are untouched,
+        so the verdict this stage already recorded cannot be read as
+        depending on attribution in any way
+        (``tests/funnel/test_attribution_never_touches_verdict.py``).
+        ``funnel.attribution.run_after_verdict`` never raises — a failed
+        computation still comes back as an honest ``ran=False`` artifact —
+        but this method does not trust that promise blindly either: a
+        failure while BUILDING the artifact itself is caught here too, and
+        in that one case no "attribution" key is filed at all.
+        """
+        try:
+            target_returns = pd.Series(
+                sweep.sweep_output.selected_returns, index=sweep.returns_index
+            )
+            frames = getattr(self.sweep_runner, "frames", None) or {}
+            outcome = run_after_verdict(tribute_id, target_returns, frames)
+            artifacts.append(
+                Artifact(
+                    key="attribution",
+                    kind="json",
+                    stage=StageName.GAUNTLET,
+                    payload=outcome.to_dict(),
+                    tribute_id=tribute_id,
+                )
+            )
+            for i, result in enumerate(stages):
+                if result.stage is StageName.GAUNTLET:
+                    stages[i] = replace(
+                        result, artifact_keys=result.artifact_keys + ("attribution",)
+                    )
+                    break
+        except Exception as exc:  # noqa: BLE001 - D-010: never reaches the verdict or run()
+            log.warning(
+                "factor attribution artifact for %s could not be filed: %s: %s",
+                tribute_id, type(exc).__name__, exc,
+            )
 
     # -- stage 6: SPEC §8 step 7 ---------------------------------------------
 
