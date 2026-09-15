@@ -18,7 +18,7 @@
 # installing 00:15 would run the review before QC and the Warden have
 # checked the night's data, silently reintroducing the "nobody was watching
 # the wrong number" ordering bug D-150's siblings exist to prevent. Flagged
-# for the integrator in docs/decisions-inbox/w5-standing-flows.md; change
+# for the integrator in DECISIONS.md D-176; change
 # both this file and BENCH_LOOP.schedule together if 00:15 was intended.
 #
 # Install: see commonwealth-bench.service's header comment (both files
