@@ -25,9 +25,10 @@ site does that arithmetic at render time (see ``provenance.py``).
 from __future__ import annotations
 
 import collections.abc
+import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 
@@ -1088,6 +1089,303 @@ def build_datasets(ctx: ExportContext) -> Snapshot:
     )
 
 
+# --------------------------------------------------------------------------
+# Observatory — RULES §5's tilt table, the regime reading, the hysteresis
+# gate's state, and the mandatory dynamic-vs-static counterfactual (SPEC §11
+# "Regime rotation", §14 Observatory page)
+# --------------------------------------------------------------------------
+
+#: Where a persisted counterfactual series would live, if one has ever been
+#: written. No writer for this path exists anywhere in the repo today —
+#: ``allocator.counterfactual.compare_dynamic_vs_static`` computes the
+#: walk-forward comparison on demand and persists nothing — so this constant
+#: is this builder's own convention for "ready for it" (CLAUDE.md task scope:
+#: running the regime engine and persisting a counterfactual series is a data
+#: decision, out of scope here). One line, each matching
+#: ``allocator.counterfactual.DynamicVsStatic.series()``'s row shape.
+COUNTERFACTUAL_JOURNAL_PATH = "data/allocator/counterfactual_series.jsonl"
+
+_COUNTERFACTUAL_ROW_FIELDS = (
+    "known_ts", "decision_ts", "dynamic_return", "static_return",
+    "dynamic_equity", "static_equity", "dynamic_minus_static",
+)
+
+
+def _regime_section(journal: Any) -> "dict":
+    """The latest reading from the Observatory's regime journal, or why not.
+
+    Reads ``journal.verify()`` and ``journal.records()`` directly rather than
+    the convenience ``journal.status()``, because that method's own note
+    embeds the journal's on-disk path — harmless here (a relative path under
+    the repo's gitignored ``data/``), but this snapshot is a published
+    artifact and the task's instruction is stricter than CONTRACT rule 6
+    requires: report the failure kind, never the path.
+    """
+    try:
+        verification = journal.verify()
+    except Exception as exc:  # noqa: BLE001 - "could not look" covers any failure here
+        return {
+            "status": STATUS_UNAVAILABLE,
+            "note": f"the regime journal could not be verified ({type(exc).__name__})",
+        }
+    if not verification.ok:
+        return {
+            "status": STATUS_UNAVAILABLE,
+            "note": (
+                f"the regime journal does not verify ({verification.reason}) — a record was "
+                "edited, deleted, reordered or forged after it was written"
+            ),
+        }
+    try:
+        records = journal.records()
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "status": STATUS_UNAVAILABLE,
+            "note": f"the regime journal could not be read ({type(exc).__name__})",
+        }
+    if not records:
+        return {
+            "status": STATUS_EMPTY,
+            "note": "no regime labels yet — the engine has not been run on recorded data",
+        }
+    latest = records[-1]
+    return {
+        "status": STATUS_LIVE,
+        "label": latest.label,
+        "confidence": float(latest.confidence),
+        "as_of": latest.as_of.isoformat(),
+        "known_ts": latest.known_ts.isoformat(),
+        "explanation": latest.explanation,
+    }
+
+
+def _hysteresis_section(
+    records: "Sequence[Any]", persistence_days: int, min_days_between_rotations: int
+) -> "dict":
+    """SPEC §11's hysteresis gate, evaluated over the journal's own history.
+
+    **A stated assumption, not a live read**: nothing in the repo persists the
+    allocator's actual current positioning or the date of its last structural
+    rotation — that is runtime state a live deployment would hold, and no
+    such deployment exists yet. This evaluates ``allocator.regime
+    .resolve_regime`` from a cold start (``current_regime=None,
+    last_rotation_on=None``) purely from the persistence rule, so
+    ``eligible_for_tilt`` answers "has the latest label persisted long enough
+    on its own to justify an initial tilt", never "would a live deployment
+    rotate right now" — the rotation-cap half of the gate cannot be evaluated
+    without that missing state and is reported as such.
+    """
+    base = {
+        "persistence_days_required": persistence_days,
+        "min_days_between_rotations": min_days_between_rotations,
+    }
+    if not records:
+        base["status"] = STATUS_EMPTY
+        base["note"] = "no regime readings yet, so there is nothing for the hysteresis gate to evaluate"
+        return base
+
+    from allocator.errors import PolicyError
+    from allocator.regime import HysteresisPolicy, RegimeObservation, resolve_regime
+
+    # One observation per calendar day: resolve_regime requires strictly
+    # increasing dates, and the journal's immutability discipline allows two
+    # records to share an as_of (a later, better-informed belief about the
+    # same period, regime_journal.py "Immutability discipline"). The later
+    # known_ts wins here, for display only — this builder never writes back.
+    by_day: "dict" = {}
+    for record in records:
+        by_day[record.as_of.date()] = record
+    ordered_days = sorted(by_day)
+
+    try:
+        history = tuple(
+            RegimeObservation(day, by_day[day].label, by_day[day].confidence)
+            for day in ordered_days
+        )
+        policy = HysteresisPolicy(
+            persistence_days=persistence_days,
+            min_days_between_rotations=min_days_between_rotations,
+        )
+        decision = resolve_regime(history, policy=policy)
+    except PolicyError as exc:
+        base["status"] = STATUS_UNAVAILABLE
+        base["note"] = (
+            f"the hysteresis gate could not be evaluated over the regime journal "
+            f"({type(exc).__name__})"
+        )
+        return base
+
+    base["status"] = STATUS_LIVE
+    base["days_persisted"] = decision.persisted_days
+    base["eligible_for_tilt"] = decision.rotated
+    base["reason"] = decision.reason
+    if decision.candidate_regime is not None:
+        base["candidate_regime"] = decision.candidate_regime
+    if decision.effective_regime is not None:
+        base["effective_regime"] = decision.effective_regime
+    if not decision.rotated and decision.persisted_days < persistence_days:
+        # A best-effort calendar-day estimate ASSUMING the streak continues
+        # uninterrupted from here — not a trading-calendar-exact date, and
+        # said so on the page rather than presented as a commitment.
+        remaining = persistence_days - decision.persisted_days
+        base["earliest_persistence_met_date"] = (
+            ordered_days[-1] + timedelta(days=remaining)
+        ).isoformat()
+    return base
+
+
+def _counterfactual_section(repo_root: "Path") -> "dict":
+    """SPEC §11's mandatory dynamic-vs-static line, from a persisted journal.
+
+    No such journal exists anywhere in the repo today (``allocator
+    .counterfactual`` computes the walk-forward comparison on demand and
+    keeps no record of it) — see ``COUNTERFACTUAL_JOURNAL_PATH``. Honest-empty
+    until one is written.
+    """
+    path = repo_root / COUNTERFACTUAL_JOURNAL_PATH
+    empty = {"series": []}
+    if not path.is_file():
+        return {
+            "status": STATUS_EMPTY,
+            "note": (
+                "no counterfactual journal yet — the dynamic-vs-static comparison "
+                "(allocator.counterfactual.compare_dynamic_vs_static) runs on demand from live "
+                "pod track records and nothing persists its output yet"
+            ),
+            **empty,
+        }
+    try:
+        lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        rows = [json.loads(line) for line in lines]
+    except (OSError, ValueError) as exc:
+        return {
+            "status": STATUS_UNAVAILABLE,
+            "note": f"the counterfactual journal could not be read ({type(exc).__name__})",
+            **empty,
+        }
+
+    cleaned = []
+    for row in rows:
+        if not isinstance(row, collections.abc.Mapping) or not set(_COUNTERFACTUAL_ROW_FIELDS) <= set(row):
+            return {
+                "status": STATUS_UNAVAILABLE,
+                "note": "the counterfactual journal has a malformed row (missing a required field)",
+                **empty,
+            }
+        cleaned.append({field: row[field] for field in _COUNTERFACTUAL_ROW_FIELDS})
+
+    if not cleaned:
+        return {
+            "status": STATUS_EMPTY,
+            "note": "the counterfactual journal exists and holds no rows yet",
+            **empty,
+        }
+    return {
+        "status": STATUS_LIVE,
+        "series": cleaned,
+        "gap": cleaned[-1]["dynamic_minus_static"],
+    }
+
+
+def build_observatory(ctx: ExportContext) -> Snapshot:
+    """The Observatory page: the tilt table, the regime, the hysteresis gate,
+    the counterfactual — SPEC §11 "Regime rotation" and §14 Observatory page.
+
+    The tilt table comes straight from RULES.md §5 (never retyped — its
+    numbers are pre-registration placeholders until a Phase 7 amendment, and
+    this snapshot says so rather than presenting them as final). The regime
+    reading and the hysteresis gate's state come from
+    ``observatory.regime_journal`` — empty today, since nothing has run the
+    engine on recorded data yet. The counterfactual line comes from a journal
+    that does not exist anywhere in the repo yet (see
+    ``COUNTERFACTUAL_JOURNAL_PATH``); this only makes the page ready to
+    render it the day one is written — it does not create that journal.
+    """
+    source = (
+        "RULES.md §5 (tilt table + hysteresis text); observatory.regime_journal.RegimeJournal; "
+        f"a counterfactual journal at {COUNTERFACTUAL_JOURNAL_PATH} where one exists"
+    )
+    empty_data = {
+        "tilt_table": {"rows": []},
+        "regime": {},
+        "hysteresis": {},
+        "counterfactual": {"series": []},
+    }
+    try:
+        tilt = local_sources.read_regime_tilt_table(ctx.repo_root)
+    except SourceUnavailable as exc:
+        return _unavailable("observatory", source, str(exc), empty_data)
+
+    if not tilt["rows"]:
+        return Snapshot(
+            name="observatory",
+            status=STATUS_EMPTY,
+            source=source,
+            data=empty_data,
+            note="RULES.md §5 was read and carries no tilt table rows yet",
+        )
+
+    # The tilt table above is real content read from a file that is always in
+    # the checkout, so a failure below must never blank it: `regime` and
+    # `hysteresis` degrade to their own "unavailable" sections while the tilt
+    # table and the top-level status stand — the same per-section honesty
+    # `datasets.json` (D-154) and `cornucopia.json`'s per-feed rows already
+    # practise inside one `live` envelope.
+    try:
+        from observatory.regime_journal import RegimeJournal
+    except Exception as exc:  # noqa: BLE001 - observatory/ may be uninstallable here
+        unavailable_note = (
+            f"the Observatory regime journal is not importable here ({type(exc).__name__})"
+        )
+        regime = {"status": STATUS_UNAVAILABLE, "note": unavailable_note}
+        hysteresis = {
+            "status": STATUS_UNAVAILABLE,
+            "note": unavailable_note,
+            "persistence_days_required": tilt["persistence_days_required"],
+            "min_days_between_rotations": tilt["min_days_between_rotations"],
+        }
+        records: "Sequence[Any]" = ()
+    else:
+        journal = RegimeJournal(ctx.repo_root / "data" / "observatory" / "regime_readings.jsonl")
+        regime = _regime_section(journal)
+        records = ()
+        if regime["status"] == STATUS_LIVE:
+            try:
+                records = journal.records()
+            except Exception:  # noqa: BLE001 - already reflected in `regime` above
+                records = ()
+        hysteresis = _hysteresis_section(
+            records, tilt["persistence_days_required"], tilt["min_days_between_rotations"]
+        )
+    counterfactual = _counterfactual_section(ctx.repo_root)
+
+    tilt_table: "dict" = {
+        "rows": tilt["rows"],
+        "persistence_days_required": tilt["persistence_days_required"],
+        "min_days_between_rotations": tilt["min_days_between_rotations"],
+        "max_rotations_per_window": tilt["max_rotations_per_window"],
+        "is_placeholder": tilt["is_placeholder"],
+    }
+    if tilt["hysteresis_text"]:
+        tilt_table["hysteresis_text"] = tilt["hysteresis_text"]
+    if tilt["placeholder_note"]:
+        tilt_table["placeholder_note"] = tilt["placeholder_note"]
+
+    data = {
+        "tilt_table": tilt_table,
+        "regime": regime,
+        "hysteresis": hysteresis,
+        "counterfactual": counterfactual,
+    }
+    return Snapshot(
+        name="observatory",
+        status=STATUS_LIVE,
+        source=source,
+        data=data,
+        as_of=regime.get("as_of") if regime.get("status") == STATUS_LIVE else None,
+    )
+
+
 #: Every source-fed builder, in the order the CLI reports them. ``arena_map``
 #: and ``meta`` are derived from these and are built last, by the runner.
 BUILDERS: "Sequence[Callable[[ExportContext], Snapshot]]" = (
@@ -1102,4 +1400,5 @@ BUILDERS: "Sequence[Callable[[ExportContext], Snapshot]]" = (
     build_spend,
     build_registry,
     build_datasets,
+    build_observatory,
 )

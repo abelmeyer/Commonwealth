@@ -328,6 +328,78 @@ def test_a_missing_ledger_has_no_extras(tmp_path):
         local_sources.read_ledger_extras(tmp_path)
 
 
+# --------------------------------------------------------------------------
+# RULES §5 — the regime tilt table (Observatory page)
+# --------------------------------------------------------------------------
+
+
+def test_a_missing_rulebook_has_no_tilt_table(tmp_path):
+    with pytest.raises(SourceUnavailable, match="RULES"):
+        local_sources.read_regime_tilt_table(tmp_path)
+
+
+def test_a_rulebook_with_no_section_5_is_unavailable(tmp_path):
+    (tmp_path / "RULES.md").write_text(
+        "# RULES\n\n**Status: BINDING — holdout locked 2026-01-01.**\n\n"
+        "## 4. Pre-registered hypothesis slate\n\nnothing here matters for this test.\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SourceUnavailable, match="5. Regime tilt table"):
+        local_sources.read_regime_tilt_table(tmp_path)
+
+
+def test_the_real_rulebook_quotes_its_tilt_table_verbatim(repo_root):
+    """The numbers this reads must match RULES §5's own prose exactly — this
+    reader is not allowed to retype them (CONTRACT: 'do not retype numbers')."""
+    tilt = local_sources.read_regime_tilt_table(repo_root)
+    assert tilt["rows"] == [
+        {"regime": "Risk-on / low vol", "gross": "100%", "family_tilts": "neutral"},
+        {"regime": "Stress / deleveraging", "gross": "60%",
+         "family_tilts": "carry −50%, reversal +25%"},
+        {"regime": "Chop / low trend", "gross": "85%", "family_tilts": "momentum −30%"},
+    ]
+    assert tilt["persistence_days_required"] == 5
+    assert tilt["min_days_between_rotations"] == 14
+    assert tilt["max_rotations_per_window"] == 1
+    assert tilt["is_placeholder"] is True
+    assert "placeholders" in tilt["placeholder_note"].lower()
+    assert "persist" in tilt["hysteresis_text"].lower()
+
+
+def test_a_tilt_table_missing_its_hysteresis_numbers_is_unavailable(tmp_path):
+    """A table with no persistence/rotation-cap prose must not silently borrow
+    the allocator's own defaults — that would be exactly the retyping
+    CONTRACT forbids, just done in Python instead of in the schema."""
+    (tmp_path / "RULES.md").write_text(
+        "# RULES\n\n**Status: BINDING — holdout locked 2026-01-01.**\n\n"
+        "## 5. Regime tilt table\n\n"
+        "| Regime | Gross | Family tilts |\n|---|---|---|\n"
+        "| Calm | 100% | neutral |\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SourceUnavailable, match="persistence/rotation-cap"):
+        local_sources.read_regime_tilt_table(tmp_path)
+
+
+def test_a_finalised_tilt_table_is_not_flagged_as_a_placeholder(tmp_path):
+    """The day a Phase 7 amendment removes the ⟦bracket⟧, this reader must
+    say so on its own — the flag comes from RULES.md's own text, not from a
+    guess made here."""
+    (tmp_path / "RULES.md").write_text(
+        "# RULES\n\n**Status: BINDING — holdout locked 2026-01-01.**\n\n"
+        "## 5. Regime tilt table (finalised, Amendment 9)\n\n"
+        "Regime label must persist ≥ 5 trading days before any tilt; structural "
+        "rotations ≤ 1 per 2 weeks.\n\n"
+        "| Regime | Gross | Family tilts |\n|---|---|---|\n"
+        "| Calm | 100% | neutral |\n",
+        encoding="utf-8",
+    )
+    tilt = local_sources.read_regime_tilt_table(tmp_path)
+    assert tilt["is_placeholder"] is False
+    assert tilt["placeholder_note"] == ""
+    assert tilt["rows"] == [{"regime": "Calm", "gross": "100%", "family_tilts": "neutral"}]
+
+
 def test_the_real_ledger_lists_its_rows_newest_first(repo_root):
     extras = local_sources.read_ledger_extras(repo_root)
     dates = [line["date"] for line in extras["lines"]]

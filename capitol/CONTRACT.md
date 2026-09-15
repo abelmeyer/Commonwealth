@@ -1,4 +1,4 @@
-# The Capitol snapshot contract — v1.4 (BINDING)
+# The Capitol snapshot contract — v1.5 (BINDING)
 
 *Written by the integrator 2026-08-11 so the exporter and the site can be
 built in parallel without drift. Both halves are written against THIS file.
@@ -171,6 +171,56 @@ recognisable tickers and asserts none reaches the serialised JSON. Every
 dataset restates the access line ("licensed academic — research only, never
 traded") and the holdout window RULES §1 fixes for D2 (2024-07-01 → 2026-06-30),
 which `districts/d2/wrds_source.py` refuses *before any SQL is sent*.
+
+### `observatory.json` (v1.5, 2026-09-15) — SPEC §11 regime rotation, §14 Observatory page
+`data`:
+```
+{"tilt_table": {"rows": [{"regime": str, "gross": str, "family_tilts": str}],
+                "hysteresis_text"?: str, "persistence_days_required"?: int,
+                "min_days_between_rotations"?: int, "max_rotations_per_window"?: int,
+                "is_placeholder"?: bool, "placeholder_note"?: str},
+ "regime": {"status"?: "live|empty|unavailable", "note"?: str, "label"?: str,
+            "confidence"?: num, "as_of"?: str, "known_ts"?: str, "explanation"?: str},
+ "hysteresis": {"status"?: "live|empty|unavailable", "note"?: str,
+                "persistence_days_required"?: int, "min_days_between_rotations"?: int,
+                "days_persisted"?: int, "eligible_for_tilt"?: bool, "reason"?: str,
+                "candidate_regime"?: str, "effective_regime"?: str,
+                "earliest_persistence_met_date"?: str},
+ "counterfactual": {"status"?: "live|empty|unavailable", "note"?: str,
+                     "series"?: [{"known_ts", "decision_ts", "dynamic_return", "static_return",
+                                  "dynamic_equity", "static_equity", "dynamic_minus_static"}],
+                     "gap"?: num}}
+```
+Sources: RULES.md §5 (the tilt table, parsed — never retyped — plus the persistence/rotation-cap
+numbers stated in its own prose, and the ⟦bracketed⟧ aside that marks them placeholders until a
+Phase 7 amendment); `observatory.regime_journal.RegimeJournal` for the latest reading;
+`allocator.regime.resolve_regime` for the hysteresis gate's state, evaluated over the journal's
+own history; a counterfactual journal at `data/allocator/counterfactual_series.jsonl` — a
+convention this exporter defines so the page is ready the day something writes to it, since
+`allocator.counterfactual.compare_dynamic_vs_static` computes the walk-forward comparison on
+demand today and persists nothing.
+
+**This file carries per-section status inside a `live` envelope**, the same pattern
+`datasets.json` (D-154) and `cornucopia.json`'s per-feed rows already use: the top-level
+`status` reflects whether RULES §5 itself could be read (its tilt table is real, committed
+content, always present in a normal checkout), while `regime`, `hysteresis` and
+`counterfactual` each carry their own `status`/`note` because each reads a different, currently
+-empty-or-absent journal. `empty` there means the journal was opened and holds nothing yet
+("no regime labels yet — the engine has not been run on recorded data" /
+"no counterfactual journal yet"); `unavailable` means it could not be read or verified, reported
+by **exception type only, never the path** (stricter than rule 6 requires for this file, by
+instruction). The whole snapshot is `unavailable` only when RULES.md itself cannot be read or
+§5's numbers cannot be parsed from its own text, and `empty` only when RULES.md is readable but
+its §5 table has no rows.
+
+**The hysteresis section is a stated assumption, not a live read.** Nothing in the repo persists
+the allocator's actual current positioning or the date of its last structural rotation — that is
+runtime state a live deployment would hold, and none exists yet. `eligible_for_tilt` is computed
+from a cold start (`current_regime=None, last_rotation_on=None`), so it answers "has the latest
+label persisted long enough on its own to justify an initial tilt", never "would a live
+deployment rotate right now"; the rotation-cap half of the gate cannot be evaluated without that
+missing state. `earliest_persistence_met_date` is a calendar-day estimate assuming the current
+streak continues uninterrupted — not a trading-calendar-exact date.
 
 ### `trials.json`
 `data`: `{"global_n": int, "by_scope": [{"family", "district", "n"}], "counter_of_record": "MLflow"}`

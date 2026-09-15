@@ -1,0 +1,309 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/observatory.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "SPEC §11 regime rotation + §14 Observatory page: RULES §5's tilt table (quoted verbatim, still a Phase 7 placeholder), the latest regime reading and the hysteresis gate's state from observatory.regime_journal, and the mandatory dynamic-vs-static counterfactual line from a persisted journal where one exists.",
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "counterfactual": {
+          "additionalProperties": false,
+          "properties": {
+            "gap": {
+              "type": "number"
+            },
+            "note": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "series": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "decision_ts": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "dynamic_equity": {
+                    "type": "number"
+                  },
+                  "dynamic_minus_static": {
+                    "type": "number"
+                  },
+                  "dynamic_return": {
+                    "type": "number"
+                  },
+                  "known_ts": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "static_equity": {
+                    "type": "number"
+                  },
+                  "static_return": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "known_ts",
+                  "decision_ts",
+                  "dynamic_return",
+                  "static_return",
+                  "dynamic_equity",
+                  "static_equity",
+                  "dynamic_minus_static"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "status": {
+              "enum": [
+                "live",
+                "empty",
+                "unavailable"
+              ]
+            }
+          },
+          "required": [
+            "series"
+          ],
+          "type": "object"
+        },
+        "hysteresis": {
+          "additionalProperties": false,
+          "properties": {
+            "candidate_regime": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "days_persisted": {
+              "type": "integer"
+            },
+            "earliest_persistence_met_date": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "effective_regime": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "eligible_for_tilt": {
+              "type": "boolean"
+            },
+            "min_days_between_rotations": {
+              "type": "integer"
+            },
+            "note": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "persistence_days_required": {
+              "type": "integer"
+            },
+            "reason": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "live",
+                "empty",
+                "unavailable"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "regime": {
+          "additionalProperties": false,
+          "properties": {
+            "as_of": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "confidence": {
+              "type": "number"
+            },
+            "explanation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "known_ts": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "label": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "note": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "live",
+                "empty",
+                "unavailable"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "tilt_table": {
+          "additionalProperties": false,
+          "properties": {
+            "hysteresis_text": {
+              "type": "string"
+            },
+            "is_placeholder": {
+              "type": "boolean"
+            },
+            "max_rotations_per_window": {
+              "type": "integer"
+            },
+            "min_days_between_rotations": {
+              "type": "integer"
+            },
+            "persistence_days_required": {
+              "type": "integer"
+            },
+            "placeholder_note": {
+              "type": "string"
+            },
+            "rows": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "family_tilts": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "gross": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "regime": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "regime",
+                  "gross",
+                  "family_tilts"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "rows"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tilt_table",
+        "regime",
+        "hysteresis",
+        "counterfactual"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "observatory"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "The Observatory: regime, hysteresis, tilt table, counterfactual",
+  "type": "object"
+}

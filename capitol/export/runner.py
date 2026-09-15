@@ -41,6 +41,7 @@ SNAPSHOT_NAMES: "Tuple[str, ...]" = (
     "spend",
     "registry",
     "datasets",
+    "observatory",
     "arena_map",
     "alerts",
     "meta",
