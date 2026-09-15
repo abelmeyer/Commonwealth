@@ -1046,6 +1046,32 @@ If it prints `error: Your local changes to the following files would be
 overwritten` instead, a tracked file was edited by hand on the droplet; paste
 the file names and a `git stash` block will be issued for exactly those.
 
+## Backfill Kalshi's history for the 15-minute series (D-174)
+
+The venue serves its own past — every settled market, every trade, and 1-minute
+candles with the best bid and ask — and this pulls it into a store of its own,
+`data/arctic-backfill/` (never the recorder's `data/arctic`). Run it on the
+**home node**: it needs the network and nothing else, takes a while (about two
+requests per market at the poller's pacing, ~8,600 markets per series-month), and
+records every window it fetched in `data/arctic-backfill/backfill-ledger.jsonl` so
+the same window is never fetched twice.
+
+```
+cd ~/Commonwealth && git pull --ff-only && source .venv/bin/activate && nohup python -m cornucopia.kalshi.backfill --days 30 > data/kalshi-backfill.log 2>&1 &
+```
+
+Then, any time later:
+
+```
+tail -5 ~/Commonwealth/data/kalshi-backfill.log
+```
+
+Expect `backfill window … (30 days) period=1m`, then one line per series —
+`backfill KXBTC15M: markets=N resolutions=N trades=N candles=N FAILED_markets=0` —
+and `backfill done: series=3 FAILED_markets=0`. A `FAILED_markets` above zero lists
+the tickers on `failed:` lines; paste them. `REFUSED … overlaps a fetched window`
+means it already ran for that window — nothing to do.
+
 ## Bring the tape home for a funnel run (D-172)
 
 The recorded tape lives on the droplet; the funnel, MLflow and your `.env` live
