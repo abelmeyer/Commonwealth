@@ -34,6 +34,11 @@ from typing import Any, Callable, Iterable, List, Optional, Protocol, Sequence, 
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+# Scripts in tools/ run with tools/ as sys.path[0], not the repo root — the
+# same line kalshi_count_probe.py and preflight_first_trial.py carry, so
+# `python tools/snapshot_store.py` on the droplet finds `cornucopia`.
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 DEFAULT_SRC = f"lmdb://{REPO_ROOT / 'data' / 'arctic'}"
 DEFAULT_DEST = f"lmdb://{REPO_ROOT / 'data' / 'arctic-snapshot'}"
 DEFAULT_CHUNK_HOURS = 1.0
