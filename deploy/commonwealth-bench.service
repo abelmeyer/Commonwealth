@@ -1,0 +1,38 @@
+# Commonwealth daily Bench shadow-trading review (SPEC §9, D-098) — one pass,
+# then exit. Triggered by commonwealth-bench.timer; never run this service
+# directly on a loop of its own (Type=oneshot has no restart policy — the
+# timer IS the schedule). Runs `python -m flows.bench_flow`, which delegates
+# straight through to `flows.bench_flow.run_once` (never reimplemented here)
+# — the same review `bench/` itself deliberately does not schedule
+# (bench/README.md: "no loop, no Prefect flow, no cron").
+#
+# Install (files only — nothing here runs itself):
+#   cp deploy/commonwealth-bench.service deploy/commonwealth-bench.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now commonwealth-bench.timer
+#
+# Exit code: 0 the pass reviewed at least one benched tribute with a shadow
+# record; 2 there was honestly nothing to review yet (no benched tribute, or
+# none with a shadow day recorded — the normal state before the Victors'
+# Village execution shell exists, per flows/bench_flow.py's own docstring);
+# 1 the pass failed outright — including
+# flows.bench_flow.default_dependencies's `roster` placeholder raising
+# `NotImplementedError`, which is the honest, expected result until that
+# lifecycle status store is built, not a broken unit. A failed run shows up
+# in `systemctl --failed` and journalctl in addition to the one-way Slack
+# alert bench/ sends for anything a human should look at (D-043). This unit
+# never touches the recorder process (flows/__init__.py invariant 1) and
+# cannot transition a tribute or move capital (invariant 3) — it reads
+# shadow records and files memos; a human decides every exit.
+
+[Unit]
+Description=Commonwealth daily Bench shadow-trading review (SPEC §9, D-098)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/commonwealth
+EnvironmentFile=-/opt/commonwealth/.env
+ExecStart=/opt/commonwealth/.venv/bin/python -m flows.bench_flow
+StandardOutput=append:/opt/commonwealth/data/bench.log
+StandardError=append:/opt/commonwealth/data/bench.log

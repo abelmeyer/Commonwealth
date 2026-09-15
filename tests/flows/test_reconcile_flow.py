@@ -25,10 +25,12 @@ from flows.artifacts import ArtifactStore
 from flows.reconcile_flow import (
     ARTIFACT_NAME,
     RECONCILE_LOOP,
+    ReconcileFlowConfig,
     ReconciliationSweepError,
     default_dependencies,
     run_once,
     sweep_once,
+    _run_cli,
 )
 from tests.flows.fakes import FakeAlerter, FakeArtifactSink, FakeReconciliationSource, fixed_clock
 
@@ -193,6 +195,92 @@ def test_a_failed_write_is_alerted_and_surfaced():
     assert "The reconciliation sweep NOT recorded" in [a["title"] for a in alerter.sent]
 
 
+# -- python -m flows.reconcile_flow (deploy/commonwealth-reconcile.{service,timer}) --
+
+
+def test_reconcile_flow_config_reads_the_documented_environment_variable(monkeypatch):
+    monkeypatch.setenv("RECONCILE_SLACK_WEBHOOK_URL", "https://example.invalid/hook")
+
+    config = ReconcileFlowConfig()
+
+    assert config.slack_webhook_url == "https://example.invalid/hook"
+
+
+def test_reconcile_flow_config_ignores_unrelated_environment_variables(monkeypatch):
+    monkeypatch.setenv("BENCH_SLACK_WEBHOOK_URL", "https://example.invalid/other-hook")
+    monkeypatch.delenv("RECONCILE_SLACK_WEBHOOK_URL", raising=False)
+
+    config = ReconcileFlowConfig()  # must not raise on the unrelated (extra="ignore") variable
+
+    assert config.slack_webhook_url is None
+
+
+def test_cli_reports_nothing_to_do_and_exits_2_when_no_pod_has_a_report():
+    deps = {"reconciliation_source": FakeReconciliationSource({}), "alerter": FakeAlerter(), "store": None}
+
+    code, line = _run_cli(deps)
+
+    assert code == 2
+    assert "nothing to do" in line
+    assert "no pod is trading real capital" in line
+
+
+def test_cli_runs_and_exits_0_when_at_least_one_pod_reported():
+    deps = {
+        "reconciliation_source": FakeReconciliationSource({"pod-a": CLEAN}),
+        "alerter": FakeAlerter(),
+        "store": None,
+    }
+
+    code, line = _run_cli(deps)
+
+    assert code == 0
+    assert line.startswith("reconciliation flow done:")
+    assert "1 pod report" in line
+
+
+def test_cli_exits_1_and_says_why_when_the_production_source_is_unbuilt():
+    deps = default_dependencies()
+
+    code, line = _run_cli(deps)
+
+    assert code == 1
+    assert line.startswith("reconciliation flow FAILED:")
+    assert "does not exist in this repo yet" in line
+
+
+def test_cli_exits_1_and_says_why_on_an_unreadable_report():
+    class _Malformed:
+        @property
+        def clean(self):
+            raise ValueError("truncated report")
+
+    deps = {
+        "reconciliation_source": FakeReconciliationSource({"pod-b": _Malformed()}),
+        "alerter": FakeAlerter(),
+        "store": None,
+    }
+
+    code, line = _run_cli(deps)
+
+    assert code == 1
+    assert line.startswith("reconciliation flow FAILED:")
+    assert "pod-b" in line
+
+
+def test_main_help_does_not_touch_any_real_dependency(capsys):
+    """``argparse`` is wired: ``--help`` exits 0 without calling
+    :func:`default_dependencies` (and therefore without needing a real
+    venue-statement source or Slack webhook)."""
+    import flows.reconcile_flow as reconcile_flow_module
+
+    with pytest.raises(SystemExit) as excinfo:
+        reconcile_flow_module._main(["--help"])
+
+    assert excinfo.value.code == 0
+    assert "reconciliation" in capsys.readouterr().out.lower()
+
+
 # -- what is deliberately NOT wired ------------------------------------------
 
 
@@ -238,6 +326,25 @@ def test_the_loop_cannot_halt_or_place_anything_itself():
     assert hits == [], f"flows/reconcile_flow.py calls {hits}"
 
 
+def _is_main_guard(node: ast.stmt) -> bool:
+    """``if __name__ == "__main__":`` — the one top-level ``If`` this module
+    is allowed, since it runs no code at import time and only dispatches to
+    :func:`flows.reconcile_flow._main` when executed as ``python -m
+    flows.reconcile_flow`` (the CLI ``deploy/commonwealth-reconcile.service``
+    runs)."""
+    return (
+        isinstance(node, ast.If)
+        and isinstance(node.test, ast.Compare)
+        and isinstance(node.test.left, ast.Name)
+        and node.test.left.id == "__name__"
+        and len(node.test.ops) == 1
+        and isinstance(node.test.ops[0], ast.Eq)
+        and len(node.test.comparators) == 1
+        and isinstance(node.test.comparators[0], ast.Constant)
+        and node.test.comparators[0].value == "__main__"
+    )
+
+
 def test_reconcile_flow_defines_no_module_level_side_effects():
     allowed = (
         ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef,
@@ -245,6 +352,8 @@ def test_reconcile_flow_defines_no_module_level_side_effects():
     )
     tree = ast.parse(Path("flows/reconcile_flow.py").read_text())
     for node in tree.body:
+        if _is_main_guard(node):
+            continue
         assert isinstance(node, allowed), (
             f"flows/reconcile_flow.py has a top-level {type(node).__name__} statement"
         )

@@ -1,0 +1,39 @@
+# Commonwealth hourly reconciliation sweep (SPEC §12) — one pass, then exit.
+# Triggered by commonwealth-reconcile.timer; never run this service directly
+# on a loop of its own (Type=oneshot has no restart policy — the timer IS the
+# schedule). Runs `python -m flows.reconcile_flow`, which delegates straight
+# through to `flows.reconcile_flow.run_once` (never reimplemented here).
+#
+# Install (files only — nothing here runs itself):
+#   cp deploy/commonwealth-reconcile.service deploy/commonwealth-reconcile.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now commonwealth-reconcile.timer
+#
+# Exit code: 0 the sweep read at least one pod's reconciliation report; 2
+# there was honestly nothing to reconcile yet (no pod has a report — no pod
+# is trading real capital, per flows/reconcile_flow.py's own docstring); 1
+# the sweep failed outright — including
+# flows.reconcile_flow.default_dependencies's `reconciliation_source`
+# placeholder raising `NotImplementedError` (the honest, expected result
+# until the Victors' Village execution/reconciliation persistence is built,
+# not a broken unit), or an unreadable pod report
+# (`ReconciliationSweepError`, which is never scored as clean — SPEC §12's
+# "any mismatch alerts and halts"). A failed run shows up in
+# `systemctl --failed` and journalctl in addition to the one-way Slack alert
+# flows/reconcile_flow.py sends on any halt or unreadable report (D-043).
+# This unit never touches the recorder process (flows/__init__.py invariant
+# 1) and cannot halt trading or place an order itself (invariant 3) — SPEC
+# §12's "halts new orders" is the execution shell's action, not this unit's;
+# this unit only makes a halt impossible to miss.
+
+[Unit]
+Description=Commonwealth hourly reconciliation sweep (SPEC §12)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/commonwealth
+EnvironmentFile=-/opt/commonwealth/.env
+ExecStart=/opt/commonwealth/.venv/bin/python -m flows.reconcile_flow
+StandardOutput=append:/opt/commonwealth/data/reconcile.log
+StandardError=append:/opt/commonwealth/data/reconcile.log

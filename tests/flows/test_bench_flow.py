@@ -25,9 +25,12 @@ from flows.artifacts import ArtifactStore
 from flows.bench_flow import (
     ARTIFACT_NAME,
     BENCH_LOOP,
+    BenchFlowConfig,
     BenchRunError,
+    default_dependencies,
     review_batch,
     run_once,
+    _run_cli,
 )
 from tests.flows.fakes import (
     FakeAlerter,
@@ -395,6 +398,114 @@ def test_the_rendered_report_says_what_the_loop_did_not_do():
     assert "a human decides every exit" in text
 
 
+# -- python -m flows.bench_flow (deploy/commonwealth-bench.{service,timer}) --
+
+
+def test_bench_flow_config_reads_the_documented_environment_variables(monkeypatch):
+    monkeypatch.setenv("BENCH_JOURNAL_PATH", "data/somewhere-else/shadow.jsonl")
+    monkeypatch.setenv("BENCH_SLACK_WEBHOOK_URL", "https://example.invalid/hook")
+
+    config = BenchFlowConfig()
+
+    assert str(config.journal_path) == "data/somewhere-else/shadow.jsonl"
+    assert config.slack_webhook_url == "https://example.invalid/hook"
+
+
+def test_bench_flow_config_ignores_unrelated_environment_variables(monkeypatch):
+    monkeypatch.setenv("RECONCILE_SLACK_WEBHOOK_URL", "https://example.invalid/other-hook")
+    monkeypatch.delenv("BENCH_JOURNAL_PATH", raising=False)
+
+    config = BenchFlowConfig()  # must not raise on the unrelated (extra="ignore") variable
+
+    assert str(config.journal_path) == "data/bench/shadow.jsonl"
+
+
+def test_default_dependencies_without_a_config_still_builds_the_documented_defaults():
+    """Backward compatible: ``flows.deploy.build_deployments`` calls
+    ``default_dependencies()`` with no arguments."""
+    deps = default_dependencies()
+
+    with pytest.raises(NotImplementedError):
+        deps["roster"].benched_tributes()
+    assert deps["policy"] is None
+    assert deps["alerter"] is not None and deps["store"] is not None
+
+
+def test_cli_reports_nothing_to_do_and_exits_2_when_the_bench_is_empty():
+    deps = {
+        "roster": FakeBenchRoster([]),
+        "record_source": _source(),
+        "alerter": FakeAlerter(),
+        "policy": None,
+        "store": None,
+    }
+
+    code, line = _run_cli(deps)
+
+    assert code == 2
+    assert "nothing to do" in line
+    assert "no tribute is on the Bench" in line
+
+
+def test_cli_runs_and_exits_0_when_at_least_one_tribute_has_a_shadow_record():
+    deps = {
+        "roster": FakeBenchRoster(["T-winner"]),
+        "record_source": _source(**{"T-winner": WINNING}),
+        "alerter": FakeAlerter(),
+        "policy": an_exit_policy(),
+        "store": None,
+    }
+
+    code, line = _run_cli(deps, reviewed_on="2026-09-15")
+
+    assert code == 0
+    assert line.startswith("bench flow done:")
+    assert "1 benched tribute" in line
+
+
+def test_cli_exits_1_and_says_why_when_the_production_roster_is_unbuilt():
+    """The honest state today: :func:`default_dependencies`'s roster is a
+    loud ``NotImplementedError`` placeholder (no lifecycle status store
+    exists yet), so the CLI must fail loudly rather than reporting an empty
+    Bench."""
+    deps = default_dependencies()
+
+    code, line = _run_cli(deps)
+
+    assert code == 1
+    assert line.startswith("bench flow FAILED:")
+    assert "does not exist in this repo yet" in line
+
+
+def test_cli_exits_1_and_says_why_on_an_unexpected_per_tribute_failure():
+    deps = {
+        "roster": FakeBenchRoster(["T-bug"]),
+        "record_source": FakeShadowRecordSource({}, raises_for={"T-bug": ZeroDivisionError("bug")}),
+        "alerter": FakeAlerter(),
+        "policy": an_exit_policy(),
+        "store": None,
+    }
+
+    code, line = _run_cli(deps)
+
+    assert code == 1
+    assert line.startswith("bench flow FAILED:")
+    assert "T-bug" in line
+
+
+def test_main_help_does_not_touch_any_real_dependency(capsys):
+    """``argparse`` is wired: ``--help`` exits 0 without calling
+    :func:`default_dependencies` (and therefore without needing a real
+    lifecycle store, journal, or Slack webhook)."""
+    import flows.bench_flow as bench_flow_module
+
+    with pytest.raises(SystemExit) as excinfo:
+        bench_flow_module._main(["--help"])
+
+    assert excinfo.value.code == 0
+    assert "--reviewed-on" in capsys.readouterr().out
+
+
 # -- structural proof: this loop never moves capital or transitions anything --
 
 
@@ -427,6 +538,24 @@ def test_bench_flow_module_contains_no_capital_moving_or_transitioning_calls():
     )
 
 
+def _is_main_guard(node: ast.stmt) -> bool:
+    """``if __name__ == "__main__":`` — the one top-level ``If`` this module
+    is allowed, since it runs no code at import time and only dispatches to
+    :func:`flows.bench_flow._main` when executed as ``python -m
+    flows.bench_flow`` (the CLI ``deploy/commonwealth-bench.service`` runs)."""
+    return (
+        isinstance(node, ast.If)
+        and isinstance(node.test, ast.Compare)
+        and isinstance(node.test.left, ast.Name)
+        and node.test.left.id == "__name__"
+        and len(node.test.ops) == 1
+        and isinstance(node.test.ops[0], ast.Eq)
+        and len(node.test.comparators) == 1
+        and isinstance(node.test.comparators[0], ast.Constant)
+        and node.test.comparators[0].value == "__main__"
+    )
+
+
 def test_bench_flow_defines_no_module_level_side_effects():
     allowed = (
         ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef,
@@ -434,6 +563,8 @@ def test_bench_flow_defines_no_module_level_side_effects():
     )
     tree = ast.parse(Path("flows/bench_flow.py").read_text())
     for node in tree.body:
+        if _is_main_guard(node):
+            continue
         assert isinstance(node, allowed), (
             f"flows/bench_flow.py has a top-level {type(node).__name__} statement"
         )

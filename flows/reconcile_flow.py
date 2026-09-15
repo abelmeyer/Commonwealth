@@ -42,12 +42,21 @@ halt state. Only a genuinely unexpected per-pod exception makes
 
 Alerts are one-way (``flows/__init__.py`` invariant 2) and nothing here
 touches the recorder (invariant 1).
+
+``python -m flows.reconcile_flow`` is the standing-unit entry point
+(``deploy/commonwealth-reconcile.{service,timer}``): see :func:`_main` /
+:func:`_run_cli` at the bottom of this module for the CLI and its exit-code
+contract, and :class:`ReconcileFlowConfig` for the environment it reads.
 """
 from __future__ import annotations
 
+import argparse
 import logging
 from dataclasses import dataclass, field, replace
 from typing import Any, Optional
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .allocator_flow import PodReconciliationStatus
 from .artifacts import iso_utc, persist_or_alert
@@ -55,6 +64,22 @@ from .contracts import Alerter, ArtifactSink, Clock, ReconciliationSource, utc_n
 from .skeleton import LoopMeta
 
 log = logging.getLogger("flows.reconcile")
+
+
+class ReconcileFlowConfig(BaseSettings):
+    """Runtime configuration for ``python -m flows.reconcile_flow`` — same
+    pydantic-settings pattern as ``cornucopia.kalshi.config.KalshiPollerConfig``
+    (prefix, ``.env``, unknown keys ignored). Read once at CLI/deployment-
+    definition start; every function above takes its dependencies as call
+    arguments and never reads the environment itself.
+
+    Same variable and same name :func:`default_dependencies` already read via
+    raw ``os.environ`` before this class existed.
+    """
+
+    model_config = SettingsConfigDict(env_prefix="RECONCILE_", env_file=".env", extra="ignore")
+
+    slack_webhook_url: Optional[str] = Field(default=None)
 
 RECONCILE_LOOP = LoopMeta(
     name="reconciliation-sweep",
@@ -262,7 +287,7 @@ def run_once(
     return result
 
 
-def default_dependencies():  # pragma: no cover - exercised only against real infra
+def default_dependencies(config: Optional[ReconcileFlowConfig] = None):  # pragma: no cover - exercised only against real infra
     """Production dependency bundle.
 
     The reconciliation source is the SAME genuinely-unbuilt piece
@@ -273,13 +298,17 @@ def default_dependencies():  # pragma: no cover - exercised only against real in
     reconcile cleanly, every hour, forever, and would be the most damaging
     possible lie this repo could tell about itself.
 
-    The alerter and the artifact store are real and are wired.
+    The alerter and the artifact store are real and are wired. ``config``
+    defaults to :class:`ReconcileFlowConfig` read from the environment/
+    ``.env`` — a small, documented seam so ``python -m flows.reconcile_flow``
+    (see :func:`_main`) can pass one already-parsed config object instead of
+    this function re-reading ``os.environ`` a second time.
     """
-    import os
-
     from cornucopia.recorder.alerts import SlackAlerter
 
     from .artifacts import ArtifactStore
+
+    config = config if config is not None else ReconcileFlowConfig()
 
     class _NotBuilt:
         """Raises on first use, naming exactly what has no implementation yet."""
@@ -300,7 +329,7 @@ def default_dependencies():  # pragma: no cover - exercised only against real in
             "flows.allocator_flow.default_dependencies flags; Victors' Village "
             "execution/reconciliation persistence, Phase 5/7)"
         ),
-        "alerter": SlackAlerter(os.environ.get("RECONCILE_SLACK_WEBHOOK_URL")),
+        "alerter": SlackAlerter(config.slack_webhook_url),
         "store": ArtifactStore(),
     }
 
@@ -308,3 +337,46 @@ def default_dependencies():  # pragma: no cover - exercised only against real in
 def reconcile_flow(*args, **kwargs):
     """Prefect-facing entry point — thin wrapper over :func:`run_once`."""
     return run_once(*args, **kwargs)
+
+
+def _run_cli(deps: "dict[str, Any]") -> "tuple[int, str]":
+    """Dependencies in, ``(exit code, one summary line)`` out — see
+    ``flows.bench_flow._run_cli`` for why this is kept separate from
+    :func:`_main`.
+
+    Exit 0: the hour's sweep read at least one pod's reconciliation report.
+    Exit 2: honestly nothing to do — no pod has a reconciliation report yet
+    (no pod is trading real capital). Exit 1: the sweep failed outright — an
+    unbuilt production dependency (:func:`default_dependencies`'s
+    ``reconciliation_source`` placeholder raises ``NotImplementedError``) or
+    an unreadable pod report (:class:`ReconciliationSweepError` — an
+    unreadable report is never scored as clean).
+    """
+    try:
+        result = run_once(deps["reconciliation_source"], deps["alerter"], store=deps.get("store"))
+    except (NotImplementedError, ReconciliationSweepError) as exc:
+        return 1, f"reconciliation flow FAILED: {exc}"
+
+    status, note = result.artifact_status()
+    if status == "empty":
+        return 2, f"reconciliation flow: nothing to do -- {note}"
+    return 0, f"reconciliation flow done: {result.summary()}"
+
+
+def _main(argv: Optional["list[str]"] = None) -> int:  # pragma: no cover - exercised only as a systemd ExecStart; _run_cli carries the tested logic
+    """Entry point for ``deploy/commonwealth-reconcile.service`` (see
+    ``deploy/``): one hourly reconciliation sweep, default (real)
+    dependencies built from :class:`ReconcileFlowConfig`. See
+    :func:`_run_cli` for the exit codes this returns.
+    """
+    parser = argparse.ArgumentParser(description="Hourly reconciliation sweep (SPEC §12)")
+    parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    code, line = _run_cli(default_dependencies(ReconcileFlowConfig()))
+    (log.info if code == 0 else log.error)(line)
+    return code
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(_main())
