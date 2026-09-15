@@ -1046,6 +1046,33 @@ If it prints `error: Your local changes to the following files would be
 overwritten` instead, a tracked file was edited by hand on the droplet; paste
 the file names and a `git stash` block will be issued for exactly those.
 
+## Bring the tape home for a funnel run (D-172)
+
+The recorded tape lives on the droplet; the funnel, MLflow and your `.env` live
+on the home node. This copies the tape across as a *consistent* snapshot —
+`tools/snapshot_store.py` reads the live store through ArcticDB and writes each
+feed once into a fresh store, so the copy cannot be torn by the recorder
+writing underneath it (an `rsync` of the live directory could be). Run it from
+the **home node**; the first half runs on the droplet over one `ssh` line, the
+second pulls the result down into `data/arctic-droplet/` — never over the home
+node's own `data/arctic`.
+
+`--channels trades` is what T-0002 reads and takes a minute; drop the flag to
+copy every recorded channel (Kalshi books and trades included) for a D3 study.
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && .venv/bin/python tools/snapshot_store.py --channels trades' && rsync -az --delete -e "ssh -i ~/.ssh/commonwealth" root@64.225.31.215:/opt/commonwealth/data/arctic-snapshot/ ~/Commonwealth/data/arctic-droplet/ && du -sh ~/Commonwealth/data/arctic-droplet
+```
+
+Expect one line per feed — `trades kraken.BTC-USD: copied rows=… chunks=… <first> .. <last>` —
+then `snapshot done: feeds=3 copied=3 empty=0 FAILED=0 rows=…`, then the size.
+`FAILED=1` or more means a feed could not be read; paste the line, do not proceed
+to a run on a partial tape. `NO STORE at …` means the droplet checkout is behind
+or the store path moved; paste it.
+
+The funnel then reads the copy with `--arctic-uri lmdb://$HOME/Commonwealth/data/arctic-droplet`
+(the trial #1 blocks below pass it).
+
 ## Rehearse trial #1 before you spend it (D-156)
 
 Registering T-0002 crystallizes its holdout dates at that instant and cannot be
