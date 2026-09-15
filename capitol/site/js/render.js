@@ -197,7 +197,48 @@
 
   // -------------------------------------------------------------- tributes
 
-  function tributeCard(c) {
+  /** SPEC §11 factor attribution for one tribute card: alpha vs. beta (R²),
+   * the largest exposure, and the repackaged-beta flag — or the honest
+   * reason there is nothing to show yet (D-010: a report, never a verdict
+   * input, so its absence says nothing about the verdict itself). */
+  function factorAttributionHtml(factorsVm, tributeId) {
+    if (!factorsVm || factorsVm.state === "unavailable" || factorsVm.state === "unknown") {
+      return '<div class="fa fa--unread">' + GLYPH_UNAVAILABLE + " factor attribution "
+        + esc(factorsVm ? (factorsVm.note || "could not be read") : "could not be read") + "</div>";
+    }
+    var card = factorsVm.byTribute ? factorsVm.byTribute[tributeId] : null;
+    if (!card) {
+      return '<div class="fa fa--empty"><p class="none">' + esc(MISSING)
+        + " no factor attribution yet — it runs after this tribute's verdict "
+        + "(SPEC §11). Not run is not the same as failed.</p></div>";
+    }
+    if (!card.ran) {
+      return '<div class="fa fa--empty"><p class="none">' + esc(MISSING)
+        + " factor attribution ran and could not compute a result: "
+        + esc(card.error || "no reason given") + "</p></div>";
+    }
+    var betaBar = card.r_squared_pct === null
+      ? '<span class="bar-unknown">' + esc(MISSING) + "</span>"
+      : '<span class="bar"><span class="bar-fill" style="width:' + card.r_squared_pct + '%"></span></span>';
+    var repackaged = card.is_repackaged_beta
+      ? chip("warn", "mostly known factors")
+      : chip("ok", "not dominated by known factors");
+    return '<div class="fa">'
+      + '<h4 class="card-sub">Factor attribution — ' + esc(RULES.glossary["factor attribution"] || "alpha vs. known-factor beta") + "</h4>"
+      + '<div class="fa-row"><span class="k">alpha vs. beta (R² to market/size/momentum/carry)</span>'
+      + betaBar + '<span class="v">R² ' + esc(card.r_squared) + "</span></div>"
+      + '<div class="kvs">'
+      + '<div class="kv"><span class="k">alpha (per period)</span><span class="v">' + esc(card.alpha) + "</span></div>"
+      + '<div class="kv"><span class="k">largest exposure</span><span class="v">'
+      + esc(card.largest_exposure ? card.largest_exposure.name + " (" + card.largest_exposure.value + ")" : MISSING)
+      + "</span></div>"
+      + '<div class="kv"><span class="k">periods</span><span class="v">' + esc(card.n_periods) + "</span></div>"
+      + "</div>"
+      + '<div class="fa-foot">' + repackaged + "</div>"
+      + "</div>";
+  }
+
+  function tributeCard(c, factorsVm) {
     var kills = c.kill_criteria.length
       ? c.kill_criteria.map(function (k) {
         return '<div class="kv"><span class="k">' + esc(k.k) + '</span><span class="v">'
@@ -217,6 +258,7 @@
       + "backtest, verbatim</h4>" + mech
       + '<h4 class="card-sub">Kill criteria — ' + esc(RULES.glossary["kill criteria"]) + "</h4>"
       + '<div class="kvs">' + kills + "</div>"
+      + factorAttributionHtml(factorsVm, c.id)
       + '<div class="kvs card-foot">'
       + '<div class="kv"><span class="k">holdout period</span><span class="v">'
       + esc(c.holdout_period) + "</span></div>"
@@ -229,9 +271,9 @@
       + "</article>";
   }
 
-  function tributesSection(vm) {
+  function tributesSection(vm, factorsVm) {
     var inner = vm.cards.length
-      ? '<div class="cards">' + vm.cards.map(tributeCard).join("") + "</div>"
+      ? '<div class="cards">' + vm.cards.map(function (c) { return tributeCard(c, factorsVm); }).join("") + "</div>"
       : "";
     return section("tributes", "Tribute dossiers",
       "One card per registered strategy: its mechanism verbatim, its pre-registered kill criteria, "

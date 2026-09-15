@@ -873,6 +873,16 @@ class TributeFunnel:
         sweep: Optional[SweepOutcome],
         verdict: Optional[Verdict],
     ) -> StoreReceipt:
+        stats: Dict[str, Any] = {} if verdict is None else dict(verdict.to_dict())
+        # SPEC §11 / D-010: attribution rides along in the verdict's own stats
+        # blob (a free-form JSON column — no schema change) exactly like this
+        # is already packaging dsr/pbo out of the verdict for storage. Absent
+        # whenever the "attribution" artifact was never filed (the funnel
+        # halted before the sweep) — never backfilled.
+        try:
+            stats["attribution"] = record.artifact("attribution").payload
+        except KeyError:
+            pass
         return self.config.store.file_run(
             record,
             family=family,
@@ -882,7 +892,7 @@ class TributeFunnel:
             data_end=sweep.data_end if sweep else None,
             dsr=_gate_number(verdict, "dsr", "dsr"),
             pbo=_gate_number(verdict, "pbo", "pbo"),
-            stats={} if verdict is None else verdict.to_dict(),
+            stats=stats,
         )
 
     # -- bookkeeping ----------------------------------------------------------

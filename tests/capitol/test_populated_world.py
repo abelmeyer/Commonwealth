@@ -75,6 +75,23 @@ VERDICT_ROWS = [
             {"gate": "dsr", "status": "PASS"},
             {"gate": "regimes", "status": "PASS"},
         ],
+        # SPEC §11 / D-010: funnel.attribution files this alongside the
+        # verdict, never inside it — a real ran=True shape so factors.json
+        # gets exercised in the fully populated world too.
+        "stats": {
+            "attribution": {
+                "ran": True,
+                "error": None,
+                "alpha": 0.0004,
+                "loadings": {"market": 0.82, "size": -0.11, "momentum": 0.05, "carry": None},
+                "r_squared": 0.63,
+                "factor_contribution": {"market": 0.011, "size": -0.002, "momentum": 0.001, "carry": None},
+                "residual_contribution": 0.0021,
+                "total_return": 0.0123,
+                "n_periods": 41,
+                "is_repackaged_beta": True,
+            }
+        },
     }
 ]
 

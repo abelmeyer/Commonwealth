@@ -32,8 +32,8 @@ DS_HOLDOUT = {"district": "D2", "start": "2024-07-01", "end": "2026-06-30",
               "refused_at_source": True}
 NAMES = [
     "meta", "arena_map", "cornucopia", "recorder", "tributes", "verdicts",
-    "calibration", "fillsim", "safeguards", "spend", "trials", "registry",
-    "datasets", "alerts",
+    "factors", "calibration", "fillsim", "safeguards", "spend", "trials",
+    "registry", "datasets", "alerts",
 ]
 
 ZONES = [
@@ -131,6 +131,8 @@ def empty_world():
         "acceptance clock completes", {"tributes": []})
     add("verdicts", "no verdict yet — the first gauntlet run happens after the 72h acceptance",
         {"verdicts": []})
+    add("factors", "no tribute has been judged yet — factor attribution runs after a "
+        "verdict, so there is nothing to attribute", {"factors": []})
     add("calibration", "no cost parameter has been measured yet", {"symbols": []})
     add("fillsim", "the fill-simulator validation study has not been run yet",
         {"root_cause": "", "report_path": "", "symbols": []})
@@ -160,6 +162,7 @@ def unavailable_world():
                     "droplet, and this snapshot is only truthful where the store is",
         "tributes": "tributes/ is not readable from this machine",
         "verdicts": "no Supabase credentials configured",
+        "factors": "no Supabase credentials configured",
         "calibration": "fixtures/real/ is absent, so build_calibration_report() cannot run",
         "fillsim": "tests/fillsim_validation/REPORT.md could not be read",
         "safeguards": "docs/redteam-report.md could not be read",
@@ -207,6 +210,7 @@ def unavailable_world():
             "recorder": {"feeds": []},
             "tributes": {"tributes": []},
             "verdicts": {"verdicts": []},
+            "factors": {"factors": []},
             "calibration": {"symbols": []},
             "fillsim": {"symbols": []},
             "safeguards": {"findings": [], "suites": []},
@@ -401,6 +405,10 @@ def populated_world():
     add("verdicts", "empty",
         "no verdict yet — TG-001 is registered but has not been run through the gauntlet",
         {"verdicts": []}, 0)
+    add("factors", "empty",
+        "no verdict yet — TG-001 is registered but has not been run through the gauntlet, "
+        "so there is nothing to attribute",
+        {"factors": []}, 0)
 
     cal_reason_a4 = (
         "RULES Amendment 4 (2026-08-09, DECISIONS D-104, operator-approved) authorizes adopting "
