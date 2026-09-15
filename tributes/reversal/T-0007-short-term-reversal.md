@@ -52,8 +52,8 @@ horizon: 5d
 universe: crsp_common_shares
 entry_rules: >
   On each of the asset's daily bars, the last lookback (5) sessions form
-  the formation window and the baseline_window (60) sessions before it
-  form the volume baseline. Enter only when BOTH hold: (a) the formation
+  the formation window and the 60 sessions before it form the volume
+  baseline (a fixed denominator, not a swept parameter). Enter only when BOTH hold: (a) the formation
   return is at least move_threshold (0.05) in magnitude; (b) mean volume
   over the formation window is no more than volume_ratio_max (1.0) times
   mean volume over the baseline window. On entry from flat, take the side
@@ -61,7 +61,9 @@ entry_rules: >
   tributes/reversal/short_term_reversal.py (computes on d2_daily_bars
   events only, on known_ts).
 exit_rules: >
-  Flatten after hold (5) of this asset's own subsequent sessions. The
+  Flatten after as many of this asset's own subsequent sessions as the
+  formation window is long (hold = lookback: a move that took five
+  sessions to form is faded over five). The
   holding period is counted in sessions, never in wall-clock time: a
   calendar hold on daily data spans one bar across a long weekend and
   three across a midweek stretch, which is two different holding periods
