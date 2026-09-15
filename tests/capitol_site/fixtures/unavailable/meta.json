@@ -41,6 +41,12 @@
         "status": "unavailable"
       },
       {
+        "name": "factors",
+        "note": "no Supabase credentials configured",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
         "name": "calibration",
         "note": "fixtures/real/ is absent, so build_calibration_report() cannot run",
         "rows": 0,

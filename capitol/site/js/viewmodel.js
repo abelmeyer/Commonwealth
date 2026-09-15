@@ -435,6 +435,68 @@
     };
   }
 
+  // -------------------------------------------------- factors (SPEC §11)
+
+  //: D1's four-factor slate, in the order ``factors.exposures.FACTOR_NAMES``
+  //: declares it (market, size, momentum, carry) — the only names this page
+  //: knows how to read a loading for.
+  var FACTOR_NAMES = ["market", "size", "momentum", "carry"];
+
+  /** One tribute's factor attribution card, or the honest reason there isn't one. */
+  function factorCard(raw) {
+    var f = isObject(raw) ? raw : {};
+    if (f.ran !== true) {
+      return {ran: false, error: text(f.error)};
+    }
+    var loadings = isObject(f.loadings) ? f.loadings : {};
+    var largest = null;
+    FACTOR_NAMES.forEach(function (name) {
+      var v = loadings[name];
+      if (!isNumber(v)) { return; }
+      if (largest === null || Math.abs(v) > Math.abs(largest.value)) {
+        largest = {name: name, value: v};
+      }
+    });
+    var rsq = isNumber(f.r_squared) ? Math.max(0, Math.min(1, f.r_squared)) : null;
+    return {
+      ran: true,
+      alpha: num(f.alpha, 4),
+      r_squared: num(f.r_squared, 3),
+      r_squared_pct: rsq === null ? null : Math.round(rsq * 1000) / 10,
+      is_repackaged_beta: f.is_repackaged_beta === true,
+      largest_exposure: largest
+        ? {name: largest.name, value: num(largest.value, 3)}
+        : null,
+      n_periods: count(f.n_periods)
+    };
+  }
+
+  /**
+   * SPEC §11 factor attribution (D-010: a report, never a verdict input),
+   * keyed by tribute id so ``tributesSection`` can look one up per card. A
+   * tribute id with no entry here is not "unavailable" or an error — it is
+   * simply a tribute the funnel has not filed an attribution artifact for
+   * yet (not judged, or judged before this track existed), and the renderer
+   * reads that absence honestly rather than inventing a row.
+   */
+  function factors(raw) {
+    var env = envelope(raw, "factors");
+    var rows = Array.isArray(env.data.factors) ? env.data.factors : [];
+    var byTribute = {};
+    rows.forEach(function (row) {
+      var rr = isObject(row) ? row : {};
+      var id = text(rr.tribute_id);
+      if (id === MISSING) { return; }
+      byTribute[id] = factorCard(rr);
+    });
+    return {
+      state: env.state,
+      status: statusPresentation(env.state),
+      note: env.note,
+      byTribute: byTribute
+    };
+  }
+
   // ----------------------------------------------------------- calibration
 
   function calibration(raw) {
@@ -1573,6 +1635,7 @@
     spendTile: spendTile,
     trialsTile: trialsTile,
     tributes: tributes,
+    factors: factors,
     calibration: calibration,
     fillsim: fillsim,
     safeguards: safeguards,

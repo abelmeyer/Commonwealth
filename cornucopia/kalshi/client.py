@@ -252,13 +252,53 @@ class KalshiClient:
             return payload
         return {}
 
-    def trades(self, market_ticker: str, min_ts: Optional[int] = None) -> "list[dict[str, Any]]":
-        """Trades for one market since ``min_ts`` (epoch seconds), all pages."""
+    def trades(
+        self, market_ticker: str, min_ts: Optional[int] = None, max_ts: Optional[int] = None
+    ) -> "list[dict[str, Any]]":
+        """Trades for one market in [``min_ts``, ``max_ts``] (epoch seconds), all pages.
+
+        The poller passes ``min_ts`` only (everything since the last cycle);
+        the backfill bounds both ends so one settled market's whole tape is
+        one bounded request rather than "everything since".
+        """
         trades: "list[dict[str, Any]]" = []
         cursor: Optional[str] = None
         while True:
-            page = self._get("/markets/trades", ticker=market_ticker, min_ts=min_ts, cursor=cursor)
+            page = self._get(
+                "/markets/trades", ticker=market_ticker, min_ts=min_ts, max_ts=max_ts, cursor=cursor
+            )
             trades.extend(page.get("trades") or [])
             cursor = page.get("cursor") or None
             if not cursor:
                 return trades
+
+    def candlesticks(
+        self,
+        series_ticker: str,
+        market_ticker: str,
+        start_ts: int,
+        end_ts: int,
+        period_minutes: int = 1,
+    ) -> "list[dict[str, Any]]":
+        """One market's OHLC history from the venue: bid, ask and price per bucket.
+
+        ``GET /series/{series}/markets/{ticker}/candlesticks`` with
+        ``period_interval`` in minutes (1, 60 or 1440). This is the endpoint
+        that makes a *history* of the 15-minute markets available at all — the
+        orderbook endpoint is a live snapshot with no past — and it carries the
+        top of book per bucket, not depth (D-174 says what that does and does
+        not license). The envelope key is ``candlesticks``; anything else is
+        reported once and returned empty rather than guessed at.
+        """
+        payload = self._get(
+            f"/series/{series_ticker}/markets/{market_ticker}/candlesticks",
+            start_ts=start_ts,
+            end_ts=end_ts,
+            period_interval=period_minutes,
+        )
+        if isinstance(payload, dict):
+            candles = payload.get("candlesticks")
+            if isinstance(candles, list):
+                return candles
+        _note_envelope(payload, "candlesticks")
+        return []

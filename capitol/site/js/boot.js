@@ -42,6 +42,7 @@
     "recorder",
     "tributes",
     "verdicts",
+    "factors",
     "calibration",
     "fillsim",
     "safeguards",
@@ -62,7 +63,7 @@
     ledger: ["alerts", "meta", "spend"],
     arenamap: ["alerts", "meta", "arena_map", "cornucopia"],
     cockpit: ["alerts", "meta", "cornucopia", "spend", "trials"],
-    tributes: ["alerts", "meta", "tributes"],
+    tributes: ["alerts", "meta", "tributes", "factors"],
     calibration: ["alerts", "meta", "calibration"],
     fillsim: ["alerts", "meta", "fillsim"],
     safeguards: ["alerts", "meta", "safeguards"],
@@ -177,7 +178,7 @@
       }));
     } else if (page === "tributes") {
       parts.push(guard("Tribute dossiers", function () {
-        return R.tributesSection(VM.tributes(files.tributes));
+        return R.tributesSection(VM.tributes(files.tributes), VM.factors(files.factors));
       }));
     } else if (page === "calibration") {
       parts.push(guard("The calibration decision trail", function () {

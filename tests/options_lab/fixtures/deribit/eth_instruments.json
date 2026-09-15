@@ -1,0 +1,146 @@
+[
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "ETH-1-2250-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 2250.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "ETH-1-2525-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 2525.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "ETH-1-2850-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 2850.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "ETH-1-3200-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 3200.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "ETH-1-3600-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 3600.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "ETH-1-4050-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 4050.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "ETH-1-4550-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 4550.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1806048000000,
+    "instrument_name": "ETH-1-4575-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 4575.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "ETH-2-2325-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 2325.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "ETH-2-2625-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 2625.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "ETH-2-2925-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 2925.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "ETH-2-3300-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 3300.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "ETH-2-3700-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 3700.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "ETH-2-4175-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 4175.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "ETH-2-4675-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 4675.0
+  },
+  {
+    "currency": "ETH",
+    "expiration_timestamp": 1813910400000,
+    "instrument_name": "ETH-2-4700-C",
+    "is_active": true,
+    "kind": "option",
+    "option_type": "call",
+    "strike": 4700.0
+  }
+]

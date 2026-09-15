@@ -47,6 +47,12 @@
         "status": "empty"
       },
       {
+        "name": "factors",
+        "note": "no tribute has been judged yet \u2014 factor attribution runs after a verdict, so there is nothing to attribute",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
         "name": "calibration",
         "note": "no cost parameter has been measured yet",
         "rows": 0,

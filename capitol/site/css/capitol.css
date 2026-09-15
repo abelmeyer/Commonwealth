@@ -1155,6 +1155,13 @@ body[data-page="index"] .wrap { max-width: none; padding: 0; }
 .bar { display: block; height: 14px; border: 1px solid var(--line); border-radius: 3px; background: repeating-linear-gradient(90deg, #0a0e16 0 5px, #0d121c 5px 10px); margin-top: 6px; overflow: hidden; }
 .bar-fill { display: block; height: 100%; background: var(--tone-ok); }
 .bar-unknown { font-family: var(--mono); color: var(--tone-unavailable); }
+.fa { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.fa-row { display: grid; grid-template-columns: 1fr; gap: 4px; margin-bottom: 10px; }
+.fa-row .k { color: var(--ink-faint); font-size: 12px; }
+.fa-row .v { font-family: var(--mono); font-size: 13px; }
+.fa-foot { margin-top: 8px; }
+.fa--unread, .fa--empty { color: var(--ink-dim); font-size: 13px; }
+.fa--unread { color: var(--tone-unavailable); }
 .root-cause { max-width: 74ch; color: var(--ink-dim); }
 .frame { border: 1px dashed var(--dashed); border-radius: var(--radius); padding: 40px 24px; text-align: center; }
 .frame-sub { font-family: var(--display); font-weight: 500; font-size: 18px; color: var(--ink-dim); margin: 0; }

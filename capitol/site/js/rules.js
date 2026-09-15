@@ -150,7 +150,9 @@ var CAPITOL_RULES = {
     "regime": "a named market condition (calm, a vol spike, a funding inversion...) the Observatory reads off a fixed set of measured features — never a fitted or learned guess.",
     "hysteresis": "a new regime must hold for several days, and the book may not rotate more than once every couple of weeks, so a label that flickers day to day cannot force a trade every day.",
     "walk-forward": "at each decision point the comparison sees only what was knowable then, and is scored on the period after — never on data it has already seen.",
-    "dynamic-vs-static counterfactual": "the mandatory comparison of the real, regime-aware allocator against a static equal-risk baseline that never sees a regime label. If the dynamic one adds nothing, that is the finding, and it ships."
+    "dynamic-vs-static counterfactual": "the mandatory comparison of the real, regime-aware allocator against a static equal-risk baseline that never sees a regime label. If the dynamic one adds nothing, that is the finding, and it ships.",
+    "factor attribution": "how much of a tribute's return moves with known, priced exposures (market, size, momentum, carry) versus genuinely unexplained — a report filed after the verdict, never an input to it.",
+    "repackaged beta": "a return dominated by known factor exposures rather than by anything the strategy itself found — reported when R² against the named factors is high, whatever the headline return looks like."
   },
   "empty_frames": {
     "trading": {

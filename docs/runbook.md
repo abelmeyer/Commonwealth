@@ -722,6 +722,8 @@ invariant is enforced by a test in `tests/flows/`).
 | `commonwealth-recorder-health.timer` | reads the **store** and alerts when a feed has gone quiet — the check the recorder's own process cannot make about itself | every 15 min |
 | `commonwealth-qc.timer` | the nightly audit: gaps, schema, missing feeds → `data/qc/YYYY-MM-DD.{md,json}` (and from there, the Capitol's Data page) | 03:30 UTC |
 | `commonwealth-warden.timer` | the nightly Cryochamber sweep: for every frozen tribute, does every one of its pre-registered revival conditions hold tonight? → `data/warden.log` | 04:00 UTC |
+| `commonwealth-bench.timer` | the daily Bench review: for every benched tribute, summarise its shadow-trading record and, if an `ExitPolicy` is stated, form an exit/re-promotion recommendation → `data/bench.log` | 05:00 UTC |
+| `commonwealth-reconcile.timer` | the hourly reconciliation sweep: read each pod's latest SPEC §12 report, alert within the hour on any mismatch, record the verdict → `data/reconcile.log` | hourly |
 
 The Warden runs half an hour after QC on purpose, so it judges data QC has just
 checked. It is the one unit here that can *change* something — a frozen tribute
@@ -734,11 +736,22 @@ fires (D-155). And until `WARDEN_REVIVAL_DATA_START` is set in
 than guessing how far back the re-run should reach. Everything up to that point
 still runs, so the sweep is useful before that decision is made.
 
-Run on the **home node**. Expected: three `active (waiting)` lines and the next
+Bench (05:00, after the Warden) and reconciliation (hourly) are the last two
+standing loops SPEC §16/§9/§12 call for. Neither can do anything real yet:
+`python -m flows.bench_flow` exits 1 today because the roster of currently-
+benched tributes is lifecycle state that has no store in this repo, and
+`python -m flows.reconcile_flow` exits 1 because the venue-statement source
+SPEC §12 compares against needs the Victors' Village execution shell, also not
+built. Installing them now is what makes that gap visible in
+`systemctl --failed` from day one instead of silently, the same posture as the
+other three units — see each service file's own header comment for the exact
+exit-code meanings (0 ran, 2 honestly nothing to do yet, 1 failed).
+
+Run on the **home node**. Expected: five `active (waiting)` lines and the next
 fire times.
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer deploy/commonwealth-warden.service deploy/commonwealth-warden.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now commonwealth-qc.timer commonwealth-recorder-health.timer commonwealth-warden.timer; systemctl is-active commonwealth-qc.timer; systemctl is-active commonwealth-recorder-health.timer; systemctl is-active commonwealth-warden.timer; systemctl list-timers --no-pager | head -6'
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer deploy/commonwealth-warden.service deploy/commonwealth-warden.timer deploy/commonwealth-bench.service deploy/commonwealth-bench.timer deploy/commonwealth-reconcile.service deploy/commonwealth-reconcile.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now commonwealth-qc.timer commonwealth-recorder-health.timer commonwealth-warden.timer commonwealth-bench.timer commonwealth-reconcile.timer; systemctl is-active commonwealth-qc.timer; systemctl is-active commonwealth-recorder-health.timer; systemctl is-active commonwealth-warden.timer; systemctl is-active commonwealth-bench.timer; systemctl is-active commonwealth-reconcile.timer; systemctl list-timers --no-pager | head -8'
 ```
 
 To see the first health pass without waiting 15 minutes:
@@ -752,6 +765,15 @@ with the Cryochamber empty it reports `0 evaluated` and exits 0:
 
 ```
 ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl start commonwealth-warden.service; sleep 5; tail -20 data/warden.log'
+```
+
+To see a Bench pass or a reconciliation sweep without waiting for their next
+fire time — safe to run at any time; today both are expected to fail (exit 1)
+with a `NotImplementedError` naming the still-unbuilt lifecycle store, and that
+red `systemctl status` is the correct, honest answer until it is built:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl start commonwealth-bench.service; systemctl start commonwealth-reconcile.service; sleep 5; systemctl is-active commonwealth-bench.service; systemctl is-active commonwealth-reconcile.service; tail -5 data/bench.log; tail -5 data/reconcile.log'
 ```
 
 ## The pending Supabase migrations — the "§migrations" block (B1)
@@ -1045,6 +1067,59 @@ rather than an ambiguous "maybe still starting" — read it with the
 If it prints `error: Your local changes to the following files would be
 overwritten` instead, a tracked file was edited by hand on the droplet; paste
 the file names and a `git stash` block will be issued for exactly those.
+
+## Backfill Kalshi's history for the 15-minute series (D-174)
+
+The venue serves its own past — every settled market, every trade, and 1-minute
+candles with the best bid and ask — and this pulls it into a store of its own,
+`data/arctic-backfill/` (never the recorder's `data/arctic`). Run it on the
+**home node**: it needs the network and nothing else, takes a while (about two
+requests per market at the poller's pacing, ~8,600 markets per series-month), and
+records every window it fetched in `data/arctic-backfill/backfill-ledger.jsonl` so
+the same window is never fetched twice.
+
+```
+cd ~/Commonwealth && git pull --ff-only && source .venv/bin/activate && nohup python -m cornucopia.kalshi.backfill --days 30 > data/kalshi-backfill.log 2>&1 &
+```
+
+Then, any time later:
+
+```
+tail -5 ~/Commonwealth/data/kalshi-backfill.log
+```
+
+Expect `backfill window … (30 days) period=1m`, then one line per series —
+`backfill KXBTC15M: markets=N resolutions=N trades=N candles=N FAILED_markets=0` —
+and `backfill done: series=3 FAILED_markets=0`. A `FAILED_markets` above zero lists
+the tickers on `failed:` lines; paste them. `REFUSED … overlaps a fetched window`
+means it already ran for that window — nothing to do.
+
+## Bring the tape home for a funnel run (D-172)
+
+The recorded tape lives on the droplet; the funnel, MLflow and your `.env` live
+on the home node. This copies the tape across as a *consistent* snapshot —
+`tools/snapshot_store.py` reads the live store through ArcticDB and writes each
+feed once into a fresh store, so the copy cannot be torn by the recorder
+writing underneath it (an `rsync` of the live directory could be). Run it from
+the **home node**; the first half runs on the droplet over one `ssh` line, the
+second pulls the result down into `data/arctic-droplet/` — never over the home
+node's own `data/arctic`.
+
+`--channels trades` is what T-0002 reads and takes a minute; drop the flag to
+copy every recorded channel (Kalshi books and trades included) for a D3 study.
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && .venv/bin/python tools/snapshot_store.py --channels trades' && rsync -az --delete -e "ssh -i ~/.ssh/commonwealth" root@64.225.31.215:/opt/commonwealth/data/arctic-snapshot/ ~/Commonwealth/data/arctic-droplet/ && du -sh ~/Commonwealth/data/arctic-droplet
+```
+
+Expect one line per feed — `trades kraken.BTC-USD: copied rows=… chunks=… <first> .. <last>` —
+then `snapshot done: feeds=3 copied=3 empty=0 FAILED=0 rows=…`, then the size.
+`FAILED=1` or more means a feed could not be read; paste the line, do not proceed
+to a run on a partial tape. `NO STORE at …` means the droplet checkout is behind
+or the store path moved; paste it.
+
+The funnel then reads the copy with `--arctic-uri lmdb://$HOME/Commonwealth/data/arctic-droplet`
+(the trial #1 blocks below pass it).
 
 ## Rehearse trial #1 before you spend it (D-156)
 

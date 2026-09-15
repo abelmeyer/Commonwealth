@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from costs.aggregate import DEFAULT_ASSET_PARAMS
+from cornucopia.recorder import schemas as S
 from cornucopia.trials import TrialRegistry
 from intake.manifest import ValidatedManifest, load_and_validate
 from prosecutor.dossier import CostReport
@@ -61,11 +62,17 @@ from funnel.sweeps import ArenaSweepRunner
 #: optimistic bound (``arena.spread`` reports the disagreement), it is NOT the
 #: recorded-L2 fill simulation RULES §3 names for D1, and a run must say so
 #: rather than let "recorded L2" be inferred from the cost side alone.
-SLIPPAGE_MODEL = (
-    "costs.aggregate (fees + measured spread + sqrt-impact, recorded-L2-calibrated) "
-    "with arena ImmediateFillModel — fills are the optimistic bound, not L2 queue "
+#: District 1's cost basis: parameters measured from our own recorded tape.
+D1_COST_BASIS = "costs.aggregate (fees + measured spread + sqrt-impact, recorded-L2-calibrated)"
+#: True of every district: the Arena fills at the touch, which is the optimistic bound.
+FILL_MODEL_CAVEAT = (
+    "arena ImmediateFillModel — fills are the optimistic bound, not L2 queue "
     "simulation (RULES §3 caveat, D-114)"
 )
+# The District 1 sentence, unchanged for T-0002; a binding with its own
+# ``cost_basis`` (District 2) gets its own sentence from ``RunPlan.slippage_model``,
+# because recording "recorded-L2-calibrated" against a CRSP panel would be false.
+SLIPPAGE_MODEL = f"{D1_COST_BASIS} with {FILL_MODEL_CAVEAT}"
 
 DEFAULT_STARTING_CASH = 1_000_000.0
 
@@ -261,7 +268,13 @@ class RunPlan:
         the only terms it moves are the sqrt-impact and the fee-tier lookup.
         """
         symbols = [s for s in self.binding.symbols]
-        missing = [s for s in symbols if s not in DEFAULT_ASSET_PARAMS]
+        if self.binding.cost_params is not None:
+            # The binding names its cost basis (District 2, RULES §3 D2); the
+            # refusal below still fires for any resolved name it left out.
+            params = dict(self.binding.cost_params(symbols))
+        else:
+            params = {s: DEFAULT_ASSET_PARAMS[s] for s in symbols if s in DEFAULT_ASSET_PARAMS}
+        missing = [s for s in symbols if s not in params]
         if missing:
             raise KeyError(
                 f"costs.aggregate has no calibrated parameters for {missing}; refusing "
@@ -275,9 +288,39 @@ class RunPlan:
                 "model cannot convert order size into notional without one"
             )
         return arena_cost_model(
-            {symbol: DEFAULT_ASSET_PARAMS[symbol] for symbol in symbols},
+            {symbol: params[symbol] for symbol in symbols},
             {symbol: self.reference_prices[symbol] for symbol in symbols},
         )
+
+    def slippage_model(self) -> str:
+        """The cost sentence this run records — the binding's own when it has one."""
+        if self.binding.cost_basis:
+            return f"{self.binding.cost_basis} with {FILL_MODEL_CAVEAT}"
+        return SLIPPAGE_MODEL
+
+    def cost_basis_lines(self) -> List[str]:
+        """RULES §3 D2 "documented per run": the parameter sets actually used, rendered."""
+        if self.binding.cost_params is None:
+            return []
+        symbols = list(self.binding.symbols)
+        params = self.binding.cost_params(symbols)
+        counted: Dict[str, Tuple[Any, int]] = {}
+        for symbol in symbols:
+            prm = params.get(symbol)
+            if prm is None:
+                continue
+            key = repr(prm)
+            counted[key] = (prm, counted.get(key, (prm, 0))[1] + 1)
+        lines = []
+        for prm, n in counted.values():
+            g = lambda name: getattr(prm, name, float("nan"))  # noqa: E731
+            lines.append(
+                f"  params ({n:,} name{'s' if n != 1 else ''}): venue={getattr(prm, 'venue', '?')} "
+                f"spread {g('spread_bps_median')}±{g('spread_bps_std')} bps, "
+                f"sigma_daily {g('sigma_daily')}, adv {g('adv_usd'):,.0f} USD, "
+                f"fees maker {g('maker_fee_bps')} / taker {g('taker_fee_bps')} bps"
+            )
+        return lines
 
     def sweep_runner(self) -> ArenaSweepRunner:
         """The real sweep: the declared grid, through the Arena, on this data.
@@ -316,13 +359,13 @@ class RunPlan:
         """
         params: Dict[str, Any] = {
             "git_sha": self.git.sha,
-            "costs": CostReport(net_of_costs=True, slippage_model=SLIPPAGE_MODEL),
+            "costs": CostReport(net_of_costs=True, slippage_model=self.slippage_model()),
             "extra_audit_context": {
                 "data_window": f"{self.data.window.start} .. {self.data.window.end}",
                 "n_events": self.data.n_events,
                 "planned_sweep_cells": self.planned_cells,
                 "trials_in_scope_before_run": self.trials_before,
-                "fill_model": SLIPPAGE_MODEL,
+                "fill_model": self.slippage_model(),
             },
         }
         params.update(overrides)
@@ -431,13 +474,20 @@ class RunPlan:
         )
         lines.append("")
         lines.append("COST BASIS (RULES §3)")
-        lines.append(f"  {SLIPPAGE_MODEL}")
+        lines.append(f"  {self.slippage_model()}")
+        lines.extend(self.cost_basis_lines())
+        # Trades give a median print; a bar channel (District 2) gives a median close.
+        reference_label = (
+            "median trade in window"
+            if S.CHANNEL_TRADES in (*self.binding.signal_channels, *self.binding.pricing_channels)
+            else "median close in window"
+        )
         priced = [s for s in self.binding.symbols if s in self.reference_prices]
         unpriced = [s for s in self.binding.symbols if s not in self.reference_prices]
         for symbol in priced[:UNIVERSE_PREVIEW]:
             lines.append(
                 f"  {symbol:<9} reference price {self.reference_prices[symbol]:,.2f} "
-                "USD/unit (median trade in window; sizes impact and the fee tier only)"
+                f"USD/unit ({reference_label}; sizes impact and the fee tier only)"
             )
         if len(priced) > UNIVERSE_PREVIEW:
             lines.append(f"  ... and {len(priced) - UNIVERSE_PREVIEW:,} more with a reference price")

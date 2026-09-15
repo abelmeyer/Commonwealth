@@ -1,0 +1,20 @@
+# Fires commonwealth-reconcile.service hourly. The schedule below must match
+# flows.reconcile_flow.RECONCILE_LOOP.schedule's value ("0 * * * *") —
+# systemd timers don't read Python config, so if that ever changes, update
+# this file to match by hand (same convention as commonwealth-qc.timer and
+# commonwealth-warden.timer, D-150). Hourly is SPEC §12's own requirement,
+# not a choice made here.
+#
+# Install: see commonwealth-reconcile.service's header comment (both files
+# together).
+
+[Unit]
+Description=Commonwealth hourly reconciliation sweep (SPEC §12)
+
+[Timer]
+OnCalendar=*-*-* *:00:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

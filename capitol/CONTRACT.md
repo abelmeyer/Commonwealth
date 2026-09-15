@@ -4,6 +4,8 @@
 built in parallel without drift. Both halves are written against THIS file.
 Changing it is a reviewed commit, not a unilateral edit.*
 
+*v1.5 (2026-09-15): adds `factors.json` (SPEC §11 factor attribution).*
+
 ## Rules that hold for every file
 
 1. Every snapshot is written to `data/capitol/` (gitignored) as
@@ -111,6 +113,25 @@ the exporter can also fetch this file from the droplet (`--recorder-url`).
 `data`: `{"verdicts": [{"tribute_id", "outcome", "dsr"?, "pbo"?, "raw_sharpe"?, "n_trials"?, "holdout_status", "graduation_blockers": [str], "gates": [{"gate", "spec_step": int, "status", "threshold"?, "comparison"?}]}]}`
 Gates in canonical SPEC §8 order: llm_audit, purged_cv, dsr, pbo,
 regime_splits, sensitivity, prosecutor, holdout.
+
+### `factors.json` (v1.0, 2026-09-15)
+`data`: `{"factors": [{"tribute_id", "ran": bool, "error"?, "alpha"?, "loadings"?: {"market", "size", "momentum", "carry"}, "r_squared"?, "factor_contribution"?: {"market", "size", "momentum", "carry"}, "residual_contribution"?, "total_return"?, "n_periods"?, "is_repackaged_beta"?}]}`
+Source: `supabase (read-only): public.verdicts.stats.attribution` — the same
+table `verdicts.json` reads, projecting the `attribution` object
+`funnel.attribution` (SPEC §11, D-010) files inside a verdict row's `stats`
+JSON. **D-010 is absolute: attribution is a report, never a verdict input** —
+it runs strictly after the verdict and a failure inside it can never change
+one, which is exactly why this is its own file rather than a field folded
+into `verdicts.json`: the two must be able to disagree about how many rows
+they carry (a verdict with no attribution artifact is a row in `verdicts.json`
+and simply absent from this one) without either file lying about the other.
+A verdict row is a row in `factors.json` only when the funnel actually filed
+an `attribution` artifact for it — never backfilled. `ran: false` means
+attribution genuinely ran and could not compute (its own honest-empty case,
+e.g. District 1's universe today is smaller than the four-factor slate);
+`error` names why. `status: "empty"` reads "no tribute has been judged yet",
+which is a different fact from `status: "unavailable"` ("could not read
+`public.verdicts`") — CONTRACT rule 3, same as `verdicts.json`.
 
 ### `calibration.json`
 `data`: `{"symbols": [{"symbol", "fields": [{"field", "guess"?, "measured"?, "applied"?, "status", "reason"}]}]}`

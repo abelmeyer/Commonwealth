@@ -39,6 +39,12 @@
         "status": "empty"
       },
       {
+        "name": "factors",
+        "note": "no verdict yet \u2014 TG-001 is registered but has not been run through the gauntlet, so there is nothing to attribute",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
         "name": "calibration",
         "rows": 3,
         "status": "live"

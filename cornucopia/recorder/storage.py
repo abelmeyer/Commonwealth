@@ -20,12 +20,16 @@ _LIBRARIES = tuple(S.SCHEMAS)  # one ArcticDB library per recorded channel
 class ArcticWriter:
     """Append-only writer keyed by (channel -> library, feed -> arctic symbol)."""
 
-    def __init__(self, arctic_uri: str) -> None:
+    def __init__(self, arctic_uri: str, schemas=None) -> None:
         import arcticdb  # lazy: heavy native dep, only needed to actually record
 
+        # The recorder's registry by default; a backfill passes its own
+        # (``cornucopia.kalshi.backfill_schemas``, D-174) so its channels get
+        # libraries and validation without joining the list of live feeds.
+        self._schemas = S.SCHEMAS if schemas is None else schemas
         self._arctic = arcticdb.Arctic(arctic_uri)
         self._libs = {}
-        for lib in _LIBRARIES:
+        for lib in tuple(self._schemas):
             if not self._arctic.has_library(lib):
                 self._arctic.create_library(lib)
             self._libs[lib] = self._arctic[lib]
@@ -69,7 +73,9 @@ class ArcticWriter:
         """
         if df is None or df.empty:
             return 0
-        df = S.validate(channel, df)
+        if channel not in self._schemas:
+            raise KeyError(f"unknown channel {channel!r}; expected one of {sorted(self._schemas)}")
+        df = self._schemas[channel].validate(df, lazy=True)
         lib = self._libs[channel]
         written = 0
         # A batch may mix feeds (multiple symbols); append each feed separately.

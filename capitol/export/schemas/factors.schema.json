@@ -1,0 +1,163 @@
+{
+  "$id": "https://the-trading-games.invalid/capitol/schemas/factors.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Supabase-fed (SPEC §11, D-010): the factor attribution `funnel.attribution` files alongside each judged tribute's verdict, projected from `public.verdicts.stats.attribution`. A verdict row with no attribution object is not a row in this file — attribution runs after the verdict and can fail independently of it, so its absence is not backfilled with a fabricated `ran: false`. `ran: false` here means attribution genuinely ran and reported it could not compute (e.g. an undersized D1 universe); `error` names why.",
+  "properties": {
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "factors": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "alpha": {
+                "type": "number"
+              },
+              "error": {
+                "type": "string"
+              },
+              "factor_contribution": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "is_repackaged_beta": {
+                "type": "boolean"
+              },
+              "loadings": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "n_periods": {
+                "type": "number"
+              },
+              "r_squared": {
+                "type": "number"
+              },
+              "ran": {
+                "type": "boolean"
+              },
+              "residual_contribution": {
+                "type": "number"
+              },
+              "total_return": {
+                "type": "number"
+              },
+              "tribute_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "tribute_id",
+              "ran"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "factors"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "const": "factors"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "live"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "empty"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "note"
+          ]
+        }
+      ],
+      "properties": {
+        "as_of": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "generated_at_utc": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "type": "string"
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "git_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "live",
+            "empty",
+            "unavailable"
+          ]
+        }
+      },
+      "required": [
+        "generated_at_utc",
+        "git_sha",
+        "git_dirty",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "provenance",
+    "data"
+  ],
+  "title": "SPEC §11 factor attribution",
+  "type": "object"
+}
