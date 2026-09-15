@@ -28,7 +28,7 @@ MISSING = mirror.MISSING
 
 PAGES = ("index", "trading", "testing", "research", "graveyard", "data", "ledger",
          "arenamap", "cockpit", "tributes", "calibration", "fillsim", "safeguards",
-         "gauntlet", "killwall", "glossary")
+         "observatory", "gauntlet", "killwall", "glossary")
 
 pytestmark = requires_node
 
@@ -296,6 +296,67 @@ def test_the_safeguard_board_shows_h1_closed_and_h2_open(populated_render):
     # An un-run suite is UNKNOWN — which is could-not-read, not green.
     unknown = [s for s in vm["suites"] if s["status"] == "unknown"][0]
     assert unknown["chip"]["tone"] == "unavailable"
+
+
+def test_the_observatory_tilt_table_is_flagged_a_placeholder(populated_render):
+    """RULES §5's numbers are provisional until a Phase 7 amendment — the page
+    must say so rather than presenting them as final (CONTRACT: 'the page must
+    say so')."""
+    vm = populated_render["observatory"]
+    assert vm["tilt_table"]["is_placeholder"] is True
+    assert vm["tilt_table"]["rows"][0] == {
+        "regime": "Risk-on / low vol", "gross": "100%", "family_tilts": "neutral",
+    }
+    markup = populated_render["pages"]["observatory"]
+    assert "placeholders" in markup.lower()
+    assert "Risk-on / low vol" in markup and "100%" in markup
+
+
+def test_the_observatory_shows_the_regime_and_the_hysteresis_gauge(populated_render):
+    vm = populated_render["observatory"]
+    assert vm["regime"]["label"] == "VOL SPIKE"
+    assert vm["hysteresis"]["days_persisted"] == 3
+    assert vm["hysteresis"]["eligible"] is False
+    markup = populated_render["pages"]["observatory"]
+    assert "VOL SPIKE" in markup
+    assert "3 / 5 days persisted" in markup
+    assert "NOT YET ELIGIBLE" in markup
+    assert "ELIGIBLE FOR A TILT" not in markup
+
+
+def test_the_observatory_counterfactual_can_ship_a_negative_finding(populated_render):
+    """SPEC §11: 'if dynamic adds nothing, that is the finding and it ships.'
+    The populated fixture's dynamic overlay costs a little versus static
+    equal-risk, and the page must show that plainly — never hide a losing
+    comparison."""
+    vm = populated_render["observatory"]
+    assert vm["counterfactual"]["gap"] == "-0.0030"
+    markup = populated_render["pages"]["observatory"]
+    assert "-0.0030" in markup
+    assert "cf-chart" in markup
+    assert 'class="cf-line cf-line--dynamic"' in markup
+    assert 'class="cf-line cf-line--static"' in markup
+
+
+def test_the_observatory_reads_differently_when_empty_and_when_unreadable(
+    empty_render, unavailable_render
+):
+    empty = empty_render["pages"]["observatory"]
+    unavailable = unavailable_render["pages"]["observatory"]
+    assert empty != unavailable
+    assert "AWAITING FIRST RECORD" in empty
+    assert "COULD NOT READ" not in empty
+    assert "COULD NOT READ" in unavailable
+    assert "AWAITING FIRST RECORD" not in unavailable
+    # the reason for each absence is carried through, not summarised away
+    assert "carries no" in htmllib.unescape(empty)
+    assert "RULES.md could not be read" in htmllib.unescape(unavailable)
+
+
+def test_the_observatory_glossary_terms_carry_their_explanation(populated_render):
+    markup = populated_render["pages"]["observatory"]
+    for term in ("hysteresis", "dynamic-vs-static counterfactual"):
+        assert RULES["glossary"][term] in htmllib.unescape(markup), term
 
 
 def test_a_live_page_still_shows_the_states_of_its_unlit_neighbours(populated_render):

@@ -979,3 +979,83 @@ def read_d2_universe_summary(
     if last is not None and last == last:
         summary["last_listed"] = f"{last:%Y-%m-%d}"
     return summary
+
+
+# --------------------------------------------------------------------------
+# RULES §5 — the regime tilt table (allocator hysteresis, Observatory page)
+# --------------------------------------------------------------------------
+
+_REGIME_TABLE_HEADER = re.compile(r"^##\s+5\.\s+Regime tilt table[^\n]*\n", re.MULTILINE)
+#: RULES.md's own prose states the persistence and rotation-cap numbers in
+#: words, not just in ``allocator.regime``'s defaults — this reads THAT text
+#: rather than importing the allocator's constants, so a RULES amendment that
+#: changes either number is picked up without anyone touching this file, and
+#: so the page can never show a number the pre-registration document itself
+#: does not say (CONTRACT: "quoted from RULES.md's own text ... do not retype
+#: numbers").
+_PERSISTENCE_DAYS = re.compile(r"persist\s*≥\s*(\d+)\s*trading days")
+_ROTATION_CAP = re.compile(r"structural\s+rotations?\s*≤\s*(\d+)\s*(?:/|per)\s*(\d+)\s*weeks?")
+#: The bracketed aside RULES §5 uses to mark its own numbers provisional.
+_PLACEHOLDER_MARK = re.compile(r"⟦([^⟧]*)⟧")
+
+
+def read_regime_tilt_table(repo_root: "Path", filename: str = "RULES.md") -> "dict":
+    """RULES §5, as data: the tilt table rows, verbatim, plus the hysteresis text.
+
+    Every cell is carried exactly as written — a retyped "100%" that drifts
+    from a later amendment would be a second, silently divergent copy of a
+    pre-registered number. ``is_placeholder`` and ``placeholder_note`` come
+    from RULES §5's own bracketed aside (``⟦Numbers finalized at Phase 7
+    start via amendment; placeholders:⟧``) rather than from a guess made here,
+    so the day that amendment lands and the bracket is removed, this reader
+    stops calling the table a placeholder without anyone touching this code.
+    """
+    path = repo_root / filename
+    if not path.is_file():
+        raise SourceUnavailable(f"no {filename} in this checkout")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise SourceUnavailable(f"{filename} could not be read ({type(exc).__name__})")
+
+    match = _REGIME_TABLE_HEADER.search(text)
+    if match is None:
+        raise SourceUnavailable(f"{filename} has no '## 5. Regime tilt table' section")
+    section = text[match.end():]
+    nxt = re.search(r"^##\s", section, re.MULTILINE)
+    body = section[: nxt.start()] if nxt else section
+
+    persistence = _PERSISTENCE_DAYS.search(body)
+    rotation = _ROTATION_CAP.search(body)
+    if persistence is None or rotation is None:
+        raise SourceUnavailable(
+            f"{filename} §5 does not state its persistence/rotation-cap numbers in the "
+            "expected words ('persist ≥ N trading days', '≤ N structural rotation(s) per N "
+            "weeks') — refusing to guess at a hysteresis policy this reader cannot quote"
+        )
+
+    placeholder = _PLACEHOLDER_MARK.search(body)
+    hysteresis_text = ""
+    for paragraph in body.strip().split("\n\n"):
+        paragraph = paragraph.strip()
+        if paragraph and not paragraph.startswith(("|", "-", "#")):
+            hysteresis_text = " ".join(paragraph.split())
+            break
+
+    rows = []
+    for cells in _markdown_rows(body):
+        if len(cells) < 3 or set(cells[0]) <= {"-", ":"}:
+            continue
+        if cells[0].strip().lower() == "regime":
+            continue
+        rows.append({"regime": cells[0], "gross": cells[1], "family_tilts": cells[2]})
+
+    return {
+        "rows": rows,
+        "hysteresis_text": hysteresis_text,
+        "persistence_days_required": int(persistence.group(1)),
+        "min_days_between_rotations": int(rotation.group(2)) * 7,
+        "max_rotations_per_window": int(rotation.group(1)),
+        "is_placeholder": placeholder is not None,
+        "placeholder_note": placeholder.group(1).strip() if placeholder else "",
+    }

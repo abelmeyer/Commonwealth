@@ -19,6 +19,7 @@ from chronicle.records import build_entries
 
 from capitol.export.arena_map import build_arena_map
 from capitol.export.envelope import STATUS_LIVE, Snapshot
+from capitol.export.envelope import declared_collection
 
 
 def _tribute_rows(document):
@@ -114,4 +115,4 @@ def test_meta_row_counts_match_the_files_they_describe(real_export):
         document = json.loads(
             (real_export.out_dir / snapshot.filename).read_text(encoding="utf-8")
         )
-        assert entries[snapshot.name]["rows"] == len(document["data"][snapshot.rows_key])
+        assert entries[snapshot.name]["rows"] == len(declared_collection(document["data"], snapshot.rows_key))

@@ -381,6 +381,142 @@
       + stateBlock(vm.state, vm.note, ""));
   }
 
+  // ---------------------------------------------------------- observatory
+
+  function regimeBlockHtml(vm) {
+    var r = vm.regime;
+    var head = "<h3>Current regime</h3>";
+    if (r.state !== "live") {
+      return head + stateBlock(r.state, r.note, "");
+    }
+    return head
+      + '<div class="obs-regime">'
+      + '<div class="obs-regime-head">' + chip(r.label_tone, r.label) + "</div>"
+      + '<p class="obs-regime-plain">' + esc(r.label_plain) + "</p>"
+      + '<div class="kvs">'
+      + '<div class="kv"><span class="k">confidence</span><span class="v">' + esc(r.confidence) + "</span></div>"
+      + '<div class="kv"><span class="k">as of</span><span class="v">' + esc(r.as_of) + "</span></div>"
+      + "</div>"
+      + meterSvg(r.confidence_fraction, r.label_tone)
+      + '<p class="footnote">' + esc(r.explanation) + "</p>"
+      + "</div>";
+  }
+
+  function hysteresisBlockHtml(vm) {
+    var h = vm.hysteresis;
+    var head = "<h3>Hysteresis gate</h3><p class=\"lede\">" + term("hysteresis") + "</p>";
+    if (h.state !== "live") {
+      return head + stateBlock(h.state, h.note, "");
+    }
+    var gaugeTone = h.eligible ? "ok" : "warn";
+    var gaugeText = (h.days_persisted !== null && h.persistence_days_required !== null)
+      ? h.days_persisted + " / " + h.persistence_days_required + " days persisted"
+      : MISSING;
+    return head
+      + '<div class="obs-gauge">'
+      + ringSvg(h.fraction, gaugeTone)
+      + '<div class="obs-gauge-text">'
+      + '<p class="obs-gauge-days">' + esc(gaugeText) + "</p>"
+      + "<p>" + chip(h.eligible ? "ok" : "neutral",
+        h.eligible ? "ELIGIBLE FOR A TILT" : "NOT YET ELIGIBLE") + "</p>"
+      + "</div></div>"
+      + '<p class="footnote">' + esc(h.reason) + "</p>"
+      + (h.earliest_persistence_met_date !== MISSING
+        ? '<p class="footnote">Earliest the persistence rule alone could be satisfied: '
+          + esc(h.earliest_persistence_met_date)
+          + " (assumes the regime holds every remaining day — not a trading-calendar-exact date).</p>"
+        : "")
+      + '<p class="footnote">Rotation cap: ' + esc(h.min_days_between_rotations)
+      + " days between structural rotations. This reading assumes no prior positioning, so it "
+      + "cannot evaluate the cap half of the gate — only the persistence half.</p>";
+  }
+
+  function tiltTableBlockHtml(vm) {
+    var tt = vm.tilt_table;
+    if (!tt.rows.length) { return ""; }
+    var rows = tt.rows.map(function (r) {
+      return "<tr><th scope=\"row\">" + esc(r.regime) + "</th><td>" + esc(r.gross) + "</td><td>"
+        + esc(r.family_tilts) + "</td></tr>";
+    }).join("");
+    return "<h3>RULES §5 tilt table</h3>"
+      + (tt.is_placeholder
+        ? '<p class="obs-placeholder">' + esc(tt.placeholder_note || "placeholder numbers")
+          + " — every figure below is provisional until a Phase 7 amendment finalises it.</p>"
+        : "")
+      + '<div class="table-scroll"><table class="trail">'
+      + "<thead><tr><th>regime</th><th>gross</th><th>family tilts</th></tr></thead>"
+      + "<tbody>" + rows + "</tbody></table></div>"
+      + (tt.hysteresis_text ? '<p class="footnote">' + esc(tt.hysteresis_text) + "</p>" : "");
+  }
+
+  /** The two equity curves, hand-drawn as inline SVG polylines — no library. */
+  function cfChartSvg(series) {
+    var w = 560, h = 160, pad = 24;
+    var dyn = series.map(function (r) { return r.dynamic_equity; });
+    var sta = series.map(function (r) { return r.static_equity; });
+    var all = dyn.concat(sta).filter(function (v) { return v !== null; });
+    if (!all.length) { return ""; }
+    var min = Math.min.apply(null, all);
+    var max = Math.max.apply(null, all);
+    if (min === max) { min -= 1; max += 1; }
+    function px(i) { return pad + (i / Math.max(1, series.length - 1)) * (w - 2 * pad); }
+    function py(v) { return h - pad - ((v - min) / (max - min)) * (h - 2 * pad); }
+    function pathFor(values) {
+      var pts = [];
+      for (var i = 0; i < values.length; i++) {
+        if (values[i] === null) { continue; }
+        pts.push(px(i).toFixed(1) + "," + py(values[i]).toFixed(1));
+      }
+      return pts.join(" ");
+    }
+    return '<svg class="cf-chart" viewBox="0 0 ' + w + " " + h
+      + '" role="img" aria-label="dynamic versus static equity curves">'
+      + '<polyline class="cf-line cf-line--static" points="' + esc(pathFor(sta)) + '"/>'
+      + '<polyline class="cf-line cf-line--dynamic" points="' + esc(pathFor(dyn)) + '"/>'
+      + "</svg>";
+  }
+
+  function counterfactualBlockHtml(vm) {
+    var cf = vm.counterfactual;
+    var head = "<h3>Dynamic vs static counterfactual</h3>";
+    if (cf.state !== "live") {
+      return head + stateBlock(cf.state, cf.note, "");
+    }
+    if (!cf.series.length) {
+      return head + '<p class="footnote">The counterfactual journal is live and holds no rows yet.</p>';
+    }
+    var rows = cf.series.map(function (r) {
+      return "<tr><td>" + esc(r.known_ts) + "</td><td>"
+        + (r.dynamic_equity === null ? esc(MISSING) : r.dynamic_equity.toFixed(4)) + "</td><td>"
+        + (r.static_equity === null ? esc(MISSING) : r.static_equity.toFixed(4)) + "</td><td>"
+        + (r.gap === null ? esc(MISSING) : r.gap.toFixed(4)) + "</td></tr>";
+    }).join("");
+    return head
+      + cfChartSvg(cf.series)
+      + '<div class="cf-legend"><span class="cf-swatch cf-swatch--dynamic"></span>Dynamic (regime-aware)'
+      + '<span class="cf-swatch cf-swatch--static"></span>Static equal-risk</div>'
+      + '<p class="cf-gap">Gap (dynamic − static), latest point: <span class="mono">'
+      + esc(cf.gap) + "</span></p>"
+      + '<button class="row-expand" type="button" aria-expanded="false" aria-controls="obs-cf-body">'
+      + 'Show every point <span class="chev" aria-hidden="true">▾</span></button>'
+      + '<div class="ac-body" id="obs-cf-body" hidden>'
+      + '<div class="table-scroll"><table class="trail"><thead><tr><th>known ts</th>'
+      + "<th>dynamic equity</th><th>static equity</th><th>gap</th></tr></thead><tbody>" + rows
+      + "</tbody></table></div></div>";
+  }
+
+  function observatorySection(vm) {
+    var inner = '<p class="lede">' + term("dynamic-vs-static counterfactual") + "</p>"
+      + regimeBlockHtml(vm)
+      + hysteresisBlockHtml(vm)
+      + tiltTableBlockHtml(vm)
+      + counterfactualBlockHtml(vm)
+      + liveButEmpty(vm.state, vm.tilt_table.rows.length, "tilt table rows")
+      + stateBlock(vm.state, vm.note, "");
+    return section("observatory", "The Observatory",
+      "regime rotation, hysteresis and the mandatory dynamic-vs-static line (SPEC §11)", inner);
+  }
+
   // ---------------------------------------------------------- empty frames
 
   function emptyFrameSection(vm) {
@@ -1906,6 +2042,7 @@
     dataPage: dataPageHtml,
     testingPage: testingPage,
     graveyardPage: graveyardPage,
-    tradingPage: tradingPage
+    tradingPage: tradingPage,
+    observatorySection: observatorySection
   };
 });

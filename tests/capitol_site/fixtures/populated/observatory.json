@@ -1,0 +1,99 @@
+{
+  "data": {
+    "counterfactual": {
+      "gap": -0.003,
+      "series": [
+        {
+          "decision_ts": "2026-08-19",
+          "dynamic_equity": 1.01,
+          "dynamic_minus_static": -0.002,
+          "dynamic_return": 0.01,
+          "known_ts": "2026-08-20",
+          "static_equity": 1.012,
+          "static_return": 0.012
+        },
+        {
+          "decision_ts": "2026-08-20",
+          "dynamic_equity": 1.0155,
+          "dynamic_minus_static": -0.0035,
+          "dynamic_return": 0.005446,
+          "known_ts": "2026-08-21",
+          "static_equity": 1.019,
+          "static_return": 0.006917
+        },
+        {
+          "decision_ts": "2026-08-21",
+          "dynamic_equity": 1.009,
+          "dynamic_minus_static": -0.0075,
+          "dynamic_return": -0.006401,
+          "known_ts": "2026-08-22",
+          "static_equity": 1.0165,
+          "static_return": -0.002453
+        },
+        {
+          "decision_ts": "2026-08-22",
+          "dynamic_equity": 1.021,
+          "dynamic_minus_static": -0.003,
+          "dynamic_return": 0.011893,
+          "known_ts": "2026-08-23",
+          "static_equity": 1.024,
+          "static_return": 0.007378
+        }
+      ],
+      "status": "live"
+    },
+    "hysteresis": {
+      "candidate_regime": "vol_spike",
+      "days_persisted": 3,
+      "earliest_persistence_met_date": "2026-08-25",
+      "eligible_for_tilt": false,
+      "min_days_between_rotations": 14,
+      "persistence_days_required": 5,
+      "reason": "regime 'vol_spike' has persisted 3/5 days; holding current positioning",
+      "status": "live"
+    },
+    "regime": {
+      "as_of": "2026-08-23T00:00:00Z",
+      "confidence": 0.62,
+      "explanation": "vol_spike: observatory.realized_vol=0.071 >= 0.05 (confidence=0.620)",
+      "known_ts": "2026-08-23T00:05:00Z",
+      "label": "vol_spike",
+      "status": "live"
+    },
+    "tilt_table": {
+      "hysteresis_text": "Regime label from the Observatory must persist \u2265 5 trading days before any tilt; structural rotations \u2264 1 per 2 weeks. \u27e6Numbers finalized at Phase 7 start via amendment; placeholders:\u27e7",
+      "is_placeholder": true,
+      "max_rotations_per_window": 1,
+      "min_days_between_rotations": 14,
+      "persistence_days_required": 5,
+      "placeholder_note": "Numbers finalized at Phase 7 start via amendment; placeholders:",
+      "rows": [
+        {
+          "family_tilts": "neutral",
+          "gross": "100%",
+          "regime": "Risk-on / low vol"
+        },
+        {
+          "family_tilts": "carry \u221250%, reversal +25%",
+          "gross": "60%",
+          "regime": "Stress / deleveraging"
+        },
+        {
+          "family_tilts": "momentum \u221230%",
+          "gross": "85%",
+          "regime": "Chop / low trend"
+        }
+      ]
+    }
+  },
+  "name": "observatory",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "source": "fixture",
+    "status": "live"
+  },
+  "schema_version": 1
+}
