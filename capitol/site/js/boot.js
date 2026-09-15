@@ -48,7 +48,8 @@
     "spend",
     "trials",
     "registry",
-    "datasets"
+    "datasets",
+    "observatory"
   ];
 
   var PAGE_NEEDS = {
@@ -65,6 +66,7 @@
     calibration: ["alerts", "meta", "calibration"],
     fillsim: ["alerts", "meta", "fillsim"],
     safeguards: ["alerts", "meta", "safeguards"],
+    observatory: ["alerts", "meta", "observatory"],
     gauntlet: ["alerts", "meta", "verdicts"],
     killwall: ["alerts", "meta", "verdicts", "tributes"],
     glossary: ["alerts", "meta"]
@@ -188,6 +190,10 @@
     } else if (page === "safeguards") {
       parts.push(guard("The safeguard board", function () {
         return R.safeguardsSection(VM.safeguards(files.safeguards));
+      }));
+    } else if (page === "observatory") {
+      parts.push(guard("The Observatory", function () {
+        return R.observatorySection(VM.observatory(files.observatory));
       }));
     } else if (page === "gauntlet") {
       parts.push(guard("The Gauntlet Walk", function () {

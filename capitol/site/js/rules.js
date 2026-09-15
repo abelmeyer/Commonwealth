@@ -146,7 +146,11 @@ var CAPITOL_RULES = {
     "optimism (bps)": "how much better the fill simulator filled than the real venue did, in hundredths of one percent.",
     "clean sample": "the share of orders where the reconstructed order book was two-sided and uncrossed — a book that could actually have existed.",
     "72h clock": "the unbroken recording window Phase 0 acceptance requires before the season may start.",
-    "snapshot age": "how long ago the exporter read the sources. Every number on this site is exactly that old."
+    "snapshot age": "how long ago the exporter read the sources. Every number on this site is exactly that old.",
+    "regime": "a named market condition (calm, a vol spike, a funding inversion...) the Observatory reads off a fixed set of measured features — never a fitted or learned guess.",
+    "hysteresis": "a new regime must hold for several days, and the book may not rotate more than once every couple of weeks, so a label that flickers day to day cannot force a trade every day.",
+    "walk-forward": "at each decision point the comparison sees only what was knowable then, and is scored on the period after — never on data it has already seen.",
+    "dynamic-vs-static counterfactual": "the mandatory comparison of the real, regime-aware allocator against a static equal-risk baseline that never sees a regime label. If the dynamic one adds nothing, that is the finding, and it ships."
   },
   "empty_frames": {
     "trading": {
@@ -192,7 +196,8 @@ var CAPITOL_RULES = {
     "safeguards.html",
     "gauntlet.html",
     "killwall.html",
-    "glossary.html"
+    "glossary.html",
+    "observatory.html"
   ],
   "destinations": [
     {"id": "data", "label": "DATA", "sub": "recorder, QC, costs & calibration", "href": "data.html", "source": "cornucopia", "lights": "with the first clean QC report on the tape"},
@@ -258,6 +263,22 @@ var CAPITOL_RULES = {
     {"id": "other", "label": "Other feeds", "sub": "anything recorded outside the three districts",
      "district": "", "venues": [], "channels": [], "lights": "only if something unexpected is ever recorded"}
   ],
+  "regime_labels": {
+    "calm": {"label": "CALM", "tone": "ok",
+             "plain": "no measured condition has tripped its threshold"},
+    "growth_expansion": {"label": "GROWTH EXPANSION", "tone": "ok",
+                          "plain": "price has trended up over the growth window past its threshold"},
+    "growth_contraction": {"label": "GROWTH CONTRACTION", "tone": "warn",
+                            "plain": "price has trended down over the growth window past its threshold"},
+    "liquidity_drain": {"label": "LIQUIDITY DRAIN", "tone": "bad",
+                         "plain": "traded volume has dropped sharply against its own recent baseline"},
+    "funding_inversion": {"label": "FUNDING INVERSION", "tone": "warn",
+                           "plain": "perpetual funding has turned persistently negative"},
+    "vol_spike": {"label": "VOL SPIKE", "tone": "bad",
+                  "plain": "realized volatility has jumped past its threshold"},
+    "vol_surface_stress": {"label": "VOL SURFACE STRESS", "tone": "bad",
+                            "plain": "the fitted options vol surface is pricing an elevated level, a steep skew, or a backwardated term structure"}
+  },
   "feed_state_words": {
     "live": "recording", "late": "late", "silent": "silent", "off": "off", "never": "never written",
     "final": "settled", "stale": "stale", "unknown": "unknown"

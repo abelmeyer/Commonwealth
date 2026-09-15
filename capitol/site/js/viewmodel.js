@@ -545,6 +545,115 @@
     };
   }
 
+  // ---------------------------------------------------------- observatory
+
+  /**
+   * A sub-section's own status, when the file carries one (D-154's per-item
+   * pattern, applied per-section here): a `live` snapshot's `regime` /
+   * `hysteresis` / `counterfactual` blocks each read a different journal and
+   * say so themselves. When the whole file is NOT live, those blocks are
+   * empty objects with no status of their own — mirror the file's state
+   * rather than reading "unknown" off a block that was never asked.
+   */
+  function _sectionStatus(section, topState) {
+    var s = section.status;
+    return (typeof s === "string" && RULES.status[s]) ? s : topState;
+  }
+
+  /** A section's own note, or the file's — never the bare em dash when a real
+   * reason exists one level up (the whole-file note IS the reason when a
+   * section carries no independent status of its own). */
+  function _sectionNote(section, topNote) {
+    var n = typeof section.note === "string" ? section.note.trim() : "";
+    return n !== "" ? n : topNote;
+  }
+
+  function observatory(raw) {
+    var env = envelope(raw, "observatory");
+    var data = env.data;
+    var tilt = isObject(data.tilt_table) ? data.tilt_table : {};
+    var regimeRaw = isObject(data.regime) ? data.regime : {};
+    var hystRaw = isObject(data.hysteresis) ? data.hysteresis : {};
+    var cfRaw = isObject(data.counterfactual) ? data.counterfactual : {};
+
+    var regimeState = _sectionStatus(regimeRaw, env.state);
+    var hystState = _sectionStatus(hystRaw, env.state);
+    var cfState = _sectionStatus(cfRaw, env.state);
+
+    var rows = Array.isArray(tilt.rows) ? tilt.rows : [];
+    var persistenceDays = isNumber(hystRaw.persistence_days_required) ? hystRaw.persistence_days_required
+      : (isNumber(tilt.persistence_days_required) ? tilt.persistence_days_required : null);
+    var minDaysBetween = isNumber(hystRaw.min_days_between_rotations) ? hystRaw.min_days_between_rotations
+      : (isNumber(tilt.min_days_between_rotations) ? tilt.min_days_between_rotations : null);
+    var daysPersisted = isNumber(hystRaw.days_persisted) ? hystRaw.days_persisted : null;
+    var fraction = (persistenceDays && daysPersisted !== null)
+      ? Math.max(0, Math.min(1, daysPersisted / persistenceDays)) : null;
+
+    var series = Array.isArray(cfRaw.series) ? cfRaw.series : [];
+    var labelKey = typeof regimeRaw.label === "string" ? regimeRaw.label : "";
+
+    return {
+      state: env.state,
+      status: statusPresentation(env.state),
+      note: env.note,
+      tilt_table: {
+        rows: rows.map(function (r) {
+          var rr = isObject(r) ? r : {};
+          return {regime: text(rr.regime), gross: text(rr.gross), family_tilts: text(rr.family_tilts)};
+        }),
+        hysteresis_text: text(tilt.hysteresis_text),
+        is_placeholder: tilt.is_placeholder === true,
+        placeholder_note: text(tilt.placeholder_note),
+        persistence_days_required: persistenceDays,
+        min_days_between_rotations: minDaysBetween
+      },
+      regime: {
+        state: regimeState,
+        status: statusPresentation(regimeState),
+        note: _sectionNote(regimeRaw, env.note),
+        label_key: labelKey,
+        label: (RULES.regime_labels[labelKey] || {}).label || (labelKey === "" ? MISSING : labelKey),
+        label_plain: (RULES.regime_labels[labelKey] || {}).plain || "",
+        label_tone: (RULES.regime_labels[labelKey] || {}).tone || "neutral",
+        confidence: isNumber(regimeRaw.confidence) ? num(regimeRaw.confidence, 3) : MISSING,
+        confidence_fraction: isNumber(regimeRaw.confidence)
+          ? Math.max(0, Math.min(1, regimeRaw.confidence)) : null,
+        as_of: text(regimeRaw.as_of),
+        known_ts: text(regimeRaw.known_ts),
+        explanation: text(regimeRaw.explanation)
+      },
+      hysteresis: {
+        state: hystState,
+        status: statusPresentation(hystState),
+        note: _sectionNote(hystRaw, env.note),
+        persistence_days_required: persistenceDays,
+        min_days_between_rotations: minDaysBetween,
+        days_persisted: daysPersisted,
+        fraction: fraction,
+        eligible: hystRaw.eligible_for_tilt === true,
+        reason: text(hystRaw.reason),
+        candidate_regime: text(hystRaw.candidate_regime),
+        effective_regime: text(hystRaw.effective_regime),
+        earliest_persistence_met_date: text(hystRaw.earliest_persistence_met_date)
+      },
+      counterfactual: {
+        state: cfState,
+        status: statusPresentation(cfState),
+        note: _sectionNote(cfRaw, env.note),
+        series: series.map(function (row) {
+          var rr = isObject(row) ? row : {};
+          return {
+            known_ts: text(rr.known_ts),
+            dynamic_equity: isNumber(rr.dynamic_equity) ? rr.dynamic_equity : null,
+            static_equity: isNumber(rr.static_equity) ? rr.static_equity : null,
+            gap: isNumber(rr.dynamic_minus_static) ? rr.dynamic_minus_static : null
+          };
+        }),
+        gap: isNumber(cfRaw.gap) ? num(cfRaw.gap, 4) : MISSING
+      }
+    };
+  }
+
   // ---------------------------------------------------------- empty frames
 
   /**
@@ -1467,6 +1576,7 @@
     calibration: calibration,
     fillsim: fillsim,
     safeguards: safeguards,
+    observatory: observatory,
     emptyFrame: emptyFrame,
     usd: usd,
     signedUsd: signedUsd,
