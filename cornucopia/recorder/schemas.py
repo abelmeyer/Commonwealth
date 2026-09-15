@@ -47,6 +47,13 @@ OPEN_INTEREST = "open_interest"
 RESULT = "result"
 SETTLEMENT_PRICE = "settlement_price"
 
+# candle specifics (D3 backfill, D-174): the venue's 1-minute top-of-book
+# summary, in YES cents like every other Kalshi price.
+YES_BID_CLOSE = "yes_bid_close"
+YES_ASK_CLOSE = "yes_ask_close"
+PRICE_CLOSE = "price_close"
+VOLUME = "volume"
+
 CHANNEL_BOOK = "book_l2"
 CHANNEL_TRADES = "trades"
 CHANNEL_FUNDING = "funding"
@@ -155,6 +162,27 @@ KALSHI_RESOLUTIONS_SCHEMA = _schema(
         # the channel every D3 tribute is judged on. Found 2026-09-14 by the
         # 15-minute census's own fixture, before any real void had occurred.
         SETTLEMENT_PRICE: pa.Column("Int64", [pa.Check.ge(0), pa.Check.le(100)], nullable=True),
+    }
+)
+
+# Kalshi CANDLESTICKS — deliberately NOT in ``SCHEMAS`` below. The recorder
+# registry is read by storage, QC and the nightly audit as the list of feeds
+# that stream continuously (D-161), and candles are never streamed: they are
+# BACKFILLED from the venue's history endpoint (``cornucopia/kalshi/backfill``,
+# D-174) into their own registry and their own store. Prices are the CLOSE of
+# each 1-minute bucket; a bucket with no bid, no ask or no trade carries a
+# null there, never a 0 — "no quote" and "a quote at zero" are different
+# facts. ``known_ts`` on this channel is the bucket's end on the VENUE's
+# clock, the earliest anyone could have known it; the backfill module says
+# why that is the honest choice for history and why it makes the channel
+# research-only.
+KALSHI_CANDLES_SCHEMA = _schema(
+    {
+        YES_BID_CLOSE: pa.Column("Int64", [pa.Check.ge(1), pa.Check.le(99)], nullable=True),
+        YES_ASK_CLOSE: pa.Column("Int64", [pa.Check.ge(1), pa.Check.le(99)], nullable=True),
+        PRICE_CLOSE: pa.Column("Int64", [pa.Check.ge(1), pa.Check.le(99)], nullable=True),
+        VOLUME: pa.Column("Int64", pa.Check.ge(0), nullable=True),
+        OPEN_INTEREST: pa.Column("Int64", pa.Check.ge(0), nullable=True),
     }
 )
 

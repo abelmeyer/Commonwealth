@@ -448,3 +448,116 @@ def normalize_resolutions(
             }
         )
     return rows
+
+
+# --- candlesticks (D3 backfill, D-174) --------------------------------------
+
+# The venue's bucket end, epoch seconds or ISO-8601.
+_CANDLE_TS_KEYS = ("end_period_ts", "end_ts", "ts", "timestamp")
+# Each price block is a dict of open/low/high/close (cents) — or, in the
+# dollar-denominated shape the trade endpoint switched to (D-051), the same
+# under a ``_dollars`` key. Both are accepted; the close is what is kept.
+_CANDLE_BLOCKS = {
+    S.YES_BID_CLOSE: (("yes_bid", False), ("yes_bid_dollars", True)),
+    S.YES_ASK_CLOSE: (("yes_ask", False), ("yes_ask_dollars", True)),
+    S.PRICE_CLOSE: (("price", False), ("price_dollars", True)),
+}
+_CANDLE_COUNT_KEYS = {S.VOLUME: ("volume", "volume_fp"), S.OPEN_INTEREST: ("open_interest", "open_interest_fp")}
+
+
+def _candle_ts(candle: "dict[str, Any]") -> Optional[pd.Timestamp]:
+    for key in _CANDLE_TS_KEYS:
+        raw = candle.get(key)
+        if raw in (None, "", 0):
+            continue
+        try:
+            if isinstance(raw, (int, float)):
+                return pd.Timestamp(float(raw), unit="s", tz="UTC")
+            stamp = pd.Timestamp(str(raw))
+        except (TypeError, ValueError):
+            continue
+        if stamp is pd.NaT:
+            continue
+        return stamp.tz_localize("UTC") if stamp.tzinfo is None else stamp.tz_convert("UTC")
+    return None
+
+
+def _candle_close(candle: "dict[str, Any]", column: str) -> Optional[int]:
+    """The bucket's close for one price block, in cents; None when absent/empty."""
+    for key, dollars in _CANDLE_BLOCKS[column]:
+        block = candle.get(key)
+        if block is None:
+            continue
+        raw = block.get("close") if isinstance(block, dict) else block
+        if raw in (None, ""):
+            continue
+        cents = _as_cents(raw, dollars=dollars)
+        if cents is None:
+            continue
+        value = int(round(cents))
+        if _MIN_PRICE <= value <= _MAX_PRICE:
+            return value
+        # 0 and 100 are how the venue spells "no bid" / "no ask" in a bucket;
+        # the schema keeps them null so "no quote" never reads as a price.
+        return None
+    return None
+
+
+def _candle_count(candle: "dict[str, Any]", column: str) -> Optional[int]:
+    raw = _first(candle, _CANDLE_COUNT_KEYS[column])
+    if raw is None:
+        return None
+    try:
+        value = int(round(float(raw)))
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 0 else None
+
+
+def normalize_candles(
+    market_ticker: str, candles: "list[dict[str, Any]]", receipt_epoch: float
+) -> "list[dict[str, Any]]":
+    """Candlestick payloads -> one row per bucket, on the VENUE's clock.
+
+    This channel is backfilled from the venue's history (D-174), never
+    streamed, so ``known_ts`` cannot honestly be "when our poll retrieved
+    it" — a backfill retrieves months of buckets in one afternoon, and a
+    ``known_ts`` of that afternoon would make every bucket unknowable to a
+    point-in-time read at any time before it. The earliest anyone could have
+    known a bucket is its end on the venue's clock, so ``event_ts`` and
+    ``known_ts`` are both that instant and ``event_ts_imputed`` is False.
+    The cost of that choice is stated where it bites: this channel carries no
+    polling latency, so a study on it sees quotes a live poller would have
+    seen up to a cadence later — the reason the channel is research-only and
+    fills from it need RULES §3's D3 rule amended, not assumed.
+
+    A bucket with no timestamp is SKIPPED and COUNTED; a bucket with no bid,
+    ask or trade carries nulls there. ``receipt_epoch`` is kept in the
+    signature for symmetry with the other normalizers and for the diagnostic
+    latch; it does not enter any row.
+    """
+    del receipt_epoch  # the venue clock is the clock here — see the docstring
+    rows: "list[dict[str, Any]]" = []
+    for candle in candles:
+        if not isinstance(candle, dict):
+            _note_shape("candle", type(candle).__name__, f"expected a dict, got {type(candle).__name__}")
+            continue
+        ts = _candle_ts(candle)
+        if ts is None:
+            _note_shape("candle", sorted(candle), f"no bucket timestamp; observed keys={sorted(candle)}")
+            continue
+        rows.append(
+            {
+                S.VENUE: VENUE_NAME,
+                S.SYMBOL: str(market_ticker),
+                S.EVENT_TS: ts,
+                S.KNOWN_TS: ts,
+                S.EVENT_TS_IMPUTED: False,
+                S.YES_BID_CLOSE: _candle_close(candle, S.YES_BID_CLOSE),
+                S.YES_ASK_CLOSE: _candle_close(candle, S.YES_ASK_CLOSE),
+                S.PRICE_CLOSE: _candle_close(candle, S.PRICE_CLOSE),
+                S.VOLUME: _candle_count(candle, S.VOLUME),
+                S.OPEN_INTEREST: _candle_count(candle, S.OPEN_INTEREST),
+            }
+        )
+    return rows

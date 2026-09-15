@@ -13,9 +13,12 @@ import pandera.errors
 import pytest
 
 from cornucopia.kalshi import normalize as KN
+from cornucopia.kalshi import backfill_schemas as KB
+from cornucopia.kalshi.backfill import venue_clock
 from cornucopia.recorder import normalize as N
 from cornucopia.recorder import schemas as S
 from cornucopia.recorder.bookdiff import BookDiffer
+from cornucopia.loaders.store import validate_against
 from tests.fakes import (
     RECEIPT_EPOCH,
     make_book,
@@ -81,3 +84,45 @@ def test_unaudited_column_is_rejected(channel):
     df["leaked_future_col"] = 1.0
     with pytest.raises(pandera.errors.SchemaErrors):
         S.validate(channel, df)
+
+
+# --- the BACKFILL registry (D-174) --------------------------------------------
+# Kalshi history channels live in their own registry (never in S.SCHEMAS, which
+# QC reads as the list of live feeds) but they are recorded tables all the same,
+# so the same three contracts apply. On these rows known_ts is the venue's own
+# clock; the two-timestamp rule still demands known_ts >= event_ts.
+_BACKFILL_SAMPLES = {
+    # The twins are what the backfill actually writes: the live normalizer's
+    # rows moved onto the venue's clock.
+    KB.CHANNEL_KALSHI_TRADES_HIST: lambda: venue_clock(_SAMPLES[S.CHANNEL_KALSHI_TRADES]()),
+    KB.CHANNEL_KALSHI_RESOLUTIONS_HIST: lambda: venue_clock(_SAMPLES[S.CHANNEL_KALSHI_RESOLUTIONS]()),
+    KB.CHANNEL_KALSHI_CANDLES: lambda: KN.normalize_candles(
+        "KXTEST-26AUG-T3.0",
+        [{"end_period_ts": 1754179140, "yes_bid": {"close": 84}, "yes_ask": {"close": 86},
+          "price": {"close": 85}, "volume": 3, "open_interest": 10}],
+        RECEIPT_EPOCH,
+    ),
+}
+
+
+def test_every_backfill_channel_has_a_schema_and_none_leaks_into_the_live_registry():
+    assert set(_BACKFILL_SAMPLES) == set(KB.BACKFILL_SCHEMAS)
+    assert not set(KB.BACKFILL_SCHEMAS) & set(S.SCHEMAS), "a backfilled channel would read as a silent live feed"
+
+
+@pytest.mark.parametrize("channel", sorted(_BACKFILL_SAMPLES))
+def test_backfill_batch_satisfies_contract_and_the_two_timestamp_rule(channel):
+    validated = validate_against(KB.BACKFILL_SCHEMAS, channel, pd.DataFrame(_BACKFILL_SAMPLES[channel]()))
+    assert not validated.empty
+    for col in (S.EVENT_TS, S.KNOWN_TS):
+        assert str(validated[col].dtype) == "datetime64[ns, UTC]", f"{channel}.{col} must be tz-aware UTC"
+    assert S.EVENT_TS_IMPUTED in validated.columns
+    assert (validated[S.KNOWN_TS] >= validated[S.EVENT_TS]).all(), "nothing is known before it happens"
+
+
+@pytest.mark.parametrize("channel", sorted(_BACKFILL_SAMPLES))
+def test_backfill_unaudited_column_is_rejected(channel):
+    df = pd.DataFrame(_BACKFILL_SAMPLES[channel]())
+    df["leaked_future_col"] = 1.0
+    with pytest.raises(pandera.errors.SchemaErrors):
+        validate_against(KB.BACKFILL_SCHEMAS, channel, df)
