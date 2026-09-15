@@ -508,6 +508,120 @@ def _gates(raw: Any) -> "list[dict]":
     )
 
 
+# --------------------------------------------------------------------------
+# Factors — SPEC §11 attribution, filed alongside the verdict it never changes
+# --------------------------------------------------------------------------
+
+
+def _attribution(row: "Mapping[str, Any]") -> "Optional[Mapping[str, Any]]":
+    """The ``attribution`` object a verdict row's ``stats`` JSON carries, if any.
+
+    ``funnel.attribution.run_after_verdict`` never raises, so every clean
+    funnel run files one (``ran: true`` or an honest ``ran: false`` with a
+    reason) — but a verdict row filed before this track existed, or one whose
+    funnel halted before the sweep, carries none at all. That row is simply
+    absent from ``factors.json`` rather than backfilled with a value the
+    funnel never computed (CONTRACT rule 5).
+    """
+    stats = row.get("stats")
+    if not isinstance(stats, collections.abc.Mapping):
+        return None
+    attribution = stats.get("attribution")
+    return attribution if isinstance(attribution, collections.abc.Mapping) else None
+
+
+def _numeric_fields(source: "Mapping[str, Any]", keys: "Sequence[str]") -> "dict":
+    """The subset of ``keys`` on ``source`` that are real numbers, never bools."""
+    return {
+        key: source[key]
+        for key in keys
+        if isinstance(source.get(key), (int, float)) and not isinstance(source.get(key), bool)
+    }
+
+
+def _factor_card(row: "Mapping[str, Any]", attribution: "Mapping[str, Any]") -> "dict":
+    card: "dict" = {
+        "tribute_id": local_sources.plain_value(row.get("tribute_id")),
+        "ran": bool(attribution.get("ran")),
+    }
+    if not attribution.get("ran"):
+        error = attribution.get("error")
+        if error:
+            card["error"] = str(error)
+        return card
+
+    for key, value in _numeric_fields(
+        attribution, ("alpha", "r_squared", "residual_contribution", "total_return", "n_periods")
+    ).items():
+        card[key] = value
+    loadings = attribution.get("loadings")
+    if isinstance(loadings, collections.abc.Mapping):
+        card["loadings"] = _numeric_fields(loadings, list(loadings))
+    contribution = attribution.get("factor_contribution")
+    if isinstance(contribution, collections.abc.Mapping):
+        card["factor_contribution"] = _numeric_fields(contribution, list(contribution))
+    if isinstance(attribution.get("is_repackaged_beta"), bool):
+        card["is_repackaged_beta"] = attribution["is_repackaged_beta"]
+    return card
+
+
+def build_factors(ctx: ExportContext) -> Snapshot:
+    """SPEC §11 factor attribution per judged tribute (D-010).
+
+    D-010 is absolute: attribution is a REPORT, never a verdict input. This
+    snapshot reads the same ``public.verdicts`` rows ``build_verdicts`` does
+    (an independent read, matching every other builder in this module — none
+    of them share a fetch) and projects the ``stats.attribution`` object
+    ``funnel.attribution`` files there, if the funnel filed one at all.
+
+    Honest-empty today (2026-09-15): no tribute has ever been judged, so this
+    reads ``empty`` with a note distinct from "no Supabase credentials" —
+    "the table was read and holds no attribution yet" is a different fact
+    from "we could not read the table", and CONTRACT rule 3 keeps them apart.
+    """
+    source = "supabase (read-only): public.verdicts.stats.attribution"
+    empty_data = {"factors": []}
+    try:
+        rows = ctx.open_reader().verdicts()
+    except SourceUnavailable as exc:
+        return _unavailable("factors", source, str(exc), empty_data)
+    except Exception as exc:
+        return _unavailable(
+            "factors", source, f"the verdicts query failed ({type(exc).__name__}).", empty_data
+        )
+
+    cards = []
+    judged_ats = []
+    for row in rows:
+        attribution = _attribution(row)
+        if attribution is None:
+            continue
+        cards.append(_factor_card(row, attribution))
+        if row.get("judged_at"):
+            judged_ats.append(str(row["judged_at"]))
+
+    if not cards:
+        return Snapshot(
+            name="factors",
+            status=STATUS_EMPTY,
+            rows_key="factors",
+            source=source,
+            data=empty_data,
+            note=(
+                "the verdicts table was read and holds no attribution report yet — no "
+                "tribute has been judged. Fills at the first gauntlet run (SPEC §11)."
+            ),
+        )
+    return Snapshot(
+        name="factors",
+        status=STATUS_LIVE,
+        rows_key="factors",
+        source=source,
+        data={"factors": cards},
+        as_of=sorted(judged_ats)[-1] if judged_ats else None,
+    )
+
+
 def build_trials(ctx: ExportContext) -> Snapshot:
     """The MLflow trial-counter mirror (SPEC §3).
 
@@ -1095,6 +1209,7 @@ BUILDERS: "Sequence[Callable[[ExportContext], Snapshot]]" = (
     build_recorder,
     build_tributes,
     build_verdicts,
+    build_factors,
     build_trials,
     build_calibration,
     build_fillsim,

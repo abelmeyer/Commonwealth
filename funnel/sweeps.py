@@ -90,6 +90,14 @@ class SweepOutcome:
     label_horizon_bars: Optional[int] = None
     embargo_bars: Optional[int] = None
     detail: Mapping[str, Any] = field(default_factory=dict)
+    #: The returns matrix's own row index (the sweep's shared event clock),
+    #: preserved alongside ``sweep_output`` — whose ``returns_matrix`` is a
+    #: bare ndarray with no index of its own (``gamemaker.gauntlet.SweepOutput``
+    #: is deliberately index-free; the Gamemakers never need row timestamps).
+    #: Downstream report-only consumers that DO need them (SPEC §11 factor
+    #: attribution, D-010) read this rather than re-deriving a clock from
+    #: ``data_start``/``data_end``, which are dates, not the per-row index.
+    returns_index: Optional[pd.DatetimeIndex] = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "trials", tuple(self.trials))
@@ -364,6 +372,7 @@ class ArenaSweepRunner(SweepRunner):
             data_end=pd.Timestamp(known.max()).date().isoformat(),
             label_horizon_bars=self._label_horizon_bars,
             embargo_bars=self._embargo_bars,
+            returns_index=pd.DatetimeIndex(matrix.index),
             detail={
                 "sweep_id": result.sweep_id,
                 "by_status": result.by_status(),
@@ -498,6 +507,7 @@ class MatrixSweepRunner(SweepRunner):
             data_end=self._data_end,
             label_horizon_bars=self._label_horizon_bars,
             embargo_bars=self._embargo_bars,
+            returns_index=pd.DatetimeIndex(self._matrix.index),
             detail={"source": self._source, "n_configs": planned},
         )
 

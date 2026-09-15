@@ -146,7 +146,9 @@ var CAPITOL_RULES = {
     "optimism (bps)": "how much better the fill simulator filled than the real venue did, in hundredths of one percent.",
     "clean sample": "the share of orders where the reconstructed order book was two-sided and uncrossed — a book that could actually have existed.",
     "72h clock": "the unbroken recording window Phase 0 acceptance requires before the season may start.",
-    "snapshot age": "how long ago the exporter read the sources. Every number on this site is exactly that old."
+    "snapshot age": "how long ago the exporter read the sources. Every number on this site is exactly that old.",
+    "factor attribution": "how much of a tribute's return moves with known, priced exposures (market, size, momentum, carry) versus genuinely unexplained — a report filed after the verdict, never an input to it.",
+    "repackaged beta": "a return dominated by known factor exposures rather than by anything the strategy itself found — reported when R² against the named factors is high, whatever the headline return looks like."
   },
   "empty_frames": {
     "trading": {
