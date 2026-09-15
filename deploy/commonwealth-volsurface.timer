@@ -1,0 +1,19 @@
+# Fires commonwealth-volsurface.service daily at 00:30 UTC (SPEC §13/§14
+# Phase 8 charter). systemd timers don't read Python config, so this literal
+# time is the schedule of record for this loop — there is no
+# options_lab.config.VolSurfaceConfig field to drift from, unlike the QC
+# timer's relationship to QCConfig.nightly_cron.
+#
+# Install: see commonwealth-volsurface.service's header comment (both files
+# together).
+
+[Unit]
+Description=Daily Commonwealth Deribit vol-surface refit (00:30 UTC daily)
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

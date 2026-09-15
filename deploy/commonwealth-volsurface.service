@@ -1,0 +1,31 @@
+# Commonwealth daily Deribit vol-surface refit (SPEC §13/§14 Phase 8) — one
+# pass, then exit. Triggered by commonwealth-volsurface.timer; never run this
+# service directly on a loop of its own (Type=oneshot has no restart policy —
+# the timer IS the schedule). Runs `flows.vol_surface_flow`, which fits BTC
+# and ETH through options_lab.vol_surface/arbitrage (never reimplemented
+# here) and writes data/vol_surface/<CCY>/<date>.json + journal.jsonl.
+#
+# Install (files only — nothing here runs itself):
+#   cp deploy/commonwealth-volsurface.service deploy/commonwealth-volsurface.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now commonwealth-volsurface.timer
+#
+# Exit code mirrors the run's honest-empty `ok` flag (0 = every currency's day
+# fit OK, 1 = at least one currency's day was recorded FAILED) — a bad Deribit
+# day shows up as a failed systemd unit, visible to `systemctl --failed` and
+# journalctl, rather than a silent green run over an empty or partial surface.
+# This unit talks only to Deribit's public REST API — it never touches the
+# recorder process (flows/__init__.py invariant 1) and holds no credentials
+# (Deribit's public endpoints need none).
+
+[Unit]
+Description=Commonwealth daily Deribit vol-surface refit (SPEC §13/§14 Phase 8)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/commonwealth
+EnvironmentFile=-/opt/commonwealth/.env
+ExecStart=/opt/commonwealth/.venv/bin/python -m flows.vol_surface_flow
+StandardOutput=append:/opt/commonwealth/data/vol_surface_service.log
+StandardError=append:/opt/commonwealth/data/vol_surface_service.log
