@@ -81,6 +81,12 @@
         "note": "docs/wrds.md could not be read from this machine, so which research datasets are licensed is unknown here \u2014 NOT 'District 2 has no research data'",
         "rows": 0,
         "status": "unavailable"
+      },
+      {
+        "name": "observatory",
+        "note": "RULES.md could not be read from this machine, so its \u00a75 tilt table cannot be quoted",
+        "rows": 0,
+        "status": "unavailable"
       }
     ]
   },

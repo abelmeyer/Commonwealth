@@ -69,6 +69,11 @@
         "status": "live"
       },
       {
+        "name": "observatory",
+        "rows": 3,
+        "status": "live"
+      },
+      {
         "name": "alerts",
         "rows": 2,
         "status": "live"

@@ -81,6 +81,12 @@
         "note": "RULES.md was read and carries no hypothesis slate, amendment or holdout table yet",
         "rows": 0,
         "status": "empty"
+      },
+      {
+        "name": "observatory",
+        "note": "RULES.md was read and carries no \u00a75 tilt table yet, and neither the regime journal nor a counterfactual journal holds anything",
+        "rows": 0,
+        "status": "empty"
       }
     ]
   },

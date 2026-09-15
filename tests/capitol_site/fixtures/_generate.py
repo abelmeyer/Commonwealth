@@ -33,8 +33,23 @@ DS_HOLDOUT = {"district": "D2", "start": "2024-07-01", "end": "2026-06-30",
 NAMES = [
     "meta", "arena_map", "cornucopia", "recorder", "tributes", "verdicts",
     "calibration", "fillsim", "safeguards", "spend", "trials", "registry",
-    "datasets", "alerts",
+    "datasets", "alerts", "observatory",
 ]
+
+# observatory.json (D-1xx): the tilt table quoted from RULES §5's own text.
+# Kept here so all three worlds agree on the placeholder wording without
+# retyping RULES.md a second time.
+OBS_TILT_ROWS = [
+    {"regime": "Risk-on / low vol", "gross": "100%", "family_tilts": "neutral"},
+    {"regime": "Stress / deleveraging", "gross": "60%", "family_tilts": "carry −50%, reversal +25%"},
+    {"regime": "Chop / low trend", "gross": "85%", "family_tilts": "momentum −30%"},
+]
+OBS_HYSTERESIS_TEXT = (
+    "Regime label from the Observatory must persist ≥ 5 trading days before any tilt; "
+    "structural rotations ≤ 1 per 2 weeks. ⟦Numbers finalized at Phase 7 start via "
+    "amendment; placeholders:⟧"
+)
+OBS_PLACEHOLDER_NOTE = "Numbers finalized at Phase 7 start via amendment; placeholders:"
 
 ZONES = [
     ("cornucopia_feeds", "CORNUCOPIA", "the recorded tape", "index.html#cockpit",
@@ -144,6 +159,10 @@ def empty_world():
         "holdout table yet",
         {"hypotheses": [], "amendments": [], "holdout": []})
 
+    add("observatory", "RULES.md was read and carries no §5 tilt table yet, and neither the "
+        "regime journal nor a counterfactual journal holds anything",
+        {"tilt_table": {"rows": []}, "regime": {}, "hysteresis": {}, "counterfactual": {"series": []}})
+
     out["meta"] = envelope("meta", "empty",
                            "every source was read successfully and every one is empty",
                            {"clock": {"accepted": False}, "files": files})
@@ -169,6 +188,8 @@ def unavailable_world():
         "datasets": "docs/wrds.md could not be read from this machine, so which research "
                     "datasets are licensed is unknown here — NOT 'District 2 has no "
                     "research data'",
+        "observatory": "RULES.md could not be read from this machine, so its §5 tilt "
+                       "table cannot be quoted",
     }
     files = []
     out = {}
@@ -214,6 +235,8 @@ def unavailable_world():
             "trials": {"by_scope": [], "counter_of_record": "MLflow"},
             "registry": {"hypotheses": [], "amendments": [], "holdout": []},
             "datasets": {"datasets": [], "access": DS_ACCESS, "sentence": DS_SENTENCE},
+            "observatory": {"tilt_table": {"rows": []}, "regime": {}, "hysteresis": {},
+                            "counterfactual": {"series": []}},
         }[name]
         out[name] = envelope(name, "unavailable", why, empty_data)
         files.append({"name": name, "status": "unavailable", "rows": 0, "note": why})
@@ -554,6 +577,52 @@ def populated_world():
         "counter_of_record": "MLflow",
         "global_n": 12,
     }, 1)
+
+    # --- the Observatory: a live regime reading not yet persisted long enough
+    # to earn a tilt, and a counterfactual line whose honest finding is that
+    # the dynamic overlay currently COSTS a little versus static equal-risk
+    # (SPEC §11: "if dynamic adds nothing, that is the finding and it ships").
+    cf_rows = [
+        ("2026-08-20", "2026-08-19", 1.0100, 1.0120),
+        ("2026-08-21", "2026-08-20", 1.0155, 1.0190),
+        ("2026-08-22", "2026-08-21", 1.0090, 1.0165),
+        ("2026-08-23", "2026-08-22", 1.0210, 1.0240),
+    ]
+    cf_series = []
+    prev_dyn, prev_sta = 1.0, 1.0
+    for known_ts, decision_ts, dyn_eq, sta_eq in cf_rows:
+        cf_series.append({
+            "known_ts": known_ts, "decision_ts": decision_ts,
+            "dynamic_return": round(dyn_eq / prev_dyn - 1, 6),
+            "static_return": round(sta_eq / prev_sta - 1, 6),
+            "dynamic_equity": dyn_eq, "static_equity": sta_eq,
+            "dynamic_minus_static": round(dyn_eq - sta_eq, 6),
+        })
+        prev_dyn, prev_sta = dyn_eq, sta_eq
+    add("observatory", "live", "", {
+        "tilt_table": {
+            "rows": OBS_TILT_ROWS,
+            "hysteresis_text": OBS_HYSTERESIS_TEXT,
+            "persistence_days_required": 5,
+            "min_days_between_rotations": 14,
+            "max_rotations_per_window": 1,
+            "is_placeholder": True,
+            "placeholder_note": OBS_PLACEHOLDER_NOTE,
+        },
+        "regime": {"status": "live", "label": "vol_spike", "confidence": 0.62,
+                   "as_of": "2026-08-23T00:00:00Z", "known_ts": "2026-08-23T00:05:00Z",
+                   "explanation": "vol_spike: observatory.realized_vol=0.071 >= 0.05 "
+                                  "(confidence=0.620)"},
+        "hysteresis": {"status": "live", "persistence_days_required": 5,
+                       "min_days_between_rotations": 14, "days_persisted": 3,
+                       "eligible_for_tilt": False,
+                       "reason": "regime 'vol_spike' has persisted 3/5 days; holding current "
+                                 "positioning",
+                       "candidate_regime": "vol_spike",
+                       "earliest_persistence_met_date": "2026-08-25"},
+        "counterfactual": {"status": "live", "series": cf_series,
+                           "gap": cf_series[-1]["dynamic_minus_static"]},
+    }, len(OBS_TILT_ROWS))
 
     out["meta"] = envelope("meta", "live", "", {
         "clock": {"started_utc": "2026-08-09T09:00:00Z",

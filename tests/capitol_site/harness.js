@@ -79,6 +79,7 @@ const out = {
   calibration: VM.calibration(files.calibration),
   fillsim: VM.fillsim(files.fillsim),
   safeguards: VM.safeguards(files.safeguards),
+  observatory: VM.observatory(files.observatory),
   gauntlet_frame: VM.emptyFrame("gauntlet", files.verdicts, "verdicts"),
   killwall_frame: VM.emptyFrame("killwall", files.verdicts, "verdicts"),
   envelopes: BOOT.SNAPSHOTS.reduce(function (acc, n) {

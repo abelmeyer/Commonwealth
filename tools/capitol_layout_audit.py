@@ -46,7 +46,8 @@ SITE = REPO / "capitol" / "site"
 FIXTURES = REPO / "tests" / "capitol_site" / "fixtures"
 WORLDS = ("populated", "empty", "unavailable")
 PAGES = ["index", "ledger", "research", "data", "testing", "graveyard", "trading", "arenamap",
-         "cockpit", "tributes", "calibration", "fillsim", "safeguards", "gauntlet", "killwall", "glossary"]
+         "cockpit", "tributes", "calibration", "fillsim", "safeguards", "observatory", "gauntlet",
+         "killwall", "glossary"]
 # name, width, height. The first three are canonical and every page runs
 # at them; the Atlas runs at all of them.
 VIEWPORTS = [
