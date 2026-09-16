@@ -233,16 +233,16 @@ def test_t0007_registered_parameters_still_appear_in_the_manifest(t0007_frontmat
     binding = binding_for(t0007_frontmatter)
     entry, exit_ = t0007_frontmatter["entry_rules"], t0007_frontmatter["exit_rules"]
     assert "lookback (5)" in entry
-    assert "baseline_window (60)" in entry
     assert "move_threshold (0.05)" in entry
     assert "volume_ratio_max (1.0)" in entry
-    assert "hold (5)" in exit_
+    # The two fixed quantities are stated as fixed, in the same prose.
+    assert "the 60 sessions before it form the volume" in entry
+    assert "a fixed denominator, not a swept parameter" in entry
+    assert "hold = lookback" in exit_
     assert binding.registered_params == {
         "lookback": 5.0,
-        "baseline_window": 60.0,
         "move_threshold": 0.05,
         "volume_ratio_max": 1.0,
-        "hold": 5.0,
     }
     assert binding.universe_key == t0007_frontmatter["universe"] == "crsp_common_shares"
     assert "tributes/reversal/short_term_reversal.py" in entry
@@ -263,7 +263,7 @@ def test_t0007_binds_the_d2_registry_and_its_own_store_not_the_recorders():
 
 
 def test_t0007_cells_are_the_full_step6_surface_with_distinct_integer_axes():
-    """Five registered axes at three steps: 243 cells, every one a trial.
+    """Three registered axes at three steps: 27 cells, every one a trial.
 
     The integer axes must not collapse — lookback 5 ± 50% is 2.5/7.5, and
     rounding has to leave three distinct whole numbers of sessions or the
@@ -271,33 +271,32 @@ def test_t0007_cells_are_the_full_step6_surface_with_distinct_integer_axes():
     """
     binding = BINDINGS["T-0007"]
     cells = binding.cells()
-    assert len(cells) == 3 ** 5 == 243
+    assert len(cells) == 3 ** 3 == 27
     assert sorted({c["lookback"] for c in cells}) == [2, 5, 8]
-    assert sorted({c["hold"] for c in cells}) == [2, 5, 8]
-    assert sorted({c["baseline_window"] for c in cells}) == [30, 60, 90]
+    assert not any("hold" in c or "baseline_window" in c for c in cells), (
+        "the hold is the formation horizon and the baseline is fixed: neither is an axis"
+    )
     assert sorted({c["move_threshold"] for c in cells}) == [0.025, 0.05, 0.075]
     assert sorted({c["volume_ratio_max"] for c in cells}) == [0.5, 1.0, 1.5]
     for cell in cells:
         for name in binding.integer_params:
             assert isinstance(cell[name], int)
-    assert {
-        "lookback": 5, "baseline_window": 60, "move_threshold": 0.05,
-        "volume_ratio_max": 1.0, "hold": 5,
-    } in cells
-    assert len(binding.grid()) == 243
+    assert {"lookback": 5, "move_threshold": 0.05, "volume_ratio_max": 1.0} in cells
+    assert len(binding.grid()) == 27
 
 
 def test_t0007_factory_builds_the_registered_strategy_per_symbol():
     from tributes.reversal.short_term_reversal import ShortTermReversalStrategy
 
     binding = BINDINGS["T-0007"]
-    cell = {"lookback": 2, "baseline_window": 30, "move_threshold": 0.075, "volume_ratio_max": 0.5, "hold": 8}
+    cell = {"lookback": 2, "move_threshold": 0.075, "volume_ratio_max": 0.5}
     strategy = binding.strategy_factory(cell, ["AAPL", "MSFT"])
     instances = strategy.__closure__[0].cell_contents  # per_symbol's instance map
     assert set(instances) == {"AAPL", "MSFT"}
     for inst in instances.values():
         assert isinstance(inst, ShortTermReversalStrategy)
-        assert (inst.lookback, inst.baseline_window, inst.hold) == (2, 30, 8)
+        # the baseline is the fixed 60; the hold equals the formation horizon
+        assert (inst.lookback, inst.baseline_window, inst.hold) == (2, 60, 2)
         assert (inst.move_threshold, inst.volume_ratio_max) == (0.075, 0.5)
 
 

@@ -427,16 +427,25 @@ def d2_universe_symbols(
     return tuple(select_symbols(table, when, max_symbols=None))
 
 
+#: T-0007's volume baseline, in sessions. A denominator, not a signal: it is
+#: the window mean volume is compared against, fixed by the manifest at 60 and
+#: deliberately NOT a swept axis (operator decision, 2026-09-15: 3 axes → 27
+#: cells rather than 5 → 243).
+T0007_BASELINE_WINDOW = 60
+
+
 def _t0007() -> TributeBinding:
     """H7 — short-term reversal, volume-conditioned (District 2, CRSP daily bars).
 
     Every number is the one ``tributes/reversal/T-0007-short-term-reversal.md``
     states in its ``entry_rules``/``exit_rules``: ``lookback (5)``,
-    ``baseline_window (60)``, ``move_threshold (0.05)``, ``volume_ratio_max
-    (1.0)``, ``hold (5)``. Five registered axes at three steps each is 243
-    cells — 243 trials against the ``reversal``/``D2`` counter, which is the
-    SPEC §8 step-6 surface the manifest pre-registered and not a number this
-    module gets to shrink. ``size``/``urgency`` stay at the implementation's
+    ``move_threshold (0.05)``, ``volume_ratio_max (1.0)``. Three registered
+    axes at three steps each is 27 cells — 27 trials against the
+    ``reversal``/``D2`` counter. The 60-session volume baseline is a fixed
+    denominator (:data:`T0007_BASELINE_WINDOW`) and the hold equals the
+    formation horizon, both stated in the manifest — the operator's
+    pre-registration choice over the 243-cell five-axis grid W2 recorded
+    (D-170). ``size``/``urgency`` stay at the implementation's
     defaults (``fixed_units_draft_v1``), as for T-0002.
 
     **The universe is resolved, not declared** (this is why T-0007 sat in
@@ -456,10 +465,12 @@ def _t0007() -> TributeBinding:
             lambda symbol: ShortTermReversalStrategy(
                 symbol,
                 lookback=int(params["lookback"]),
-                baseline_window=int(params["baseline_window"]),
+                baseline_window=T0007_BASELINE_WINDOW,
                 move_threshold=float(params["move_threshold"]),
                 volume_ratio_max=float(params["volume_ratio_max"]),
-                hold=int(params["hold"]),
+                # The hold is the formation horizon: a move that took `lookback`
+                # sessions to form is faded over the same number (D-17x).
+                hold=int(params["lookback"]),
             ),
             symbols,
         )
@@ -484,12 +495,10 @@ def _t0007() -> TributeBinding:
         pricing_channels=(),
         registered_params={
             "lookback": 5.0,
-            "baseline_window": 60.0,
             "move_threshold": 0.05,
             "volume_ratio_max": 1.0,
-            "hold": 5.0,
         },
-        integer_params=("lookback", "baseline_window", "hold"),
+        integer_params=("lookback",),
         implementation="tributes.reversal.short_term_reversal.ShortTermReversalStrategy",
         strategy_factory=factory,
         schemas=D2S.SCHEMAS,

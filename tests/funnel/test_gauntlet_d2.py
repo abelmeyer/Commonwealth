@@ -138,7 +138,7 @@ def test_the_universe_is_resolved_as_of_the_data_end_and_the_d2_registry_is_used
         (D2S.CHANNEL_D2_BARS, "ALPACA", "ZZZZ"),
     }
     assert run_plan.data.n_events == 2 * SESSIONS
-    assert run_plan.planned_cells == 243
+    assert run_plan.planned_cells == 27
     assert run_plan.label_horizon_bars is not None, "5d on daily bars is a purgeable horizon"
 
 
@@ -155,7 +155,7 @@ def test_describe_prints_the_universe_as_a_count_and_preview(registered_t0007, t
     text = _plan(registered_t0007).describe()
     assert "universe          : 2 names, point-in-time as of 2010-01-04 — AAPL, ZZZZ" in text
     assert "d2_daily_bars" in text
-    assert "243 cell(s)" in text
+    assert "27 cell(s)" in text
     assert "lookback     registered 5.0  ->  swept over [2, 5, 8]" in text
     # Bars price the run from their median close (RULES §3 D2); nothing is UNKNOWN.
     assert "reference price UNKNOWN" not in text
@@ -281,7 +281,7 @@ def test_the_cli_dry_runs_t0007_and_spends_nothing(monkeypatch, registered_t0007
     assert code == run_module.EXIT_NOT_READY  # the step-1 audit has no model; nothing else blocks
     assert "DRY RUN" in out
     assert "2 names, point-in-time as of 2010-01-04" in out
-    assert "This run would add 243" in out
+    assert "This run would add 27" in out
     assert not getattr(mlflow, "runs", None)
 
 
