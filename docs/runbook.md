@@ -1079,7 +1079,7 @@ records every window it fetched in `data/arctic-backfill/backfill-ledger.jsonl` 
 the same window is never fetched twice.
 
 ```
-cd ~/Commonwealth && git pull --ff-only && source .venv/bin/activate && nohup python -m cornucopia.kalshi.backfill --days 30 > data/kalshi-backfill.log 2>&1 &
+cd ~/Commonwealth && git checkout main && git pull --ff-only && source .venv/bin/activate && nohup python -m cornucopia.kalshi.backfill --days 30 > data/kalshi-backfill.log 2>&1 &
 ```
 
 Then, any time later:
