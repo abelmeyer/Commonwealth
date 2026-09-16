@@ -33,9 +33,26 @@ This tool refuses to.
 Run on the machine with the tape (the droplet; or the home node against a
 copied store)::
 
-    python tools/kalshi_15m_calibration.py                      # last 7 days
+    python tools/kalshi_15m_calibration.py                      # last 7 days, our own book
     python tools/kalshi_15m_calibration.py --days 14 --band 85 93
+    python tools/kalshi_15m_calibration.py --source candles     # Kalshi's own backfilled history (D-174)
     python tools/kalshi_15m_calibration.py --arctic lmdb:///opt/commonwealth/data/arctic
+
+**Quote source (RULES Amendment 7; D-174, D-179).** ``--source book`` (default)
+reads our own recorded order book — two days deep. ``--source candles`` reads
+Kalshi's backfilled history instead (``kalshi_candles`` +
+``kalshi_resolutions_hist``), which can measure months instead of days but is
+NOT the same measurement:
+
+* a candle is that minute's CLOSE, so a stop crossing that happened and
+  recovered inside one minute is invisible to it — the candle source
+  therefore UNDERSTATES stop crossings, and that direction matters because
+  the published bot's whole edge sits on where a stop fills;
+* a backfilled row carries no polling latency (D-174), so a candle-sourced
+  quote at T−8 is the venue's state at T−8, not what a live poller would
+  have seen — a live run sees it up to one poll cadence later.
+
+The rendered report always names which source produced its numbers.
 
 Nothing here trades, registers, or writes to the store.
 """
@@ -55,12 +72,19 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from cornucopia.kalshi.backfill_schemas import (  # noqa: E402
+    BACKFILL_SCHEMAS,
+    CHANNEL_KALSHI_CANDLES,
+    CHANNEL_KALSHI_RESOLUTIONS_HIST,
+)
 from cornucopia.loaders.pit import PITLoader  # noqa: E402
 from cornucopia.recorder import schemas as S  # noqa: E402
 from costs.fees import kalshi_trade_fee_usd  # noqa: E402
 
 VENUE = "KALSHI"
 DEFAULT_SERIES = ("KXBTC15M", "KXETH15M", "KXSOL15M")
+#: The two quote channels this census knows how to read (RULES Amendment 7).
+QUOTE_SOURCES = ("book", "candles")
 #: The published bot's activation window: it acts only in the last 8 minutes.
 DEFAULT_LEAD_MINUTES = 8
 #: The published bot's live entry range, in favourite-price cents.
@@ -140,6 +164,34 @@ def quotes_from_book(book: pd.DataFrame) -> List[Quote]:
     return out
 
 
+def quotes_from_candles(candles: pd.DataFrame) -> List[Quote]:
+    """One :class:`Quote` per backfilled 1-minute bucket, in ``known_ts`` order.
+
+    Unlike the book channel, a candle already carries the YES side's own
+    bid *and* ask close — there is no opposite side to derive the ask from.
+    ``Quote.yes_ask`` is a property computed as ``100 − no_bid``, so the
+    ask close is routed through ``no_bid`` (``no_bid := 100 − yes_ask_close``)
+    purely to reuse that arithmetic unchanged; ``no_bid`` itself is never a
+    quantity anyone reads back off a candle-built ``Quote``.
+
+    A NaN close means no quote traded on that side of that bucket — it is
+    NOT a quote of zero — and is routed to the same ``None`` a one-sided
+    book snapshot already leaves on ``yes_bid``/``no_bid``, so every
+    downstream favourite/spread/stop computation treats it identically to a
+    missing book side.
+    """
+    if candles is None or candles.empty:
+        return []
+    out: List[Quote] = []
+    for _, row in candles.sort_values(S.KNOWN_TS).iterrows():
+        yes_bid_close = row[S.YES_BID_CLOSE]
+        yes_ask_close = row[S.YES_ASK_CLOSE]
+        yes_bid = None if pd.isna(yes_bid_close) else int(round(yes_bid_close))
+        no_bid = None if pd.isna(yes_ask_close) else 100 - int(round(yes_ask_close))
+        out.append(Quote(known_ts=pd.Timestamp(row[S.KNOWN_TS]), yes_bid=yes_bid, no_bid=no_bid))
+    return out
+
+
 def last_quote_at_or_before(quotes: Sequence[Quote], asof: pd.Timestamp) -> Optional[Quote]:
     chosen = None
     for q in quotes:
@@ -180,6 +232,10 @@ class Census:
     lead_minutes: int
     band: Tuple[int, int]
     stop: int
+    #: Which channel pair produced these numbers — "book" or "candles"
+    #: (RULES Amendment 7). Named in the header because the two are not the
+    #: same measurement (see the module docstring).
+    source: str = "book"
     observations: List[MarketObservation] = field(default_factory=list)
     voided: int = 0
     no_book_at_asof: int = 0
@@ -248,6 +304,7 @@ def run_census(
     band: Tuple[int, int] = DEFAULT_BAND,
     stop: int = DEFAULT_STOP,
     venue: str = VENUE,
+    source: str = "book",
 ) -> Census:
     """Walk every settled market in the window and take the measurements.
 
@@ -255,17 +312,36 @@ def run_census(
     census of settled markets that belong to no tribute, the sanctioned use
     of the unclamped constructor). The quote at ``asof`` is the last snapshot
     *recorded* at or before it — we never peek at a later poll.
+
+    ``source`` selects which channel pair the resolutions and quotes come
+    from (RULES Amendment 7): ``"book"`` (default) is today's behaviour —
+    ``kalshi_resolutions`` + ``kalshi_book``, the recorder's own registry.
+    ``"candles"`` reads ``kalshi_resolutions_hist`` + ``kalshi_candles``
+    under :data:`BACKFILL_SCHEMAS` instead — the venue's own backfilled
+    history, which measures months rather than days but is not the same
+    measurement (module docstring). Every measurement below — entry count,
+    spread, stop-fill path — is computed identically once the quote sequence
+    exists; only how that sequence is built differs by source.
     """
-    loader = PITLoader(store, on_leak="warn")
-    census = Census(lead_minutes=lead_minutes, band=band, stop=stop)
+    if source not in QUOTE_SOURCES:
+        raise ValueError(f"source must be one of {QUOTE_SOURCES}, got {source!r}")
+    if source == "book":
+        schemas = S.SCHEMAS
+        resolutions_channel = S.CHANNEL_KALSHI_RESOLUTIONS
+    else:
+        schemas = BACKFILL_SCHEMAS
+        resolutions_channel = CHANNEL_KALSHI_RESOLUTIONS_HIST
+
+    loader = PITLoader(store, on_leak="warn", schemas=schemas)
+    census = Census(lead_minutes=lead_minutes, band=band, stop=stop, source=source)
     lead = pd.Timedelta(minutes=lead_minutes)
     life = pd.Timedelta(minutes=MARKET_MINUTES)
     lo, hi = band
 
-    for _venue, symbol in store.list_feeds(S.CHANNEL_KALSHI_RESOLUTIONS):
+    for _venue, symbol in store.list_feeds(resolutions_channel):
         if _venue != venue or _series_of(symbol) not in series:
             continue
-        res = loader.load_kalshi_resolutions(venue, symbol, start, end)
+        res = loader.load(resolutions_channel, venue, symbol, start, end)
         if res.empty:
             continue
         settled = res[res[S.RESULT].isin(["yes", "no"])]
@@ -278,8 +354,12 @@ def run_census(
         settle_ts = pd.Timestamp(row[S.EVENT_TS])
         asof = settle_ts - lead
 
-        book = loader.load_kalshi_book(venue, symbol, settle_ts - life, settle_ts)
-        quotes = quotes_from_book(book)
+        if source == "book":
+            quote_frame = loader.load_kalshi_book(venue, symbol, settle_ts - life, settle_ts)
+            quotes = quotes_from_book(quote_frame)
+        else:
+            quote_frame = loader.load(CHANNEL_KALSHI_CANDLES, venue, symbol, settle_ts - life, settle_ts)
+            quotes = quotes_from_candles(quote_frame)
         quote = last_quote_at_or_before(quotes, asof)
         obs = MarketObservation(
             symbol=symbol, series=_series_of(symbol), settle_ts=settle_ts,
@@ -335,11 +415,19 @@ def hold_to_settlement_break_even(entry_cents: int, contracts: int = 100) -> Dic
 # ---------------------------------------------------------------------------
 
 
+_SOURCE_LABEL = {
+    "book": "book — our own recorded order book (kalshi_resolutions + kalshi_book)",
+    "candles": "candles — Kalshi's own backfilled 1-minute top-of-book history "
+    "(kalshi_resolutions_hist + kalshi_candles, D-174)",
+}
+
+
 def render(census: Census, start: pd.Timestamp, end: pd.Timestamp) -> str:
     lo, hi = census.band
     lines = [
         "# Kalshi 15-minute crypto tape — census (costs and counts, never the win rate)",
         "",
+        f"source: {_SOURCE_LABEL[census.source]}",
         f"window {start.date()} → {end.date()} · T−{census.lead_minutes}m · band [{lo}, {hi}]¢ · stop {census.stop}¢",
         f"settled markets seen: {len(census.observations)} · void: {census.voided} · "
         f"no book at T−{census.lead_minutes}m: {census.no_book_at_asof}",
@@ -374,6 +462,18 @@ def render(census: Census, start: pd.Timestamp, end: pd.Timestamp) -> str:
             f"  lowest bid before settlement: median {sf['min_bid_median']:.0f}¢, p10 {sf['min_bid_p10']:.0f}¢"
         )
         lines.append("  (the published paper mode books every stop at exactly 40¢; this is what it would have got)")
+    if census.source == "candles":
+        lines += [
+            "",
+            "## Source caveat — candles are not the book",
+            "  candle buckets are 1-minute CLOSES: a stop crossing that happened and recovered",
+            "  inside one minute is invisible here, so the candle source UNDERSTATES stop",
+            "  crossings — and that direction matters, because the published bot's whole edge",
+            "  sits on where a stop fills.",
+            "  backfilled rows carry no polling latency (D-174): a candle-sourced quote at T−8",
+            "  is the venue's state at T−8, not what a live poller would have seen — a live run",
+            "  sees it up to one poll cadence later.",
+        ]
     lines += ["", "## 4. Fee table — hold to settlement, 100 contracts (arithmetic, no data)", "",
               "  entry  fee   paid   break-even  implied  cushion"]
     for c in (80, 85, 88, 90, 93, 95):
@@ -396,7 +496,16 @@ def _open_store(arctic_uri: str) -> Any:
 
 def main(argv: Optional[Sequence[str]] = None, store: Any = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--arctic", default=f"lmdb://{REPO_ROOT / 'data' / 'arctic'}")
+    p.add_argument(
+        "--source", choices=list(QUOTE_SOURCES), default="book",
+        help="quote source: 'book' (default; our own recorded order book, two days deep) "
+        "or 'candles' (Kalshi's backfilled 1-minute top-of-book history, D-174 — "
+        "not the same measurement, see the module docstring)",
+    )
+    p.add_argument(
+        "--arctic", default=None,
+        help="defaults to data/arctic for --source book, data/arctic-backfill for --source candles",
+    )
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--series", nargs="+", default=list(DEFAULT_SERIES))
     p.add_argument("--lead-minutes", type=int, default=DEFAULT_LEAD_MINUTES)
@@ -406,15 +515,20 @@ def main(argv: Optional[Sequence[str]] = None, store: Any = None) -> int:
 
     end = pd.Timestamp(datetime.now(timezone.utc))
     start = end - pd.Timedelta(days=args.days)
+    arctic_uri = args.arctic
+    if arctic_uri is None:
+        default_dir = "arctic" if args.source == "book" else "arctic-backfill"
+        arctic_uri = f"lmdb://{REPO_ROOT / 'data' / default_dir}"
     if store is None:
         try:
-            store = _open_store(args.arctic)
+            store = _open_store(arctic_uri)
         except Exception as exc:  # noqa: BLE001 - report, do not trace
-            print(f"could not open the store at {args.arctic}: {exc}", file=sys.stderr)
+            print(f"could not open the store at {arctic_uri}: {exc}", file=sys.stderr)
             return 2
     census = run_census(
         store, series=tuple(args.series), start=start, end=end,
         lead_minutes=args.lead_minutes, band=(args.band[0], args.band[1]), stop=args.stop,
+        source=args.source,
     )
     print(render(census, start, end))
     return 0
