@@ -13,10 +13,18 @@ def _frame(ts: "list[str]") -> pd.DataFrame:
 
 
 class FakeReader:
-    def __init__(self, feeds: "dict[tuple[str, str, str], pd.DataFrame]", fail: "set[tuple]" = ()):
+    """``row_count`` returns None by default: an unknown size means "chunk it"."""
+
+    def __init__(self, feeds, fail=(), counts=None):
         self.feeds = feeds
         self.fail = set(fail)
+        self.counts = counts  # None = size unknown; dict = per-feed row count
         self.reads: "list[tuple]" = []
+
+    def row_count(self, channel, venue, symbol):
+        if self.counts is None:
+            return None
+        return self.counts.get((channel, venue, symbol))
 
     def list_feeds(self, channel):
         return sorted({(v, s) for (c, v, s) in self.feeds if c == channel})
@@ -107,3 +115,49 @@ def test_main_refuses_to_create_a_store_where_none_exists(tmp_path, capsys):
     assert rc == 7
     assert "NO STORE" in capsys.readouterr().out
     assert not (tmp_path / "nope").exists() and not (tmp_path / "out").exists()
+
+
+def test_a_feed_whose_size_is_known_and_small_is_copied_in_one_read():
+    """Chunking bounds memory; a feed that fits needs none of it.
+
+    On 2026-09-16 the live run issued one ArcticDB query per hour of tape —
+    ~2,900 of them for three Kraken trade feeds that fit in memory whole.
+    """
+    ts = [f"2026-09-14T{h:02d}:00:00Z" for h in range(0, 10)]
+    key = ("trades", "kraken", "BTC-USD")
+    reader = FakeReader({key: _frame(ts)}, counts={key: 10})
+    writer = FakeWriter()
+    summary = ss.snapshot(reader, writer, ["trades"], chunk_hours=1.0, report=lambda s: None)
+    assert len(reader.reads) == 1, "one query, not one per hour"
+    assert summary.rows == len(ts) and summary.results[0].chunks == 1
+    start, end = reader.reads[0][3], reader.reads[0][4]
+    assert start == pd.Timestamp(ts[0]) and end == pd.Timestamp(ts[-1])
+
+
+def test_a_feed_bigger_than_the_single_read_bound_is_still_chunked():
+    ts = [f"2026-09-14T{h:02d}:00:00Z" for h in range(0, 5)]
+    key = ("trades", "kraken", "BTC-USD")
+    reader = FakeReader({key: _frame(ts)}, counts={key: 10_000_000})
+    writer = FakeWriter()
+    ss.snapshot(reader, writer, ["trades"], chunk_hours=1.0, single_read_rows=1_000,
+                report=lambda s: None)
+    assert len(reader.reads) == 5
+
+
+def test_an_unknown_size_is_chunked_rather_than_assumed_small():
+    """"Could not read the size" and "the feed is small" are different answers."""
+    ts = [f"2026-09-14T{h:02d}:00:00Z" for h in range(0, 4)]
+    reader = FakeReader({("trades", "kraken", "BTC-USD"): _frame(ts)})  # counts=None
+    ss.snapshot(reader, FakeWriter(), ["trades"], chunk_hours=1.0, report=lambda s: None)
+    assert len(reader.reads) == 4
+
+
+def test_chunk_bounds_uses_explicit_units_and_emits_no_deprecation_warning():
+    """The generic-unit warning fired once per chunk and buried the report."""
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        bounds = list(ss.chunk_bounds(pd.Timestamp("2026-09-14T00:00:00Z"),
+                                      pd.Timestamp("2026-09-14T03:00:00Z"), 1.0))
+    assert len(bounds) == 4

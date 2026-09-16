@@ -285,3 +285,37 @@ software** (second execution paths, no validation layer) and **adopted as hypoth
 5. H11's Cryochamber entry, if it occurs, is a measurement of the venue's fee tier, not of the
    idea: the Warden evaluates its predicates nightly like any other, and revival is re-entry
    (§9 of SPEC), never resurrection.
+
+## Amendment 7 — 2026-09-16 — D3 fills credited from backfilled top-of-book history, for hold-to-settlement tributes only
+
+Approved by the operator in-session on 2026-09-16 ("Amendment: approve"), as drafted in
+`docs/rules-amendment-7-draft.md` (D-174 states what the backfill licenses and why this
+amendment was needed at all).
+
+§3's D3 rule — "fill only at displayed size or better" — assumes the order book, which our own
+recorder captures with size at each level. Kalshi's history endpoints (D-174) serve every past
+market's outcome, every trade, and 1-minute candles carrying the best bid and ask, but never
+the book's depth. Without this amendment a run priced from that history cannot show displayed
+size and so is not a valid gauntlet run; with it, the following and nothing more is licensed:
+
+1. **Scope.** Only a District 3 tribute whose exit is settlement — no stop, no take-profit, no
+   early exit (T-0008 and any sibling with that structure). H12 (market making) is excluded:
+   quoting needs the book, full stop. A candle never stands in for a stop-loss fill.
+2. **Entry.** Over the backfilled `kalshi_candles` channel, a YES buy at time *t* fills at the
+   **YES ask close of the 1-minute bucket containing *t*, plus 1 cent**, for **at most 1
+   contract per market**, and only when that bucket shows a non-null ask. A bucket with no ask
+   is no fill. The 1-cent surcharge and the 1-contract cap stand in for the depth the candle
+   does not show; either may be made MORE conservative at any time, and making either LESS
+   conservative requires a further amendment justified independently of any strategy's
+   performance (§3's own rule).
+3. **Settlement and fees.** Settlement is credited from `kalshi_resolutions_hist` at the venue's
+   settlement price; the fee is Kalshi's published schedule at the fill price (§3, unchanged).
+4. **Validation before capital.** Before any such tribute graduates to live capital, the fill
+   assumption must be validated against our own recorded `kalshi_book` over at least 500
+   entries: the recorded ask at the entry minute must have been at or below the credited price
+   with displayed size ≥ 1 in at least 95% of them. Otherwise the assumption is revised upward
+   and the run is repeated as a new trial against the counter.
+5. **Untouched.** §1 (holdout), §2 (statistical bars), every kill criterion, and the two-timestamp
+   rule. Backfilled rows are on the venue's clock and carry no polling latency (D-174); a study
+   on them sees quotes up to one poll cadence before a live poller would, which is one more
+   reason clause 4 exists.

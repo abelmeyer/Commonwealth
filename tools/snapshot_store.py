@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, List, Optional, Protocol, Sequence, Tuple
@@ -42,6 +43,16 @@ if str(REPO_ROOT) not in sys.path:
 DEFAULT_SRC = f"lmdb://{REPO_ROOT / 'data' / 'arctic'}"
 DEFAULT_DEST = f"lmdb://{REPO_ROOT / 'data' / 'arctic-snapshot'}"
 DEFAULT_CHUNK_HOURS = 1.0
+#: Feeds at or under this many rows are copied in a SINGLE read.
+#:
+#: Chunking exists to bound memory on the 1 GB droplet, and nothing else.
+#: Paying it on a feed that fits in memory anyway costs one ArcticDB query
+#: per hour of tape — on 2026-09-16 that was ~2,900 queries for three
+#: Kraken trade feeds that together fit in a few hundred MB. The row count
+#: comes from the symbol description (metadata only, D-075), so asking is
+#: free; a feed whose size cannot be read is chunked, because "unknown"
+#: and "small" are not the same answer.
+DEFAULT_SINGLE_READ_ROWS = 2_000_000
 
 log = logging.getLogger("snapshot_store")
 
@@ -51,6 +62,7 @@ class Reader(Protocol):
 
     def list_feeds(self, channel: str) -> List[Tuple[str, str]]: ...
     def first_known_ts(self, channel: str, venue: str, symbol: str) -> Optional[pd.Timestamp]: ...
+    def row_count(self, channel: str, venue: str, symbol: str) -> Optional[int]: ...
     def last_known_ts(self, channel: str, venue: str, symbol: str) -> Optional[pd.Timestamp]: ...
     def read_window(
         self, channel: str, venue: str, symbol: str, start: pd.Timestamp, end: pd.Timestamp
@@ -117,16 +129,39 @@ def chunk_bounds(
     one nanosecond before the next begins — a row on a boundary is copied
     exactly once.
     """
-    step = pd.Timedelta(hours=chunk_hours)
+    # Explicit units on both: ``pd.Timedelta(nanoseconds=1)`` builds a NumPy
+    # timedelta with the GENERIC unit, which NumPy 2 deprecates — and this
+    # loop runs once per chunk, so on the live tape that warning printed
+    # thousands of times and buried the tool's own output (2026-09-16).
+    step = pd.Timedelta(chunk_hours, unit="h")
+    tick = pd.Timedelta(1, unit="ns")
     start = first
     while start <= last:
-        end = min(start + step - pd.Timedelta(nanoseconds=1), last)
+        end = min(start + step - tick, last)
         yield start, end
-        start = end + pd.Timedelta(nanoseconds=1)
+        start = end + tick
+
+
+def _windows(
+    reader: Reader, channel: str, venue: str, symbol: str,
+    first: pd.Timestamp, last: pd.Timestamp, chunk_hours: float, single_read_rows: int,
+) -> "Iterable[Tuple[pd.Timestamp, pd.Timestamp]]":
+    """One window for a feed that fits in memory; hourly chunks otherwise."""
+    rows = None
+    getter = getattr(reader, "row_count", None)
+    if getter is not None:
+        try:
+            rows = getter(channel, venue, symbol)
+        except Exception:  # noqa: BLE001 - an unreadable size just means "chunk it"
+            rows = None
+    if rows is not None and rows <= single_read_rows:
+        return [(first, last)]
+    return chunk_bounds(first, last, chunk_hours)
 
 
 def snapshot_feed(
-    reader: Reader, writer: Writer, channel: str, venue: str, symbol: str, chunk_hours: float
+    reader: Reader, writer: Writer, channel: str, venue: str, symbol: str,
+    chunk_hours: float, single_read_rows: int = DEFAULT_SINGLE_READ_ROWS,
 ) -> FeedResult:
     result = FeedResult(channel, venue, symbol)
     try:
@@ -134,7 +169,9 @@ def snapshot_feed(
         last = reader.last_known_ts(channel, venue, symbol)
         if first is None or last is None:
             return result  # empty feed: reported as such, never invented
-        for start, end in chunk_bounds(first, last, chunk_hours):
+        for start, end in _windows(
+            reader, channel, venue, symbol, first, last, chunk_hours, single_read_rows
+        ):
             df = reader.read_window(channel, venue, symbol, start, end)
             if df is None or df.empty:
                 continue
@@ -155,6 +192,7 @@ def snapshot(
     writer: Writer,
     channels: Sequence[str],
     chunk_hours: float = DEFAULT_CHUNK_HOURS,
+    single_read_rows: int = DEFAULT_SINGLE_READ_ROWS,
     report: Callable[[str], None] = print,
 ) -> Summary:
     summary = Summary()
@@ -164,7 +202,9 @@ def snapshot(
             report(f"{channel}: no feeds in the source store")
             continue
         for venue, symbol in feeds:
-            r = snapshot_feed(reader, writer, channel, venue, symbol, chunk_hours)
+            r = snapshot_feed(
+                reader, writer, channel, venue, symbol, chunk_hours, single_read_rows
+            )
             summary.results.append(r)
             span = f"{r.first_ts} .. {r.last_ts}" if r.rows else "-"
             report(f"{channel} {venue}.{symbol}: {r.state} rows={r.rows} chunks={r.chunks} {span}"
@@ -211,10 +251,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--src", default=DEFAULT_SRC, help="source ArcticDB URI (the live store)")
     parser.add_argument("--dest", default=DEFAULT_DEST, help="destination ArcticDB URI (fresh, no writer)")
     parser.add_argument("--channels", default="", help="comma-separated channels; default = every recorded channel")
+    parser.add_argument("--single-read-rows", type=int, default=DEFAULT_SINGLE_READ_ROWS,
+                        help="feeds at or under this many rows are copied in one read")
     parser.add_argument("--chunk-hours", type=float, default=DEFAULT_CHUNK_HOURS,
                         help="hours per read; bounds memory on the 1 GB droplet")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    # Third-party chatter is per-write and drowns the per-feed report this
+    # tool exists to print. Our own warnings still surface: the report names
+    # every FAILED feed and the exit code is non-zero if any failed.
+    logging.getLogger("arcticdb").setLevel(logging.WARNING)
+    warnings.filterwarnings("ignore", category=DeprecationWarning, module="tools.snapshot_store")
 
     src_path = args.src.replace("lmdb://", "", 1)
     if args.src.startswith("lmdb://") and not Path(src_path).is_dir():
@@ -227,7 +274,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     reader = ArcticReader(args.src)
     writer = ArcticSnapshotWriter(args.dest)
-    summary = snapshot(reader, writer, channels, chunk_hours=args.chunk_hours)
+    summary = snapshot(
+        reader, writer, channels,
+        chunk_hours=args.chunk_hours, single_read_rows=args.single_read_rows,
+    )
     return 1 if summary.failed else 0
 
 

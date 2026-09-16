@@ -258,7 +258,7 @@ def test_the_registry_carries_the_slate_verbatim(real_export, repo_root):
     assert by_id["H10"]["added_by"] == "Amendment 1"
     assert by_id["H11"]["added_by"] == "Amendment 6"
     assert by_id["H11"]["registered"] == "2026-09-06"
-    assert [a["number"] for a in data["amendments"]] == [1, 2, 3, 4, 5, 6]
+    assert [a["number"] for a in data["amendments"]] == [1, 2, 3, 4, 5, 6, 7]  # Amendment 7 (D-179)
     assert [h["district"][:2] for h in data["holdout"]] == ["D1", "D2", "D3"]
     assert data["registered_at"] == "2026-07-21"
 

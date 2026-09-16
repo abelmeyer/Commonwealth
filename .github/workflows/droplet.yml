@@ -1,0 +1,88 @@
+# Run ONE allowlisted action on the droplet from GitHub Actions (D-180).
+#
+# Why this exists: the integrator session cannot reach the droplet (no SSH
+# egress from its container), so every deploy, restart and diagnostic was an
+# operator block — paste, wait, paste back. This lets the integrator trigger
+# the same fixed actions itself (`actions_run_trigger`) and read the result
+# from the job log, while the operator keeps every decision that matters:
+#
+#   * the key is a dedicated one the operator generated, held only in the
+#     repository secret DROPLET_SSH_KEY, and installed on the droplet as a
+#     FORCED COMMAND — ops/actions-gate.sh is the only program it can run;
+#   * the gate's list is fixed and reviewed in git; nothing here restarts the
+#     recorder, touches .env, or takes a free-form command;
+#   * the droplet's host key is pinned in ops/droplet.known_hosts, so a run
+#     that reaches the wrong machine fails instead of connecting.
+#
+# Inputs are passed to the shell through `env`, never interpolated into the
+# script body — a workflow input is user text.
+name: Droplet
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Allowlisted action (see ops/actions-gate.sh)"
+        type: choice
+        required: true
+        default: status
+        options:
+          - status
+          - pull
+          - restart-kalshi
+          - deploy-kalshi
+          - kalshi-log
+          - recorder-log
+          - snapshot-log
+          - qc-latest
+          - timers
+          - disk
+          - preflight
+          - count-probe
+          - snapshot
+      lines:
+        description: "Line count for the *-log actions (digits only, max 1000)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# One action on the droplet at a time; a second dispatch waits its turn.
+concurrency:
+  group: droplet
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ACTION: ${{ inputs.action }}
+      LINES: ${{ inputs.lines }}
+      DROPLET: 64.225.31.215
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refuse a malformed line count before it leaves the runner
+        run: |
+          if [ -n "$LINES" ] && ! printf '%s' "$LINES" | grep -Eq '^[0-9]{1,4}$'; then
+            echo "lines must be digits only (got '$LINES')"; exit 64
+          fi
+
+      - name: Install the deploy key and the pinned host key
+        run: |
+          test -s ops/droplet.known_hosts || { echo "ops/droplet.known_hosts is missing — commit the droplet's host key first"; exit 65; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DROPLET_SSH_KEY" > ~/.ssh/droplet
+          chmod 600 ~/.ssh/droplet
+          cp ops/droplet.known_hosts ~/.ssh/known_hosts
+        env:
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+
+      - name: Run the action on the droplet
+        run: |
+          echo "== $ACTION $LINES  (droplet $DROPLET)"
+          ssh -i ~/.ssh/droplet -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=20 "root@$DROPLET" "$ACTION $LINES"

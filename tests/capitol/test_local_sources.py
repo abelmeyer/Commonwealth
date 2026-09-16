@@ -297,7 +297,8 @@ def test_the_real_rulebook_reads_as_a_slate(repo_root):
     assert [h["id"] for h in registry["hypotheses"]][:4] == ["H1", "H2", "H3", "H4"]
     assert registry["amendments"][0]["number"] == 1
     assert registry["amendments"][0]["date"] == "2026-07-26"
-    assert registry["amendments"][-1]["title"].startswith("Add H11")
+    assert registry["amendments"][-1]["number"] == 7  # Amendment 7, 2026-09-16 (D-179)
+    assert registry["amendments"][-1]["title"].startswith("D3 fills credited from backfilled")
     assert len(registry["holdout"]) == 3
 
 

@@ -149,6 +149,21 @@ fill rule (a resting order is filled only when recorded trades between polls exc
 ahead of it). The amendment also makes the Kalshi maker fee chargeable on every market, a
 strictly more conservative cost change (RULES Amendment 6; D-129, D-130).
 
+**Amendment 7 (2026-09-16) — a new licensed fill rule, bounded and one-directional.** The
+venue's own history (settled outcomes, every trade, 1-minute top-of-book candles) was
+backfilled so a District 3 hold-to-settlement tribute could be scored on months of markets
+rather than the days our recorder held (D-174). §3's D3 fill rule requires displayed size,
+which a candle cannot show, so the backfill licensed scoring but not filling. Amendment 7
+adds exactly one rule for exactly one structural class — no stop, no take-profit, settlement
+as the only exit: a YES entry fills at the entry bucket's ask close **plus one cent**, for
+**at most one contract per market**, and not at all when the bucket shows no ask. Both
+stand-in constants may only ever tighten without a further amendment (§3's own asymmetry),
+market making is excluded outright, and no such tribute may graduate to capital until the
+credited price is confirmed against our own recorded book on at least 500 entries at 95%
+agreement — the amendment cannot promote a fill fiction into a live position. It touches
+neither the holdout, the statistical bars, nor any kill criterion (RULES Amendment 7; D-174,
+D-179).
+
 ## 2.4 Worked example: the ratchet under pressure (Amendment 4 → Amendment 5)
 
 The Amendment 4 → Amendment 5 sequence is the only place in this record where the
