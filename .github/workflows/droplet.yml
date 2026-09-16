@@ -72,11 +72,35 @@ jobs:
           fi
 
       - name: Install the deploy key and the pinned host key
+        # Every failure here names its own cause. The first run (2026-09-16)
+        # died inside ssh with "error in libcrypto / Permission denied", which
+        # is what an EMPTY or truncated secret looks like from the far side —
+        # indistinguishable, from the log, from a key the droplet has not been
+        # told about. These checks separate the three, and none of them prints
+        # any part of the key: a length, a first-line shape, and whether
+        # ssh-keygen can derive the public half.
         run: |
           test -s ops/droplet.known_hosts || { echo "ops/droplet.known_hosts is missing — commit the droplet's host key first"; exit 65; }
           install -m 700 -d ~/.ssh
+          if [ -z "$DROPLET_SSH_KEY" ]; then
+            echo "DROPLET_SSH_KEY is empty or unset."
+            echo "Add it: repository Settings -> Secrets and variables -> Actions -> New repository secret,"
+            echo "name DROPLET_SSH_KEY, value = the private key (pbcopy < ~/.ssh/commonwealth-actions)."
+            exit 65
+          fi
           printf '%s\n' "$DROPLET_SSH_KEY" > ~/.ssh/droplet
           chmod 600 ~/.ssh/droplet
+          if ! head -1 ~/.ssh/droplet | grep -q -- "-----BEGIN .*PRIVATE KEY-----"; then
+            echo "the secret does not start with a PRIVATE KEY header ($(wc -l < ~/.ssh/droplet) lines) —"
+            echo "it was probably pasted partially; re-copy the whole file and replace the secret."
+            exit 65
+          fi
+          if ! ssh-keygen -y -f ~/.ssh/droplet > /dev/null 2>&1; then
+            echo "the secret is a key file but cannot be parsed ($(wc -l < ~/.ssh/droplet) lines) —"
+            echo "a line was probably lost in the paste; re-copy and replace the secret."
+            exit 65
+          fi
+          echo "deploy key: parses ($(wc -l < ~/.ssh/droplet) lines)"
           cp ops/droplet.known_hosts ~/.ssh/known_hosts
         env:
           DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
