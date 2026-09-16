@@ -48,7 +48,7 @@ def _market(store, symbol, settle_ts, path, result="yes"):
     # A one-row frame with a None settlement_price types the column `object`;
     # the recorder's real batches carry ints and NA as a nullable integer.
     res = pd.DataFrame([_resolution_row(symbol, settle_ts, result)])
-    res[S.SETTLEMENT_PRICE] = res[S.SETTLEMENT_PRICE].astype("Int64")
+    res[S.SETTLEMENT_PRICE] = res[S.SETTLEMENT_PRICE].astype("float64")
     store.ingest(S.CHANNEL_KALSHI_RESOLUTIONS, res)
 
 

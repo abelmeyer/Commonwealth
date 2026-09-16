@@ -546,7 +546,7 @@ def test_a_batch_with_a_void_market_survives_the_schema_and_the_store():
     settled markets included. Because `_seen_resolutions` is updated after
     the write, nothing was marked seen; on a running poller the window slides
     forward and the dropped settled markets age out with the void and are
-    never written. This pins the fix (the nullable `Int64` dtype) end to end."""
+    never written. This pins the fix (a nullable float column the store can actually hold) end to end."""
     import pandas as pd
     from cornucopia.loaders.store import MemoryStore
 
@@ -560,7 +560,9 @@ def test_a_batch_with_a_void_market_survives_the_schema_and_the_store():
     )
     assert [r[S.RESULT] for r in rows] == ["void", "yes", "no"]
     df = S.validate(S.CHANNEL_KALSHI_RESOLUTIONS, pd.DataFrame(rows))
-    assert str(df[S.SETTLEMENT_PRICE].dtype) == "Int64"
+    # float64, not a pandas extension dtype: ArcticDB stores numpy dtypes only
+    # (D-181 — the nullable Int64 of D-165 could be validated but never written).
+    assert str(df[S.SETTLEMENT_PRICE].dtype) == "float64"
     assert df[S.SETTLEMENT_PRICE].isna().tolist() == [True, False, False]
     assert df[S.SETTLEMENT_PRICE].dropna().tolist() == [100, 0]
 
