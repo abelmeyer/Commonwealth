@@ -1,8 +1,8 @@
 # Letting the integrator run droplet blocks itself — design, awaiting the operator's approval
 
-**Status: PROPOSED (2026-09-15). Nothing here is built.** Writing the two files was
-refused by the session's permission layer as an access mechanism the operator has not
-approved, which is the correct refusal: this document is the approval request.
+**Status: APPROVED by the operator 2026-09-16 and BUILT (D-180)** — `ops/actions-gate.sh`,
+`.github/workflows/droplet.yml`; setup block in docs/runbook.md § "The droplet runner".
+The text below is the design as approved.
 
 ## The problem in one paragraph
 

@@ -1094,6 +1094,32 @@ and `backfill done: series=3 FAILED_markets=0`. A `FAILED_markets` above zero li
 the tickers on `failed:` lines; paste them. `REFUSED … overlaps a fetched window`
 means it already ran for that window — nothing to do.
 
+## The droplet runner — let the integrator run droplet blocks (D-180)
+
+One-time setup, on the **home node**. This generates a NEW key (never your own
+`~/.ssh/commonwealth`), installs its public half on the droplet as a forced command that can
+only run `ops/actions-gate.sh`, prints the droplet's host key, and copies the private key to
+your clipboard. Nothing secret is printed.
+
+```
+ssh-keygen -q -t ed25519 -N "" -C commonwealth-actions -f ~/.ssh/commonwealth-actions && ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && chmod +x ops/actions-gate.sh && printf "command=\"/opt/commonwealth/ops/actions-gate.sh\",restrict %s\n" "'"$(cat ~/.ssh/commonwealth-actions.pub)"'" >> /root/.ssh/authorized_keys && tail -1 /root/.ssh/authorized_keys | cut -c1-70' && ssh-keyscan -t ed25519 64.225.31.215 2>/dev/null && pbcopy < ~/.ssh/commonwealth-actions && echo "PRIVATE KEY IS ON YOUR CLIPBOARD"
+```
+
+Expected: one `command="/opt/commonwealth/ops/actions-gate.sh",restrict ssh-ed25519 …` line
+(the installed entry, truncated), one `64.225.31.215 ssh-ed25519 AAAA…` line (the host key —
+paste it back to the integrator, who commits it as `ops/droplet.known_hosts`), then the
+clipboard line. If `ssh-keygen` says the file exists, the key was already made: skip to the
+click-path.
+
+Click-path, once: GitHub → the repository → **Settings** → **Secrets and variables** →
+**Actions** → **New repository secret** → Name `DROPLET_SSH_KEY` → paste → **Add secret**.
+
+From then on the integrator dispatches `.github/workflows/droplet.yml` and reads the job log.
+Allowed actions: `status`, `pull`, `restart-kalshi`, `deploy-kalshi`, `kalshi-log [N]`,
+`recorder-log [N]`, `snapshot-log [N]`, `qc-latest`, `timers`, `disk`, `preflight`,
+`count-probe`, `snapshot`. Nothing on that list restarts the recorder or touches `.env`; the
+list changes only through a reviewed PR to `ops/actions-gate.sh`.
+
 ## Bring the tape home for a funnel run (D-172)
 
 The recorded tape lives on the droplet; the funnel, MLflow and your `.env` live
@@ -1109,7 +1135,7 @@ node's own `data/arctic`.
 copy every recorded channel (Kalshi books and trades included) for a D3 study.
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && .venv/bin/python tools/snapshot_store.py --channels trades' && rsync -az --delete -e "ssh -i ~/.ssh/commonwealth" root@64.225.31.215:/opt/commonwealth/data/arctic-snapshot/ ~/Commonwealth/data/arctic-droplet/ && du -sh ~/Commonwealth/data/arctic-droplet
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && .venv/bin/python tools/snapshot_store.py --channels trades > data/snapshot.log 2>&1; grep -E "^(trades|kalshi_|snapshot done)" data/snapshot.log' && rsync -az --delete -e "ssh -i ~/.ssh/commonwealth" root@64.225.31.215:/opt/commonwealth/data/arctic-snapshot/ ~/Commonwealth/data/arctic-droplet/ && du -sh ~/Commonwealth/data/arctic-droplet
 ```
 
 Expect one line per feed — `trades kraken.BTC-USD: copied rows=… chunks=… <first> .. <last>` —
