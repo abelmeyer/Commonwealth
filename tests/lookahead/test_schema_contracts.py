@@ -126,3 +126,35 @@ def test_backfill_unaudited_column_is_rejected(channel):
     df["leaked_future_col"] = 1.0
     with pytest.raises(pandera.errors.SchemaErrors):
         validate_against(KB.BACKFILL_SCHEMAS, channel, df)
+
+
+# --- every declared dtype must be one the store can actually hold (D-181) ------
+
+
+@pytest.mark.parametrize(
+    "registry_name,registry",
+    [("recorder", S.SCHEMAS), ("kalshi backfill", KB.BACKFILL_SCHEMAS)],
+)
+def test_no_column_declares_a_pandas_extension_dtype(registry_name, registry):
+    """A contract the store cannot hold is not a contract — it is a deferred crash.
+
+    ArcticDB's normalizer handles numpy dtypes only: a pandas extension dtype
+    (``Int64``, ``boolean``, ``string``) raises "Cannot interpret 'Int64Dtype()'
+    as a data type" at write time. D-165 fixed a validation failure by reaching
+    for nullable ``Int64`` and introduced exactly that, and nothing caught it for
+    two days because the channel in question had never had a successful write
+    (D-167). Nullable-and-numeric is spelled ``float`` here, with NaN as the
+    absence; nullable-and-textual is ``str`` (object), which the store does hold.
+    """
+    for channel, schema in registry.items():
+        for name, column in schema.columns.items():
+            dtype = pd.api.types.pandas_dtype(column.dtype.type)
+            if isinstance(dtype, pd.DatetimeTZDtype):
+                # The one extension dtype the store demonstrably holds: every
+                # channel's event_ts/known_ts pair is tz-aware UTC and has been
+                # written and read back since the recorder's first cycle.
+                continue
+            assert not isinstance(dtype, pd.api.extensions.ExtensionDtype), (
+                f"{registry_name}/{channel}.{name} declares {dtype!r}, a masked pandas "
+                "extension dtype ArcticDB cannot store — use float (NaN is the absence)"
+            )

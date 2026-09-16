@@ -154,14 +154,23 @@ KALSHI_RESOLUTIONS_SCHEMA = _schema(
         # book and trade prices: 100 for a YES resolution, 0 for NO. Nullable
         # because a voided market has no settlement price, and inventing 0 for
         # one would make a refund indistinguishable from a loss.
-        # Pandas' NULLABLE integer, by name. A plain `int` here reads as int64,
-        # and with coerce=True pandera cannot coerce a void market's null
-        # settlement price into int64 — so the batch failed validation and the
-        # poller's per-series isolation dropped every resolution in that
-        # cycle, void and settled alike. One voided market silently blinded
-        # the channel every D3 tribute is judged on. Found 2026-09-14 by the
-        # 15-minute census's own fixture, before any real void had occurred.
-        SETTLEMENT_PRICE: pa.Column("Int64", [pa.Check.ge(0), pa.Check.le(100)], nullable=True),
+        # float64, not int64 and not pandas' nullable `Int64` — and both halves
+        # of that are load-bearing (D-165, then D-181).
+        #
+        # A plain `int` reads as int64, which with coerce=True cannot hold a
+        # void market's null: validation failed, the poller's per-series
+        # isolation dropped every resolution in that batch, and one voided
+        # market would have blinded the channel every D3 tribute is judged on
+        # (D-165). The fix was pandas' nullable `Int64` — which pandera accepts
+        # and **ArcticDB cannot store at all**: its normalizer handles numpy
+        # dtypes only and raises "Cannot interpret 'Int64Dtype()' as a data
+        # type". Nothing caught it for two days because no resolution had ever
+        # been written successfully (D-167 kept the count at zero), so the very
+        # first real write — the 2026-09-16 backfill — was also the first test.
+        # float64 is what "an integer-valued quantity that may be absent" looks
+        # like in a numpy-only store: NaN is the absence, never 0, and every
+        # value here is far inside float64's exact-integer range.
+        SETTLEMENT_PRICE: pa.Column(float, [pa.Check.ge(0), pa.Check.le(100)], nullable=True),
     }
 )
 
@@ -178,11 +187,14 @@ KALSHI_RESOLUTIONS_SCHEMA = _schema(
 # research-only.
 KALSHI_CANDLES_SCHEMA = _schema(
     {
-        YES_BID_CLOSE: pa.Column("Int64", [pa.Check.ge(1), pa.Check.le(99)], nullable=True),
-        YES_ASK_CLOSE: pa.Column("Int64", [pa.Check.ge(1), pa.Check.le(99)], nullable=True),
-        PRICE_CLOSE: pa.Column("Int64", [pa.Check.ge(1), pa.Check.le(99)], nullable=True),
-        VOLUME: pa.Column("Int64", pa.Check.ge(0), nullable=True),
-        OPEN_INTEREST: pa.Column("Int64", pa.Check.ge(0), nullable=True),
+        # float64 for the same reason as SETTLEMENT_PRICE above (D-181): every
+        # one of these is absent in some bucket — no bid, no ask, no trade — and
+        # the store holds numpy dtypes only. NaN is the absence.
+        YES_BID_CLOSE: pa.Column(float, [pa.Check.ge(1), pa.Check.le(99)], nullable=True),
+        YES_ASK_CLOSE: pa.Column(float, [pa.Check.ge(1), pa.Check.le(99)], nullable=True),
+        PRICE_CLOSE: pa.Column(float, [pa.Check.ge(1), pa.Check.le(99)], nullable=True),
+        VOLUME: pa.Column(float, pa.Check.ge(0), nullable=True),
+        OPEN_INTEREST: pa.Column(float, pa.Check.ge(0), nullable=True),
     }
 )
 
