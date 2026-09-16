@@ -1,5 +1,8 @@
 # PROGRESS — The Trading Games
 
+> **Handoff 2026-09-16:** `docs/handoff-2026-09-16.md` is the current one-page state — merged PRs, the three tributes, the operator blocks and the three pending decisions. Start there.
+
+
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
 > This file is ground truth for project state. If it disagrees with memory, this file wins.
 
