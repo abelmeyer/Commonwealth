@@ -526,12 +526,158 @@ def _t0007() -> TributeBinding:
     )
 
 
+#: The three 15-minute crypto series T-0008 trades (manifest ``universe:
+#: kalshi_15m_crypto_series``), and the default backfill store path
+#: (RULES Amendment 7 / D-174) a real run resolves them from.
+T0008_SERIES: Tuple[str, ...] = ("KXBTC15M", "KXETH15M", "KXSOL15M")
+DEFAULT_D3_BACKFILL_ARCTIC_DIR = "arctic-backfill"
+
+
+def resolve_t0008_markets(store: Any, series: Sequence[str] = T0008_SERIES) -> Tuple[str, ...]:
+    """Every market ticker ``store`` holds resolutions for, under the tracked series.
+
+    Split out from :func:`t0008_symbols` so a test can hand this a
+    ``MemoryStore`` directly, with no store-opening side effect at all — the
+    same seam ``districts.d3.universe.D3Universe`` uses for the live channels,
+    applied here to the backfill registry. Not filtered to any particular
+    time window: ``kalshi_resolutions_hist`` only ever holds what a backfill
+    run actually fetched (D-174), so "every ticker the store has" and "every
+    ticker inside the backfilled window" are the same set in practice. A run
+    whose declared ``--data-end`` is narrower than the store's full backfill
+    would see a few extra, since-resolved names in its printed universe count
+    that it never actually reads a row for — harmless (``funnel.data.
+    resolve_feeds`` only complains about a DECLARED symbol with no feed, never
+    about one with no rows inside the window) and flagged for the integrator
+    (D-183) rather than solved here, because doing better requires
+    :class:`TributeBinding`'s resolver to see the run's start as well as its
+    end, which no binding needs today.
+    """
+    from cornucopia.kalshi.backfill_schemas import CHANNEL_KALSHI_RESOLUTIONS_HIST
+    from districts.d3.universe import series_of
+
+    seen: Dict[str, None] = {}
+    for venue, symbol in store.list_feeds(CHANNEL_KALSHI_RESOLUTIONS_HIST):
+        if series_of(symbol) in series:
+            seen.setdefault(symbol, None)
+    return tuple(sorted(seen))
+
+
+def t0008_symbols(asof: Optional[pd.Timestamp] = None) -> Tuple[str, ...]:
+    """The :data:`SymbolResolver` a real run calls: opens the backfill store itself.
+
+    ``asof`` is accepted (the :class:`TributeBinding` contract requires it)
+    but not used to filter: see :func:`resolve_t0008_markets` on why the
+    store's own contents already are the window. Imports are local so
+    ``BINDINGS`` stays importable on a machine with no ``arctic-backfill``
+    library on disk (CI, this track's own container) — only calling this
+    resolver requires it, exactly the ``d2_universe_symbols`` pattern.
+    """
+    from cornucopia.loaders.store import ArcticStore
+
+    repo_root = Path(__file__).resolve().parents[1]
+    store = ArcticStore(f"lmdb://{repo_root / 'data' / DEFAULT_D3_BACKFILL_ARCTIC_DIR}")
+    return resolve_t0008_markets(store)
+
+
+def _t0008() -> TributeBinding:
+    """H8's longshot-fade limb on the 15-minute crypto series (District 3).
+
+    ``lead_minutes (8)``, ``band_lo (85)``, ``band_hi (93)`` are the numbers
+    ``tributes/calibration/T-0008-kalshi-15m-favourite.md`` states in its
+    ``entry_rules``, copied. Sizing is fixed at 1 contract (RULES Amendment 7
+    clause 2's cap, not a swept axis — the manifest declares
+    ``fixed_contracts_draft_v1``).
+
+    **The fill and settlement model is Amendment 7's, not the Arena's
+    continuous cost stack** — ``costs.d3_settlement.settle_order``, applied by
+    the funnel's D3 run path rather than ``arena.engine.Engine``'s injected
+    ``CostModel``. So this binding, unlike T-0002/T-0007, carries no
+    ``cost_params``: there is no ``AssetCostParams``-shaped object to hand
+    ``sweep.adapter.arena_cost_model`` that would not misrepresent Amendment
+    7's flat surcharge-and-cap fill as a spread/impact curve. ``cost_basis``
+    below is the one sentence RULES §3 requires recorded per run; a real sweep
+    execution for this district still needs its own runner (not built by this
+    track — see the PR body).
+
+    **The universe is resolved, not declared** (this is why T-0008 sat in
+    ``UNBOUND``): unlike D1's three named symbols, the tradeable set is every
+    market ticker the backfill actually recorded settlements for under the
+    tracked series (:func:`t0008_symbols`), read from the store the way
+    D2's CRSP membership is (``symbol_resolver``), not frozen into this file.
+    """
+
+    def factory(params: Mapping[str, Any], symbols: Sequence[str]) -> Any:
+        from tributes.calibration.kalshi_15m_favourite import KalshiFavouriteStrategy
+
+        return per_symbol(
+            lambda symbol: KalshiFavouriteStrategy(
+                symbol,
+                lead_minutes=int(params["lead_minutes"]),
+                band_lo=int(params["band_lo"]),
+                band_hi=int(params["band_hi"]),
+            ),
+            symbols,
+        )
+
+    def store() -> Any:
+        from cornucopia.loaders.store import ArcticStore
+
+        repo_root = Path(__file__).resolve().parents[1]
+        return ArcticStore(f"lmdb://{repo_root / 'data' / DEFAULT_D3_BACKFILL_ARCTIC_DIR}")
+
+    from cornucopia.kalshi.backfill_schemas import (
+        BACKFILL_SCHEMAS,
+        CHANNEL_KALSHI_CANDLES,
+        CHANNEL_KALSHI_RESOLUTIONS_HIST,
+    )
+
+    return TributeBinding(
+        tribute_id="T-0008",
+        universe_key="kalshi_15m_crypto_series",
+        symbol_resolver=t0008_symbols,
+        signal_channels=(CHANNEL_KALSHI_CANDLES,),
+        pricing_channels=(CHANNEL_KALSHI_RESOLUTIONS_HIST,),
+        registered_params={"lead_minutes": 8.0, "band_lo": 85.0, "band_hi": 93.0},
+        integer_params=("lead_minutes", "band_lo", "band_hi"),
+        implementation="tributes.calibration.kalshi_15m_favourite.KalshiFavouriteStrategy",
+        strategy_factory=factory,
+        schemas=BACKFILL_SCHEMAS,
+        store_factory=store,
+        cost_basis=(
+            "RULES Amendment 7 (D-179): entry at the favourite's YES/NO ask close "
+            "(kalshi_candles) plus "
+            "1 cent, at most 1 contract per market, from costs.d3_settlement — never "
+            "arena.costs.AggregateCostModel's spread/impact curve. Settlement credited "
+            "from kalshi_resolutions_hist at the venue's own known_ts; fee from "
+            "costs.fees.kalshi_trade_fee_usd at the price actually paid."
+        ),
+        sizing="fixed_contracts_draft_v1 — 1 contract per entry (Amendment 7's cap), never swept",
+        notes=(
+            "Reads kalshi_candles (BACKFILL_SCHEMAS), Kalshi's own backfilled "
+            "1-minute top-of-book history (D-174) — never the live kalshi_book/"
+            "kalshi_trades channels a poller writes.",
+            "The universe is every market ticker kalshi_resolutions_hist holds under "
+            "KXBTC15M/KXETH15M/KXSOL15M (T0008_SERIES), resolved at run time from the "
+            "store (t0008_symbols) — never frozen into this file.",
+            "No sweep runner is wired for this district yet: RunPlan.cost_model()/"
+            "sweep_runner() still assume arena_cost_model's AssetCostParams shape, "
+            "which Amendment 7's fill model does not fit. A real run needs a D3-"
+            "specific runner over costs.d3_settlement.settle_order; --dry-run works "
+            "today because it stops at the holdout refusal before that runner would "
+            "ever be built.",
+        ),
+    )
+
+
 #: Tribute id -> binding. Two entries: D-111 fixed H2/T-0002 as the first
 #: tribute to be judged, and D-159/D-160 made H7/T-0007 the first that needs
-#: no recorder. A binding is a methodological commitment (it fixes the grid,
-#: and the grid is trials), so it is made one tribute at a time, when that
-#: tribute is the one about to run.
-BINDINGS: Dict[str, TributeBinding] = {"T-0002": _t0002(), "T-0007": _t0007()}
+#: no recorder. Round 19 (D-183) added H8/T-0008 as the first District 3
+#: tribute, runnable through feed resolution under RULES Amendment 7 (D-179);
+#: see its docstring on what "runnable" does and does not mean yet. A binding
+#: is a methodological commitment (it fixes the grid, and the grid is
+#: trials), so it is made one tribute at a time, when that tribute is the one
+#: about to run.
+BINDINGS: Dict[str, TributeBinding] = {"T-0002": _t0002(), "T-0007": _t0007(), "T-0008": _t0008()}
 
 #: Why the rest of the implemented slate has no binding. These are data facts,
 #: not TODOs: each names the feed that does not exist yet. Sourced from
@@ -554,13 +700,6 @@ UNBOUND: Dict[str, str] = {
         "no settled series long enough to measure calibration against. A calibration "
         "edge is a claim about how often longshots actually resolve YES, and that "
         "number cannot be computed from prices alone."
-    ),
-    "T-0008": (
-        "H8's longshot-fade limb on the 15-minute crypto series needs TAPE that does "
-        "not exist yet: KXBTC15M/KXETH15M/KXSOL15M joined the recording universe in "
-        "D-162 (2026-09-14), and the manifest's settled_positions_below floor is 500 "
-        "in-band settlements — days of recording, not hours. Bind it when the census "
-        "(tools/kalshi_15m_calibration.py) shows the floor is reachable."
     ),
     "T-0005": (
         "H4 cross-venue lead-lag needs a SECOND venue's feed. We record Kraken only "
@@ -600,10 +739,13 @@ __all__ = [
     "GRID_STEPS",
     "NoBindingError",
     "SymbolResolver",
+    "T0008_SERIES",
     "TributeBinding",
     "UNBOUND",
     "UNIVERSE_PREVIEW",
     "binding_for",
     "d2_universe_symbols",
     "per_symbol",
+    "resolve_t0008_markets",
+    "t0008_symbols",
 ]

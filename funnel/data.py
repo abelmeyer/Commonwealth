@@ -335,6 +335,14 @@ def load_for_tribute(
                     # has no prints; the median close is what the cost model
                     # sizes impact against (RULES §3 D2).
                     reference_prices[symbol] = float(df["close"].median())
+                elif S.PRICE_CLOSE in df.columns:
+                    # District 3's backfilled candles (kalshi_candles, D-174) have
+                    # no prints either; the median last-trade close is descriptive
+                    # only here (Amendment 7's fill model prices entries from the
+                    # bid/ask closes directly, not this median).
+                    prices = df[S.PRICE_CLOSE].dropna()
+                    if len(prices):
+                        reference_prices[symbol] = float(prices.median())
         if per_feed:
             frames[channel] = pd.concat(per_feed, ignore_index=True)
 
