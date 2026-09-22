@@ -28,13 +28,37 @@ from tributes.calibration.kalshi_15m_favourite import (
     parse_settlement_time,
 )
 
-SYMBOL = "KXBTC15M-26SEP15-1200"
-SETTLE = pd.Timestamp("2026-09-15T12:00:00Z")
+SYMBOL = "KXBTC15M-26SEP151530-30"  # a real ticker from the droplet's tape
+SETTLE = pd.Timestamp("2026-09-15T19:30:00Z")  # 15:30 US Eastern (EDT) that day
 THRESHOLD = SETTLE - pd.Timedelta(minutes=DEFAULT_LEAD_MINUTES)
 
 
 def test_ticker_settlement_time_is_parsed_without_reading_any_data():
     assert parse_settlement_time(SYMBOL) == SETTLE
+
+
+@pytest.mark.parametrize(
+    "ticker,utc",
+    [
+        # Three tickers from the droplet's own 2026-09-16 QC report, whose recorded
+        # trades cluster in the quarter hour before these instants (D-183).
+        ("KXBTC15M-26SEP151530-30", "2026-09-15T19:30:00Z"),
+        ("KXBTC15M-26SEP142345-45", "2026-09-15T03:45:00Z"),
+        ("KXETH15M-26SEP150030-30", "2026-09-15T04:30:00Z"),
+        # Standard time: the same wall clock is UTC-5 in January.
+        ("KXSOL15M-27JAN051200-00", "2027-01-05T17:00:00Z"),
+    ],
+)
+def test_real_tickers_parse_in_kalshi_eastern_time(ticker, utc):
+    assert parse_settlement_time(ticker) == pd.Timestamp(utc)
+
+
+@pytest.mark.parametrize(
+    "ticker",
+    ["KXBTC15M-26SEP15-1200", "KXBTC15M-26SEP151530-45", "KXBTC15M-26SEP151530", "KXBTC15M-26SEP151530-30-x"],
+)
+def test_fixture_style_and_inconsistent_tickers_never_parse(ticker):
+    assert parse_settlement_time(ticker) is None
 
 
 def test_an_unparseable_ticker_never_trades():
@@ -116,7 +140,7 @@ def test_a_post_entry_collapse_through_the_published_stop_produces_no_exit():
 
 def test_ignores_other_markets_and_other_channels():
     strat = KalshiFavouriteStrategy(SYMBOL)
-    assert strat(candle_ctx("KXETH15M-26SEP15-1200", known_ts=THRESHOLD, yes_bid_close=86, yes_ask_close=90)) is None
+    assert strat(candle_ctx("KXETH15M-26SEP151530-30", known_ts=THRESHOLD, yes_bid_close=86, yes_ask_close=90)) is None
 
 
 @pytest.mark.parametrize(

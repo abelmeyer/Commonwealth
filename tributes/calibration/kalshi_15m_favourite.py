@@ -26,11 +26,14 @@ simply return nothing), and even if it could be read early, resolving the
 resolution row's own timestamp only alongside its outcome is exactly the
 shape of a lookahead. But a market's close time is not private information —
 Kalshi publishes it the moment a market opens — and this project's own
-15-minute-series tickers encode it directly in the ticker string
-(``KXBTC15M-26SEP15-1200`` -> settles at 2026-09-15 12:00 UTC; the convention
-already used by ``tests/tools/test_kalshi_15m_calibration.py``'s fixtures).
-:func:`parse_settlement_time` reads that string alone — no data lookup, no
-lookahead, computable before the market's first candle has even arrived.
+15-minute-series tickers encode it directly in the ticker string:
+``KXBTC15M-26SEP151530-30`` is the market closing at 15:30 on 2026-09-15 in
+Kalshi's own clock, US Eastern time (19:30 UTC that day) — the format the
+droplet's recorded tape actually carries (D-183: the trades of that market
+cluster at 19:16–19:28 UTC in the 2026-09-16 QC report, which is what pins
+the zone). :func:`parse_settlement_time` reads that string alone — no data
+lookup, no lookahead, computable before the market's first candle has even
+arrived.
 
 **Which single candle bucket counts as "T minus lead_minutes".** The
 strategy acts only on the bucket whose ``known_ts`` equals the settlement
@@ -59,6 +62,9 @@ from cornucopia.kalshi.backfill_schemas import CHANNEL_KALSHI_CANDLES
 from cornucopia.recorder import schemas as S
 from tools.kalshi_15m_calibration import quotes_from_candles
 
+#: Kalshi names its markets in US Eastern time; settlement instants are converted to UTC.
+KALSHI_CLOCK = "America/New_York"
+
 #: The manifest's registered parameter point (T-0008 entry_rules, verbatim).
 DEFAULT_LEAD_MINUTES = 8
 DEFAULT_BAND_LO = 85
@@ -68,23 +74,26 @@ DEFAULT_BAND_HI = 93
 def parse_settlement_time(symbol: str) -> Optional[pd.Timestamp]:
     """The market's scheduled settlement instant, parsed from its own ticker.
 
-    Tickers in this series follow ``SERIES-YYMONDD-HHMM`` (e.g.
-    ``KXBTC15M-26SEP15-1200``), the convention this project's own fixtures
-    already commit to. Returns ``None`` — never raises — for a ticker that
-    does not match: an unparseable settlement time means this strategy cannot
+    Real 15-minute-series tickers read ``SERIES-YYMONDDHHMM-MM``, e.g.
+    ``KXBTC15M-26SEP151530-30``: the middle segment is the close time in
+    **US Eastern** (Kalshi's clock), the trailing segment repeats its minute.
+    The instant is returned in UTC. Returns ``None`` — never raises — for a
+    ticker that does not match, or whose trailing minute disagrees with the
+    close time: an unparseable settlement time means this strategy cannot
     honestly know when the market closes, so it trades nothing rather than
-    guess (see the module docstring's note that this is flagged for
-    revalidation against real backfilled tickers).
+    guess.
     """
     parts = str(symbol).split("-")
     if len(parts) != 3:
         return None
-    _series, date_part, time_part = parts
+    _series, close_part, minute_part = parts
     try:
-        parsed = datetime.strptime(date_part + time_part, "%y%b%d%H%M")
+        parsed = datetime.strptime(close_part, "%y%b%d%H%M")
     except ValueError:
         return None
-    return pd.Timestamp(parsed, tz="UTC")
+    if not (minute_part.isdigit() and int(minute_part) == parsed.minute):
+        return None
+    return pd.Timestamp(parsed).tz_localize(KALSHI_CLOCK).tz_convert("UTC")
 
 
 class KalshiFavouriteStrategy:
