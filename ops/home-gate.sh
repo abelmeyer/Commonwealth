@@ -32,7 +32,20 @@ case "$action" in
     # The runner's launchd service has no GitHub credentials; update from the
     # checkout the workflow already made (same commit that was dispatched).
     src="${GITHUB_WORKSPACE:?pull runs only inside the workflow}"
-    git fetch -q "$src" HEAD && git merge --ff-only FETCH_HEAD && git log -1 --format="now at %h %s" ;;
+    git fetch -q "$src" HEAD && git merge --ff-only FETCH_HEAD
+    now=$(git rev-parse HEAD); want=$(git -C "$src" rev-parse HEAD)
+    git log -1 --format="now at %h %s"
+    [ "$now" = "$want" ] || { echo "PULL DID NOT REACH $want"; exit 1; } ;;
+  store-copy)
+    # D-188 step 1: copy the droplet's store home. Read-only on the droplet, and
+    # refused while the recorder runs (a store copied mid-append is inconsistent).
+    # Stopping the recorder stays an operator block.
+    key="$HOME/.ssh/commonwealth"; host=root@64.225.31.215
+    st=$(ssh -i "$key" -o BatchMode=yes "$host" 'systemctl is-active commonwealth-recorder' 2>&1 || true)
+    [ "$st" = "inactive" ] || { echo "refused: droplet recorder is '$st', not inactive — the operator stops it first"; exit 65; }
+    mkdir -p data/arctic-droplet-raw
+    rsync -a -e "ssh -i $key -o BatchMode=yes" "$host:/opt/commonwealth/data/arctic/" data/arctic-droplet-raw/
+    du -sh data/arctic-droplet-raw; du -sh data/arctic-droplet-raw/* | sort -h ;;
   backfill-tail)   tail -n 40 data/kalshi-backfill.log 2>&1 || echo "(no kalshi-backfill.log)" ;;
   rebuild-check)   for c in $channels; do "$py" tools/rebuild_store.py --source "$raw" --dest "$out" --channel "$c" --check || true; done ;;
   rebuild)         for c in $channels; do "$py" tools/rebuild_store.py --source "$raw" --dest "$out" --channel "$c"; done; du -sh data/arctic-droplet-rebuilt ;;
