@@ -1,0 +1,17 @@
+# Family-wise counterfactual dependencies (D-133/C20 — docs/parallel-tracks.md
+# Round 19, Track W11).
+#
+# gamemaker/family_wise.py is a report-only addition beside the gauntlet's
+# DSR/PBO gates: White's Reality Check, Hansen's SPA test and the Hansen-
+# Lunde-Nason Model Confidence Set, all from the `arch` package's own
+# bootstrap implementations (no reimplementation here). `arch` is optional
+# (D-088's pattern, same as requirements-optionslab.txt's QuantLib): it is
+# imported lazily, only inside gamemaker.family_wise.family_wise_report, so
+# neither gamemaker/ nor the blocking lookahead suite needs it at import
+# time. requirements-core.txt and requirements-dev.txt deliberately do not
+# pull this file in; CI's `tests` job therefore skips
+# tests/gamemaker/test_family_wise.py's arch-dependent cases via
+# pytest.importorskip rather than failing — installing this file is what
+# turns those skips into real runs.
+
+arch>=6.0
