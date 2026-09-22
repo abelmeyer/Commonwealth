@@ -77,6 +77,18 @@ BINDING. Read both before doing anything.
    itself should make. Say which and why in one line each; put it in `## What I need from you`
    when action is needed, inline otherwise. Never make the operator ask.
 
+10. SELF-CONTAINED ASKS (user request, 2026-09-22): when a reply asks the operator to do something,
+   the message itself carries everything needed — the block, the machine, the expected output —
+   never only a pointer to a handoff section or runbook heading. The docs are the memory; the
+   message is the instruction. A pointer may accompany the block, never replace it.
+
+11. THE REPORT CHANNEL (user request, 2026-09-22; D-189): operator blocks end in
+   `2>&1 | tools/report.sh <name>`; the output lands on branch `home-node-reports` under
+   `ops/reports/`, and the integrator reads it there (`git fetch origin home-node-reports`).
+   Never ask for a screenshot or a paste of terminal output again. The one-line verdict the
+   operator types is optional; the report is the record. Nothing that prints a secret goes
+   through it.
+
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.
 - Main thread (frontier model): architecture, Gamemaker math, anything in cornucopia/,
