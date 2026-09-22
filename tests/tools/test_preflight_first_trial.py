@@ -483,6 +483,119 @@ def test_kill_criteria_are_described_in_plain_language():
     assert P._describe_kill_criterion({"unknown_rule": 3}) == "unknown_rule = 3"
 
 
+# --- T-0007 / District 2 checks (D-184) --------------------------------------
+
+
+def _t0007_context(tmp_path: Path, **overrides) -> P.Context:
+    defaults = dict(
+        repo_root=P.REPO_ROOT,
+        now=dt.datetime(2026, 9, 22, 5, 0, tzinfo=UTC),
+        manifest_path=P.REPO_ROOT / P.DEFAULT_MANIFEST_T0007,
+        qc_dir=tmp_path / "qc",
+        skip_tests=True,
+        tribute="T-0007",
+        data_end="2024-06-28",
+        d2_universe_path=tmp_path / "d2" / "universe.csv.gz",
+        d2_bars_path=tmp_path / "d2" / "bars.csv.gz",
+    )
+    defaults.update(overrides)
+    return P.Context(**defaults)
+
+
+def test_d2_universe_table_missing_names_the_loader(tmp_path):
+    result = P.check_d2_universe_table(_t0007_context(tmp_path))
+    assert result.status == P.STOP
+    assert "python -m districts.d2.universe_loader" in " ".join(result.fix)
+
+
+def test_d2_universe_table_present_reads_back_and_reports_counts_only(tmp_path):
+    from tests.districts.fixtures.d2_synthetic import build_d2_fixture
+
+    fx = build_d2_fixture(tmp_path)
+    result = P.check_d2_universe_table(_t0007_context(tmp_path, d2_universe_path=fx.universe_path))
+    assert result.status == P.OK
+    detail = " ".join(result.detail)
+    assert "listing intervals" in detail
+    # Never a row, never a symbol (D-142).
+    assert fx.symbols[0] not in detail
+
+
+def test_d2_universe_table_empty_is_a_blocker_not_a_pass(tmp_path):
+    from districts.d2.universe_loader import write_table
+
+    path, _ = write_table([], tmp_path / "d2" / "universe.csv.gz")
+    result = P.check_d2_universe_table(_t0007_context(tmp_path, d2_universe_path=path))
+    assert result.status == P.STOP
+
+
+def test_d2_bars_panel_missing_names_the_loader(tmp_path):
+    result = P.check_d2_bars_panel(_t0007_context(tmp_path))
+    assert result.status == P.STOP
+    assert "python -m districts.d2.bars_loader" in " ".join(result.fix)
+
+
+def test_d2_bars_panel_present_reads_back_and_reports_counts_only(tmp_path):
+    from tests.districts.fixtures.d2_synthetic import build_d2_fixture
+
+    fx = build_d2_fixture(tmp_path)
+    result = P.check_d2_bars_panel(_t0007_context(tmp_path, d2_bars_path=fx.bars_path))
+    assert result.status == P.OK
+    detail = " ".join(result.detail)
+    assert "bars" in detail
+    assert fx.symbols[0] not in detail
+
+
+def test_d2_data_end_missing_is_a_blocker():
+    result = P.check_d2_data_end(_t0007_context(Path("/nonexistent"), data_end=None))
+    assert result.status == P.STOP
+    assert "no --data-end" in result.headline
+
+
+def test_d2_data_end_inside_the_locked_holdout_is_a_blocker():
+    result = P.check_d2_data_end(_t0007_context(Path("/nonexistent"), data_end="2025-01-01"))
+    assert result.status == P.STOP
+    assert "locked holdout" in result.headline
+
+
+def test_d2_data_end_unparseable_is_a_blocker():
+    result = P.check_d2_data_end(_t0007_context(Path("/nonexistent"), data_end="not-a-date"))
+    assert result.status == P.STOP
+
+
+def test_d2_data_end_before_the_holdout_passes():
+    result = P.check_d2_data_end(_t0007_context(Path("/nonexistent"), data_end="2024-06-28"))
+    assert result.status == P.OK
+
+
+def test_the_real_t0007_manifest_is_registrable(tmp_path):
+    """T-0007's own committed manifest, same as T-0002's, is lint-clean and
+    carries no crystallized snapshot — the tribute-agnostic checks work on it
+    unmodified."""
+    ctx = _t0007_context(tmp_path)
+    assert P.check_manifest_lint(ctx).status == P.OK
+    prereg = P.check_manifest_preregistration(ctx)
+    assert prereg.status == P.OK
+    assert prereg.data["holdout_period"] == "LOCKED"
+    assert prereg.data["crystallized_fields"] == []
+
+
+def test_the_cli_selects_t0007s_own_manifest_and_check_set():
+    parser = P.build_parser()
+    args = parser.parse_args(["--tribute", "T-0007"])
+    assert args.manifest is None  # main() fills in the tribute's own default
+    assert P.CHECKS_BY_TRIBUTE["T-0007"] is P.CHECKS_T0007
+    assert P.check_d2_universe_table in [fn for fn, _ in P.CHECKS_T0007]
+    assert P.check_recorder not in [fn for fn, _ in P.CHECKS_T0007]
+    assert P.check_cost_model not in [fn for fn, _ in P.CHECKS_T0007]
+
+
+def test_the_cli_defaults_to_t0002_unchanged():
+    parser = P.build_parser()
+    args = parser.parse_args([])
+    assert args.tribute == "T-0002"
+    assert P.CHECKS_BY_TRIBUTE["T-0002"] is P.CHECKS
+
+
 # --- the cost model ----------------------------------------------------------
 
 class _Params:

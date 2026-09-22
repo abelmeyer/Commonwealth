@@ -39,6 +39,9 @@ Usage:
     python tools/preflight_first_trial.py --json
     python tools/preflight_first_trial.py --skip-tests     (skip the ~90s audit suite)
     python tools/preflight_first_trial.py --manifest tributes/.../T-0003-....md
+    python tools/preflight_first_trial.py --tribute T-0007 --data-end 2024-06-28
+        (District 2 needs no recorder, D-160: swaps the five D1 clock checks and the
+        D1 cost-model check for the D2 universe/bars/data-end checks, D-184)
 
 Exit codes: 0 = READY, 2 = READY WITH CAVEATS, 1 = NOT READY (this includes
 "could not certify" — an unknown on a load-bearing check is not readiness).
@@ -78,6 +81,10 @@ RECORDER_UNIT = "commonwealth-recorder"
 #: Default tribute for the first trial (docs/turning-point.md, Lane B5).
 DEFAULT_MANIFEST = "tributes/microstructure/T-0002-order-flow-imbalance.md"
 
+#: T-0007's manifest (District 2, H7 short-term reversal, D-161/D-173) — the
+#: twin rehearsal this tool serves via ``--tribute T-0007`` (D-184).
+DEFAULT_MANIFEST_T0007 = "tributes/reversal/T-0007-short-term-reversal.md"
+
 #: Nightly QC reports land here as ``YYYY-MM-DD.md`` (cornucopia/qc/flows.py).
 #: A ``.json`` sidecar of the same stem is preferred when present, but nothing
 #: here depends on one existing.
@@ -107,8 +114,11 @@ HTTP_TIMEOUT = 6.0
 #: answer counts, so a red line reads as "ask this somewhere else" rather than
 #: as "something is broken".
 MACHINE_RECORDER = "the droplet (the recorder node — D-053)"
-MACHINE_REGISTRAR = "the machine that will register T-0002 (the home node)"
+MACHINE_REGISTRAR = "the machine that will register this tribute (the home node)"
 MACHINE_ANY = "any checkout of this repo"
+#: District 2 needs no recorder (D-160): its data is a CRSP panel pulled once,
+#: by WRDS credentials, to whichever machine will register T-0007.
+MACHINE_D2_DATA = "the machine that pulled District 2's CRSP panel (WRDS credentials — D-142)"
 
 #: Status vocabulary. Four values, and the fourth is the important one.
 OK = "ok"            # checked, and fine
@@ -429,7 +439,7 @@ def _hours_since(when: Optional[dt.datetime], now: dt.datetime) -> Optional[floa
 CLOCK = "THE CLOCK — is the 72-hour zero-gap recording window real?"
 COUNTER = "THE TRIAL COUNTER — what does 'trial #1' actually mean?"
 RECORD = "THE SYSTEM OF RECORD — can the registration be written down?"
-TRIBUTE = "THE TRIBUTE — is T-0002 in a registrable state?"
+TRIBUTE = "THE TRIBUTE — is it in a registrable state?"
 SAFETY = "THE SAFETY MACHINERY"
 COSTS = "THE COST MODEL — which cost regime will this run use?"
 GAUNTLET = "THE GAUNTLET'S FIRST GATE — is there a model to audit with?"
@@ -639,6 +649,23 @@ def count_trials_readonly(client: Any, experiment_id: str, view_all: int) -> "Li
             return runs
 
 
+def _manifest_scope(ctx: "Context") -> "Tuple[Optional[str], Optional[str]]":
+    """``(family, district)`` the manifest at ``ctx.manifest_path`` pools into.
+
+    Read fresh here, the same way ``check_manifest_lint`` reads it fresh —
+    every check in this module is independently self-contained. ``(None,
+    None)`` on any read failure: the counter check still reports the GLOBAL
+    count, it just cannot narrow to a scope.
+    """
+    try:
+        from tools import lint_manifests
+
+        frontmatter = lint_manifests.parse_frontmatter(ctx.manifest_path.read_text(encoding="utf-8"))
+        return frontmatter.get("family"), frontmatter.get("district")
+    except Exception:  # noqa: BLE001 - best-effort narrowing, never fatal here
+        return None, None
+
+
 def check_trial_counter(ctx: "Context") -> CheckResult:
     """Is MLflow reachable, and what is the current global trial count N?"""
     key, title = "trials.counter", "MLflow trial counter"
@@ -685,13 +712,16 @@ def check_trial_counter(ctx: "Context") -> CheckResult:
                         fix=["Check the tracking server's backing store; a healthy server with an "
                              "unreadable experiment is the worst of both worlds."])
     n_global = len(runs)
+    tribute_id = getattr(ctx, "tribute", None) or "this tribute"
+    family, district = _manifest_scope(ctx)
     n_scope = len([r for r in runs
-                   if getattr(getattr(r, "data", None), "tags", {}).get("family") == "microstructure"
-                   and getattr(getattr(r, "data", None), "tags", {}).get("district") == "D1"])
-    data = {"tracking_uri": uri, "global_n": n_global, "microstructure_d1_n": n_scope,
+                   if getattr(getattr(r, "data", None), "tags", {}).get("family") == family
+                   and getattr(getattr(r, "data", None), "tags", {}).get("district") == district])
+    scope_label = f"{family}×{district}" if family and district else "this tribute's family×district"
+    data = {"tracking_uri": uri, "global_n": n_global, "scope_n": n_scope, "scope": scope_label,
             "experiment": config.experiment_name, "experiment_exists": experiment_exists}
     if n_global == 0:
-        detail = [f"scope microstructure×D1 (the one T-0002 pools into): {n_scope}"]
+        detail = [f"scope {scope_label} (the one {tribute_id} pools into): {n_scope}"]
         if not experiment_exists:
             detail.append(f"the {config.experiment_name!r} experiment does not exist yet — "
                           f"nothing has ever been registered. Intake creates it; this preflight "
@@ -704,7 +734,7 @@ def check_trial_counter(ctx: "Context") -> CheckResult:
         f"THE COUNTER IS NOT ZERO: global N = {n_global}. This run would be trial #{n_global + 1}, "
         f"not trial #1",
         means=means, data=data,
-        detail=[f"scope microstructure×D1 (the one that sets T-0002's statistical bar): {n_scope}",
+        detail=[f"scope {scope_label} (the one that sets {tribute_id}'s statistical bar): {n_scope}",
                 "N never decreases, so this is not an error to fix — it is a fact to understand "
                 "before the manifest's trials_at_entry snapshot is taken."],
         fix=[f"Before registering, establish what those {n_global} trials were and whether they "
@@ -776,7 +806,7 @@ def check_supabase(ctx: "Context") -> CheckResult:
             means=means, data={"configured": False, "missing_env": missing},
             detail=["This is NOT the same as 'the database is broken' — nothing was contacted.",
                     "Credentials live in .env only, never committed."],
-            fix=["If this is the machine that will register T-0002, put SUPABASE_URL and "
+            fix=["If this is the machine that will register this tribute, put SUPABASE_URL and "
                  "SUPABASE_SERVICE_KEY in .env (see docs/runbook.md) and re-run. If registration "
                  "happens elsewhere, run this preflight there instead."],
         )
@@ -1549,6 +1579,127 @@ def check_audit_credentials(ctx: "Context") -> CheckResult:
     )
 
 
+# --- checks: DISTRICT 2 (T-0007's data — no recorder, D-160) -----------------
+#
+# T-0007 needs none of the D1 recorder checks above (clock.recorder,
+# clock.feeds, clock.tribute_tape, clock.window, clock.qc_report) or the D1
+# cost-model check (costs.spreads reads costs.aggregate.DEFAULT_ASSET_PARAMS,
+# a Kraken-only table) — District 2 has no recorder and its costs are
+# districts.d2.costs.DEFAULT_D2_PARAMS, a labelled guess documented per run
+# (D-173), never a calibration this tool could validate. These three checks
+# replace them for ``--tribute T-0007`` (D-184).
+
+
+def _d2_table_check(
+    ctx: "Context", *, key: str, title: str, path: Path, reader: "Callable[[Path], Any]",
+    loader_cmd: str, counts: "Callable[[Any], List[str]]",
+) -> CheckResult:
+    """Shared shape for the universe-table and bars-panel checks.
+
+    Counts and spans only — NEVER a row, NEVER a symbol list (D-142, the WRDS
+    academic licence). ``counts`` returns the detail lines from the frame;
+    nothing here prints anything from the frame itself.
+    """
+    means = ("District 2 needs no recorder (D-160): its data is a CRSP panel pulled "
+             "once, by WRDS credentials, and it simply sits in data/d2/ (gitignored) "
+             "afterwards. Without it there is nothing for T-0007's universe or bars "
+             "channel to read.")
+    if not path.is_file():
+        return CheckResult(key, TRIBUTE, title, STOP,
+                           f"no file at {_rel(path)}",
+                           means=means, machine=MACHINE_D2_DATA,
+                           fix=[f"On the machine with WRDS credentials: `{loader_cmd}`. "
+                                "The table is machine-local and never committed (D-142)."])
+    try:
+        frame = reader(path)
+    except Exception as exc:  # noqa: BLE001 - report, never raise
+        return _unknown(key, TRIBUTE, title,
+                        f"{_rel(path)} exists but would not read ({exc.__class__.__name__}: {exc})",
+                        means=means, machine=MACHINE_D2_DATA,
+                        fix=[f"Re-run `{loader_cmd}` on the machine with WRDS credentials."])
+    if frame.empty:
+        return CheckResult(key, TRIBUTE, title, STOP,
+                           f"{_rel(path)} exists but is empty",
+                           means=means, machine=MACHINE_D2_DATA,
+                           fix=[f"Re-run `{loader_cmd}` — an empty table means the pull wrote "
+                                "nothing, not that District 2 has no names."])
+    return CheckResult(key, TRIBUTE, title, OK, f"{_rel(path)} is present and reads back",
+                       means=means, machine=MACHINE_D2_DATA, detail=counts(frame),
+                       data={"path": _rel(path), "rows": len(frame)})
+
+
+def check_d2_universe_table(ctx: "Context") -> CheckResult:
+    """Does ``data/d2/universe.csv.gz`` exist and read back? Counts only."""
+    from districts.d2.universe_loader import read_table, summarize
+
+    return _d2_table_check(
+        ctx, key="tribute.d2_universe", title="D2 universe table",
+        path=ctx.d2_universe_path, reader=read_table,
+        loader_cmd="python -m districts.d2.universe_loader",
+        counts=lambda frame: [summarize(frame)],
+    )
+
+
+def check_d2_bars_panel(ctx: "Context") -> CheckResult:
+    """Does ``data/d2/bars.csv.gz`` exist and read back? Counts only."""
+    from districts.d2.bars_loader import read_table, summarize
+
+    return _d2_table_check(
+        ctx, key="tribute.d2_bars", title="D2 bars panel",
+        path=ctx.d2_bars_path, reader=read_table,
+        loader_cmd="python -m districts.d2.bars_loader",
+        counts=lambda frame: [summarize(frame)],
+    )
+
+
+def check_d2_data_end(ctx: "Context") -> CheckResult:
+    """Is ``--data-end`` set, parseable, and short of D2's locked holdout?
+
+    D2's holdout is a LOCKED INTERVAL, not a forward boundary (RULES §1), so
+    ``funnel.run`` has no "everything readable" default for it — an operator
+    who forgets ``--data-end`` is refused there with ``ValueError``. This
+    check exists to catch that, and a value already inside or past the
+    interval, before the operator is standing at the real command.
+    """
+    key, title = "tribute.d2_data_end", "--data-end for the real run"
+    means = ("District 2's holdout is a fixed calendar window (2024-07-01 -> "
+             "2026-06-30), not a rolling forward boundary, so a D2 run must NAME "
+             "the last date it may read. There is no safe default to fall back to.")
+    from districts.d2.bars_loader import RESEARCH_END
+    from districts.d2.wrds_source import D2_HOLDOUT_START
+
+    if not ctx.data_end:
+        return CheckResult(key, TRIBUTE, title, STOP,
+                           "no --data-end given to this preflight",
+                           means=means, machine=MACHINE_ANY,
+                           fix=[f"Pass the same --data-end you intend to give `python -m funnel.run "
+                                f"T-0007`, e.g. --data-end {RESEARCH_END.date()} (the last research "
+                                "session before the holdout opens)."])
+    try:
+        import pandas as pd
+
+        end = pd.Timestamp(ctx.data_end)
+        end = end.tz_localize("UTC") if end.tzinfo is None else end.tz_convert("UTC")
+    except Exception as exc:  # noqa: BLE001 - report, never raise
+        return CheckResult(key, TRIBUTE, title, STOP,
+                           f"--data-end {ctx.data_end!r} does not parse as a date ({exc})",
+                           means=means, machine=MACHINE_ANY)
+    if end >= D2_HOLDOUT_START:
+        return CheckResult(
+            key, TRIBUTE, title, STOP,
+            f"--data-end {end.date()} is inside (or past) D2's locked holdout "
+            f"({D2_HOLDOUT_START.date()} -> 2026-06-30)",
+            means=means, machine=MACHINE_ANY,
+            fix=[f"Use --data-end {RESEARCH_END.date()} or earlier. RULES §1: the holdout is "
+                 "refused at the read, but a preflight should say so before the operator types it."],
+        )
+    return CheckResult(key, TRIBUTE, title, OK,
+                       f"--data-end {end.date()} is before the locked holdout "
+                       f"({D2_HOLDOUT_START.date()})",
+                       means=means, machine=MACHINE_ANY,
+                       data={"data_end": str(end.date())})
+
+
 # --- the runner --------------------------------------------------------------
 
 @dataclass
@@ -1564,6 +1715,21 @@ class Context:
     recorder_snapshot: Path = RECORDER_SNAPSHOT
     #: Consulted for the presence of a setting, never for its value.
     env_file: Path = ENV_FILE
+    #: Which tribute this run of the preflight is certifying (D-184: T-0002 or
+    #: T-0007 today). Purely informational for most checks; the D2 checks and
+    #: ``check_trial_counter``'s scope narrowing read it.
+    tribute: str = "T-0002"
+    #: T-0007 only: the ``--data-end`` the operator intends to pass to the real
+    #: ``funnel.run`` (D2's holdout is a locked interval with no safe default).
+    data_end: Optional[str] = None
+    #: T-0007 only: where the CRSP-derived universe table and bars panel are
+    #: expected on THIS machine (never committed, D-142). Literal paths, not
+    #: imported from ``districts.d2`` (which pulls in pandas) — every
+    #: ``Context()`` a T-0002 run constructs would otherwise pay for that
+    #: import. They match ``districts.d2.{universe,bars}_loader.DEFAULT_TABLE_PATH``
+    #: exactly; ``tests/tools/test_preflight_first_trial.py`` pins the match.
+    d2_universe_path: Path = field(default_factory=lambda: REPO_ROOT / "data" / "d2" / "universe.csv.gz")
+    d2_bars_path: Path = field(default_factory=lambda: REPO_ROOT / "data" / "d2" / "bars.csv.gz")
 
 
 #: (function, required). ``required`` means: if this cannot be checked, the
@@ -1584,6 +1750,37 @@ CHECKS: "Tuple[Tuple[Callable[[Context], CheckResult], bool], ...]" = (
     (check_cost_model, True),
     (check_audit_credentials, True),
 )
+
+#: T-0007's check set (D-184). District 2 needs no recorder (D-160) and its
+#: costs are a documented guess, not a calibration (D-173) — so the five
+#: recorder-clock checks and the D1 cost-model check are replaced by the three
+#: D2 checks above, and everything tribute-agnostic (lint, pre-registration,
+#: the trial counter, Supabase, the safety/lookahead checks, audit
+#: credentials) is kept unchanged.
+CHECKS_T0007: "Tuple[Tuple[Callable[[Context], CheckResult], bool], ...]" = (
+    (check_d2_universe_table, True),
+    (check_d2_bars_panel, True),
+    (check_d2_data_end, True),
+    (check_trial_counter, True),
+    (check_supabase, True),
+    (check_manifest_lint, True),
+    (check_manifest_preregistration, True),
+    (check_kill_switch, False),
+    (check_lookahead_suite, True),
+    (check_repo_state, False),
+    (check_audit_credentials, True),
+)
+
+#: ``--tribute`` selects both the default manifest and the check set. Adding a
+#: third tribute means adding one entry here, not restructuring ``main``.
+CHECKS_BY_TRIBUTE: "Dict[str, Tuple[Tuple[Callable[[Context], CheckResult], bool], ...]]" = {
+    "T-0002": CHECKS,
+    "T-0007": CHECKS_T0007,
+}
+DEFAULT_MANIFEST_BY_TRIBUTE: Dict[str, str] = {
+    "T-0002": DEFAULT_MANIFEST,
+    "T-0007": DEFAULT_MANIFEST_T0007,
+}
 
 
 #: Which machine can answer each check, by key. Held here rather than repeated
@@ -1606,6 +1803,9 @@ MACHINE_BY_KEY: Dict[str, str] = {
     "safety.lookahead": MACHINE_ANY,
     "safety.repo": MACHINE_ANY,
     "costs.spreads": MACHINE_ANY,
+    "tribute.d2_universe": MACHINE_D2_DATA,
+    "tribute.d2_bars": MACHINE_D2_DATA,
+    "tribute.d2_data_end": MACHINE_ANY,
 }
 
 
@@ -1786,14 +1986,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--skip-tests", action="store_true",
                         help="skip the lookahead audit suite (~90s); it then reports as "
                              "'could not check', never as a pass")
-    parser.add_argument("--manifest", default=DEFAULT_MANIFEST,
-                        help=f"tribute manifest to inspect (default: {DEFAULT_MANIFEST})")
+    parser.add_argument("--tribute", default="T-0002", choices=sorted(CHECKS_BY_TRIBUTE),
+                        help="which tribute's checks to run (default: T-0002). Selects both "
+                             "the default --manifest and the check set (D-184): T-0007 needs "
+                             "District 2's data checks, not the D1 recorder clock.")
+    parser.add_argument("--manifest", default=None,
+                        help="tribute manifest to inspect (default: the --tribute's own)")
+    parser.add_argument("--data-end", default=None,
+                        help="T-0007 only: the --data-end you intend to give `funnel.run` "
+                             "(D2's holdout is a locked interval with no safe default)")
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(list(argv) if argv is not None else None)
-    manifest = Path(args.manifest)
+    manifest_arg = args.manifest or DEFAULT_MANIFEST_BY_TRIBUTE[args.tribute]
+    manifest = Path(manifest_arg)
     if not manifest.is_absolute():
         manifest = REPO_ROOT / manifest
     ctx = Context(
@@ -1802,8 +2010,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         manifest_path=manifest,
         qc_dir=QC_REPORT_DIR,
         skip_tests=args.skip_tests,
+        tribute=args.tribute,
+        data_end=args.data_end,
     )
-    results = run_checks(ctx)
+    results = run_checks(ctx, checks=CHECKS_BY_TRIBUTE[args.tribute])
     verdict, reasons = verdict_for(results)
     render = render_json if args.as_json else render_text
     print(render(ctx, results, verdict, reasons))
