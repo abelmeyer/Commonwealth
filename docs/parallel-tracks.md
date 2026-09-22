@@ -18,6 +18,29 @@ related: [D-048, D-050, D-037, D-046, D-113, D-116]
 > **Exception, 2026-08-10: Round 13 below is LIVE** — the operator surfaced
 > the need (visual layer, D-118) and chose the path.
 
+## Round 19 — the queue with no operator dependency, on Sonnet (chartered 2026-09-22 05:42Z; LIVE)
+
+Operator instruction (2026-09-22, going to sleep): "start a bunch of parallel runs to work on
+anything you can complete that we haven't done (optimize for token usage)". Everything on the
+critical path is waiting on the operator's three items (the `DROPLET_SSH_KEY` secret, the
+backfill re-run, Block A), so the round is drawn from `docs/turning-point.md` Lane C and from
+the two tributes that are GO but not yet runnable. Four workers, `claude-sonnet-5`, one package
+each (the Round 17 lesson), each based on `main` at `9fa9d19`. Workers call no `mcp__` tool,
+push a branch, report in their final message; the integrator opens the PR. Decision entries go
+to `docs/decisions-inbox/w<N>.md` under the reserved number.
+
+| Track | Branch | Owns | Reserved |
+|---|---|---|---|
+| **W8 · T-0008 becomes runnable** — the hold-to-settlement favourite strategy, the Amendment 7 fill + settlement model (ask close + 1¢, ≤ 1 contract, no ask → no fill, settlement from `kalshi_resolutions_hist`), `_t0008()` binding with the D3 universe resolved from the tape, minimal D3 path through `funnel/data.py` + `assembly.py` | `claude/w8-t0008-runnable` | `tributes/calibration/*.py`, `costs/` (D3 adapter), `funnel/{bindings,data,assembly}.py`, tests | D-183 |
+| **W9 · T-0007 rehearsal** — D-156's twin for District 2: synthetic universe + bars fixture in the loaders' own schemas, `intake.register --dry-run` and `funnel.run --dry-run --data-end` walked in the container with a local MLflow, every crash turned into a refusal, T-0007 checks added to the preflight, the operator's rehearsal and real-run blocks written | `claude/w9-t0007-rehearsal` | `funnel/`, `districts/d2/`, `intake/`, `tools/preflight_first_trial.py`, tests | D-184 |
+| **W10 · standing DSR re-check (C22)** — RULES §2's DSR ≥ 0.80 is a standing condition; a nightly flow re-reads N per family+district, re-scores every judged tribute, freezes `dsr_decay` with a revival predicate, fail-closed; `dsr.json` snapshot; unit pair | `claude/w10-dsr-recheck` | `flows/dsr_recheck_flow.py`, `lifecycle/taxonomy.py`, `capitol/export` (one snapshot), `deploy/`, tests | D-185 |
+| **W11 · SPA / MCS family-wise harness (C20)** — White's Reality Check, Hansen's SPA and the Model Confidence Set beside DSR/PBO per sweep, report-only, never a gate; `arch` in its own requirements file (D-088) | `claude/w11-spa-mcs-harness` | `gamemaker/family_wise.py`, `requirements-familywise.txt`, one CLI/hook, tests | D-186 |
+
+Not chartered, and why: Phase 5's staleness kill via induced feed drop is risk logic (main thread,
+CLAUDE.md); the Kalshi backfill's ArcticDB path is `cornucopia/kalshi` (integrator-only) and was
+verified in-line the same hour — see the 2026-09-22 operator-log line; the bench, reconcile and
+Mentor items wait on the first verdict; MiroFish and the paper wait on real forecasts and results.
+
 ## Round 17 — Phase 5+ acceptance plumbing, on Sonnet (chartered 2026-09-15; CLOSED 2026-09-15)
 
 Operator instruction: "if any parallel sessions can do any of phase 5 or later do them
