@@ -77,6 +77,11 @@ BINDING. Read both before doing anything.
    itself should make. Say which and why in one line each; put it in `## What I need from you`
    when action is needed, inline otherwise. Never make the operator ask.
 
+10. SELF-CONTAINED ASKS (user request, 2026-09-22): when a reply asks the operator to do something,
+   the message itself carries everything needed — the block, the machine, the expected output —
+   never only a pointer to a handoff section or runbook heading. The docs are the memory; the
+   message is the instruction. A pointer may accompany the block, never replace it.
+
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.
 - Main thread (frontier model): architecture, Gamemaker math, anything in cornucopia/,
