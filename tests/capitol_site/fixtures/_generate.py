@@ -32,7 +32,7 @@ DS_HOLDOUT = {"district": "D2", "start": "2024-07-01", "end": "2026-06-30",
               "refused_at_source": True}
 NAMES = [
     "meta", "arena_map", "cornucopia", "recorder", "tributes", "verdicts",
-    "factors", "calibration", "fillsim", "safeguards", "spend", "trials", "registry",
+    "factors", "dsr", "calibration", "fillsim", "safeguards", "spend", "trials", "registry",
     "datasets", "alerts", "observatory",
 ]
 
@@ -148,6 +148,8 @@ def empty_world():
         {"verdicts": []})
     add("factors", "no tribute has been judged yet — factor attribution runs after a "
         "verdict, so there is nothing to attribute", {"factors": []})
+    add("dsr", "no DSR standing re-check has ever run — fills after the first nightly "
+        "pass (RULES §2, D-137 C22)", {"rows": []})
     add("calibration", "no cost parameter has been measured yet", {"symbols": []})
     add("fillsim", "the fill-simulator validation study has not been run yet",
         {"root_cause": "", "report_path": "", "symbols": []})
@@ -182,6 +184,7 @@ def unavailable_world():
         "tributes": "tributes/ is not readable from this machine",
         "verdicts": "no Supabase credentials configured",
         "factors": "no Supabase credentials configured",
+        "dsr": "the dsr_recheck artifact could not be read on this machine",
         "calibration": "fixtures/real/ is absent, so build_calibration_report() cannot run",
         "fillsim": "tests/fillsim_validation/REPORT.md could not be read",
         "safeguards": "docs/redteam-report.md could not be read",
@@ -232,6 +235,7 @@ def unavailable_world():
             "tributes": {"tributes": []},
             "verdicts": {"verdicts": []},
             "factors": {"factors": []},
+            "dsr": {"rows": []},
             "calibration": {"symbols": []},
             "fillsim": {"symbols": []},
             "safeguards": {"findings": [], "suites": []},
@@ -432,6 +436,10 @@ def populated_world():
         "no verdict yet — TG-001 is registered but has not been run through the gauntlet, "
         "so there is nothing to attribute",
         {"factors": []}, 0)
+    add("dsr", "empty",
+        "the last re-check ran and found no tribute currently judged/ALIVE — TG-001 has "
+        "not been run through the gauntlet yet",
+        {"rows": []}, 0)
 
     cal_reason_a4 = (
         "RULES Amendment 4 (2026-08-09, DECISIONS D-104, operator-approved) authorizes adopting "

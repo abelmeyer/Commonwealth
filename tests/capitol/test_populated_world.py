@@ -153,7 +153,47 @@ def _write_world(root, repo_root, qc_reports):
         repo_root / "tests" / "fillsim_validation" / "REPORT.md",
         root / "tests" / "fillsim_validation" / "REPORT.md",
     )
+    _write_dsr_recheck(root)
     return root
+
+
+def _write_dsr_recheck(root):
+    """One ``flows.dsr_recheck_flow`` artifact, in the exact envelope
+    ``flows.artifacts.ArtifactStore.record()`` writes — the world where the
+    nightly RULES §2 standing re-check has actually run once (D-137's C22).
+    """
+    directory = root / "data" / "flows" / "dsr_recheck"
+    directory.mkdir(parents=True)
+    envelope = {
+        "schema_version": 1,
+        "name": "dsr_recheck",
+        "provenance": {
+            "generated_at_utc": "2026-08-11T04:30:00Z",
+            "source": "flows.dsr_recheck_flow.recheck_batch (RULES §2, D-137 C22)",
+            "status": "live",
+        },
+        "data": {
+            "date": "2026-08-11",
+            "checked_at": "2026-08-11T04:30:00Z",
+            "rows": [
+                {
+                    "tribute_id": "T-0002",
+                    "status": "clears",
+                    "family": "carry",
+                    "district": "D1",
+                    "n_at_judgment": 3,
+                    "dsr_at_judgment": 0.9101,
+                    "n_today": 3,
+                    "dsr_today": 0.9101,
+                    "still_clears": True,
+                    "frozen": False,
+                }
+            ],
+        },
+    }
+    (directory / "2026-08-11T043000Z.json").write_text(
+        json.dumps(envelope, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
 
 

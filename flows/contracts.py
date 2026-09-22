@@ -200,3 +200,57 @@ Clock = Callable[[], pd.Timestamp]
 
 def utc_now() -> pd.Timestamp:
     return pd.Timestamp.now(tz="UTC")
+
+
+# -- DSR standing re-check (flows/dsr_recheck_flow.py, D-137's C22) ----------
+#
+# funnel/ and gamemaker/ are fully built and imported directly for their real
+# types (Verdict, deflated_sharpe_ratio). What is not built is a single place
+# that reads every currently-judged tribute's stored verdict back OUT of the
+# system of record — the funnel only ever writes one. Rather than open a
+# second Supabase client, the production source wraps
+# ``capitol.export.readers.CapitolReader`` (the same reader the Capitol
+# exporter already uses), so a tribute's stored verdict is read through one
+# path everywhere it is read at all.
+
+
+class JudgedTributeSource(Protocol):
+    """Every tribute whose stored verdict is currently ALIVE/judged.
+
+    Each returned mapping is shaped like the joined ``tributes`` +
+    ``verdicts`` row: ``tribute_id``, ``family``, ``district``, ``n_trials``
+    (N at judgment, ``public.verdicts.n_trials``), ``dsr`` (DSR at judgment,
+    ``public.verdicts.dsr``), and ``dsr_detail`` (the stored "dsr" gate's own
+    ``detail`` mapping — ``sharpe``/``skew``/``kurtosis``/``n_obs``/
+    ``sr_variance``, exactly as ``gamemaker.gauntlet.gate_dsr`` wrote it into
+    ``verdicts.stats``). ``returns`` is the per-period returns series IF the
+    source happens to have kept it — see ``flows/dsr_recheck_flow.py``'s
+    module docstring for why production reads of this key are always absent
+    today, and why that is reported rather than guessed around.
+    """
+
+    def judged_tributes(self) -> "Iterable[Mapping[str, Any]]": ...
+
+
+class ScopedTrialCounter(Protocol):
+    """The MLflow trial count for one family+district scope, read now.
+
+    Production implementation: ``cornucopia.trials.TrialRegistry.trial_count``
+    (RULES §2's N; this package never reads MLflow directly).
+    """
+
+    def trial_count(self, *, family: str, district: str) -> int: ...
+
+
+class LifecycleEventSink(Protocol):
+    """Records one applied ``lifecycle.states.Transition`` — append-only,
+    never a mutation of a tribute's current-status column (SPEC §16:
+    "the tribute row holds current state; this holds how it got there").
+    Production implementation writes ``public.lifecycle_events`` the same
+    shape ``funnel.store.SupabaseArtifactStore._file_lifecycle_events``
+    already does.
+    """
+
+    def record_transition(
+        self, tribute_id: str, from_status: str, to_status: str, *, reason: str, actor: str
+    ) -> None: ...

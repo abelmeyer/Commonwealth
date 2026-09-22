@@ -724,6 +724,7 @@ invariant is enforced by a test in `tests/flows/`).
 | `commonwealth-warden.timer` | the nightly Cryochamber sweep: for every frozen tribute, does every one of its pre-registered revival conditions hold tonight? → `data/warden.log` | 04:00 UTC |
 | `commonwealth-bench.timer` | the daily Bench review: for every benched tribute, summarise its shadow-trading record and, if an `ExitPolicy` is stated, form an exit/re-promotion recommendation → `data/bench.log` | 05:00 UTC |
 | `commonwealth-reconcile.timer` | the hourly reconciliation sweep: read each pod's latest SPEC §12 report, alert within the hour on any mismatch, record the verdict → `data/reconcile.log` | hourly |
+| `commonwealth-dsr-recheck.timer` | the nightly RULES §2 standing re-check: for every currently judged/ALIVE tribute, re-read today's trial count and recompute DSR; a tribute that no longer clears is recorded `judged -> cryo` (reason `dsr_decay`) → `data/dsr_recheck.log` | 04:30 UTC |
 
 The Warden runs half an hour after QC on purpose, so it judges data QC has just
 checked. It is the one unit here that can *change* something — a frozen tribute
@@ -747,11 +748,11 @@ built. Installing them now is what makes that gap visible in
 other three units — see each service file's own header comment for the exact
 exit-code meanings (0 ran, 2 honestly nothing to do yet, 1 failed).
 
-Run on the **home node**. Expected: five `active (waiting)` lines and the next
+Run on the **home node**. Expected: six `active (waiting)` lines and the next
 fire times.
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer deploy/commonwealth-warden.service deploy/commonwealth-warden.timer deploy/commonwealth-bench.service deploy/commonwealth-bench.timer deploy/commonwealth-reconcile.service deploy/commonwealth-reconcile.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now commonwealth-qc.timer commonwealth-recorder-health.timer commonwealth-warden.timer commonwealth-bench.timer commonwealth-reconcile.timer; systemctl is-active commonwealth-qc.timer; systemctl is-active commonwealth-recorder-health.timer; systemctl is-active commonwealth-warden.timer; systemctl is-active commonwealth-bench.timer; systemctl is-active commonwealth-reconcile.timer; systemctl list-timers --no-pager | head -8'
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer deploy/commonwealth-warden.service deploy/commonwealth-warden.timer deploy/commonwealth-bench.service deploy/commonwealth-bench.timer deploy/commonwealth-reconcile.service deploy/commonwealth-reconcile.timer deploy/commonwealth-dsr-recheck.service deploy/commonwealth-dsr-recheck.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now commonwealth-qc.timer commonwealth-recorder-health.timer commonwealth-warden.timer commonwealth-bench.timer commonwealth-reconcile.timer commonwealth-dsr-recheck.timer; systemctl is-active commonwealth-qc.timer; systemctl is-active commonwealth-recorder-health.timer; systemctl is-active commonwealth-warden.timer; systemctl is-active commonwealth-bench.timer; systemctl is-active commonwealth-reconcile.timer; systemctl is-active commonwealth-dsr-recheck.timer; systemctl list-timers --no-pager | head -9'
 ```
 
 To see the first health pass without waiting 15 minutes:

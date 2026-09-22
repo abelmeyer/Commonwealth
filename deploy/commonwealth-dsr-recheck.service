@@ -1,0 +1,54 @@
+# Commonwealth nightly DSR standing re-check (RULES §2, D-137's C22) — one
+# pass, then exit. Triggered by commonwealth-dsr-recheck.timer; never run this
+# service directly on a loop of its own (Type=oneshot has no restart policy —
+# the timer IS the schedule). Runs `python -m flows.dsr_recheck_flow`, which
+# delegates straight through to `flows.dsr_recheck_flow.run_once` (never
+# reimplemented here).
+#
+# What this does: RULES §2 makes "DSR >= 0.80 with N = full MLflow trial count
+# for its family+district scope" a STANDING condition, not a one-time check at
+# judgment — every later trial anyone spends in the same scope raises N and
+# can push an already-judged tribute below the bar with no new evidence about
+# it (D-137). This unit re-reads each judged tribute's stored verdict, re-reads
+# today's N, and recomputes DSR wherever the tribute's per-period returns are
+# available (see flows/dsr_recheck_flow.py's module docstring for the honest
+# gap: nothing in this repository persists that returns series today, so a
+# fresh checkout will report every tribute UNREADABLE rather than silently
+# passing them — fail-closed, never re-scored as passing).
+#
+# A tribute whose recomputed DSR no longer clears is recorded judged -> cryo
+# (reason dsr_decay) in lifecycle_events via lifecycle.states.transition — the
+# one call this unit is permitted to move a tribute's lifecycle state through.
+# It does NOT edit the tribute's manifest: a human must still commit the
+# `status: cryo` / `cryo:` block edit (the manifest is a pre-registration
+# artifact, D-155) before lifecycle.warden.CryochamberRegistry — and therefore
+# the Warden's nightly sweep — will see the tribute as frozen. The one-way
+# alert this unit sends says so explicitly.
+#
+# Install (files only — nothing here runs itself):
+#   cp deploy/commonwealth-dsr-recheck.service deploy/commonwealth-dsr-recheck.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now commonwealth-dsr-recheck.timer
+#
+# Exit code: 0 the pass checked at least one judged tribute and every one
+# either still cleared or was cleanly frozen for decaying; 2 honestly nothing
+# to do (no tribute is currently judged/ALIVE); 1 the pass failed outright —
+# including any tribute whose N or per-period returns could not be read
+# (fail-closed: never scored as a fine night, stricter than the Bench loop and
+# matching commonwealth-reconcile's "an unreadable state is never clean"
+# rule). This unit never touches the recorder process (flows/__init__.py
+# invariant 1) and writes no order, allocation or risk config (invariant 3) —
+# the only state it ever moves is a tribute's lifecycle status, through
+# lifecycle.states.transition.
+
+[Unit]
+Description=Commonwealth nightly DSR standing re-check (RULES §2, D-137 C22)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/commonwealth
+EnvironmentFile=-/opt/commonwealth/.env
+ExecStart=/opt/commonwealth/.venv/bin/python -m flows.dsr_recheck_flow
+StandardOutput=append:/opt/commonwealth/data/dsr_recheck.log
+StandardError=append:/opt/commonwealth/data/dsr_recheck.log

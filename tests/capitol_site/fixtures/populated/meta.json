@@ -45,6 +45,12 @@
         "status": "empty"
       },
       {
+        "name": "dsr",
+        "note": "the last re-check ran and found no tribute currently judged/ALIVE \u2014 TG-001 has not been run through the gauntlet yet",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
         "name": "calibration",
         "rows": 3,
         "status": "live"
