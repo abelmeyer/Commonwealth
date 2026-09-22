@@ -24,8 +24,15 @@ case "$action" in
   status)
     git status -sb | head -5; df -h "$HOME" | tail -1
     du -sh data/arctic-droplet-raw data/arctic-droplet-rebuilt data/d2 data/arctic-backfill 2>/dev/null || true
-    pgrep -fl run_mlflow_server >/dev/null && echo "mlflow: running" || echo "mlflow: not running" ;;
-  pull)            git pull --ff-only ;;
+    pgrep -f run_mlflow_server >/dev/null && echo "mlflow: running" || echo "mlflow: not running"
+    pgrep -f cornucopia.kalshi.backfill >/dev/null && echo "kalshi backfill: RUNNING" || echo "kalshi backfill: not running"
+    grep -c "FAILED" data/kalshi-backfill.log 2>/dev/null | sed "s/^/backfill FAILED lines: /" || true
+    grep -E "^.*backfill (done|KX[A-Z]+15M:)" data/kalshi-backfill.log 2>/dev/null | tail -4 || true ;;
+  pull)
+    # The runner's launchd service has no GitHub credentials; update from the
+    # checkout the workflow already made (same commit that was dispatched).
+    src="${GITHUB_WORKSPACE:?pull runs only inside the workflow}"
+    git fetch -q "$src" HEAD && git merge --ff-only FETCH_HEAD && git log -1 --format="now at %h %s" ;;
   backfill-tail)   tail -n 40 data/kalshi-backfill.log 2>&1 || echo "(no kalshi-backfill.log)" ;;
   rebuild-check)   for c in $channels; do "$py" tools/rebuild_store.py --source "$raw" --dest "$out" --channel "$c" --check || true; done ;;
   rebuild)         for c in $channels; do "$py" tools/rebuild_store.py --source "$raw" --dest "$out" --channel "$c"; done; du -sh data/arctic-droplet-rebuilt ;;
