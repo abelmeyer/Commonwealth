@@ -117,7 +117,7 @@ def test_the_grid_is_immutable_once_declared(t0002_frontmatter):
 # ---------------------------------------------------------------------------
 
 
-def test_only_t0002_and_t0007_are_bound_and_the_rest_say_why():
+def test_only_t0002_t0007_and_t0008_are_bound_and_the_rest_say_why():
     """Derived from the manifests on disk, not from a list typed here.
 
     A hard-coded set let T-0006 land with no entry either way — neither bound
@@ -127,8 +127,10 @@ def test_only_t0002_and_t0007_are_bound_and_the_rest_say_why():
     binding or gets a reason, and cannot get neither.
 
     T-0007 moved from UNBOUND to BINDINGS once the universe could be resolved
-    at run time (D-160 named that as the one thing in the way). A tribute is
-    in exactly one of the two tables, never both.
+    at run time (D-160 named that as the one thing in the way); T-0008
+    likewise, once RULES Amendment 7 (D-179) licensed a fill from the
+    backfilled candle history (D-183). A tribute is in exactly one of the two
+    tables, never both.
     """
     from tools.lint_manifests import parse_frontmatter
 
@@ -137,7 +139,7 @@ def test_only_t0002_and_t0007_are_bound_and_the_rest_say_why():
         str(parse_frontmatter(p.read_text(encoding="utf-8"))["id"])
         for p in sorted((repo_root / "tributes").rglob("*.md"))
     }
-    assert sorted(BINDINGS) == ["T-0002", "T-0007"]
+    assert sorted(BINDINGS) == ["T-0002", "T-0007", "T-0008"]
     assert not set(BINDINGS) & set(UNBOUND)
     accounted = set(BINDINGS) | set(UNBOUND)
     assert manifest_ids <= accounted, (

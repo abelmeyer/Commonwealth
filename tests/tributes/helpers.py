@@ -117,3 +117,42 @@ def bar_ctx(
         mid_prices={symbol: close},
         portfolio=Portfolio(1_000_000.0),
     )
+
+
+def candle_ctx(
+    symbol: str,
+    *,
+    known_ts: pd.Timestamp,
+    yes_bid_close: Optional[float],
+    yes_ask_close: Optional[float],
+    venue: str = "KALSHI",
+) -> EventContext:
+    """An EventContext wrapping one synthetic backfilled Kalshi candle bucket.
+
+    ``known_ts`` is the bucket's own end on the venue's clock (D-174: a
+    backfilled candle carries no polling latency, so ``event_ts`` and
+    ``known_ts`` are identical). ``yes_bid_close``/``yes_ask_close`` may be
+    ``None`` — a bucket with no bid or no ask on that side, per
+    ``cornucopia.recorder.schemas.KALSHI_CANDLES_SCHEMA``'s nullable columns.
+    """
+    from cornucopia.kalshi.backfill_schemas import CHANNEL_KALSHI_CANDLES
+
+    event = MarketEvent(
+        channel=CHANNEL_KALSHI_CANDLES,
+        known_ts=known_ts,
+        event_ts=known_ts,
+        venue=venue,
+        symbol=symbol,
+        fields={S.YES_BID_CLOSE: yes_bid_close, S.YES_ASK_CLOSE: yes_ask_close},
+    )
+    mid = (
+        None
+        if yes_bid_close is None or yes_ask_close is None
+        else (yes_bid_close + yes_ask_close) / 2.0
+    )
+    return EventContext(
+        event=event,
+        known_ts=known_ts,
+        mid_prices={symbol: mid} if mid is not None else {},
+        portfolio=Portfolio(1_000_000.0),
+    )
