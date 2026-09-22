@@ -1,10 +1,11 @@
-# The Capitol snapshot contract — v1.5 (BINDING)
+# The Capitol snapshot contract — v1.6 (BINDING)
 
 *Written by the integrator 2026-08-11 so the exporter and the site can be
 built in parallel without drift. Both halves are written against THIS file.
 Changing it is a reviewed commit, not a unilateral edit.*
 
 *v1.5 (2026-09-15): adds `factors.json` (SPEC §11 factor attribution).*
+*v1.6 (2026-09-22): adds `dsr.json` (RULES §2 standing re-check, D-137 C22).*
 
 ## Rules that hold for every file
 
@@ -113,6 +114,26 @@ the exporter can also fetch this file from the droplet (`--recorder-url`).
 `data`: `{"verdicts": [{"tribute_id", "outcome", "dsr"?, "pbo"?, "raw_sharpe"?, "n_trials"?, "holdout_status", "graduation_blockers": [str], "gates": [{"gate", "spec_step": int, "status", "threshold"?, "comparison"?}]}]}`
 Gates in canonical SPEC §8 order: llm_audit, purged_cv, dsr, pbo,
 regime_splits, sensitivity, prosecutor, holdout.
+
+### `dsr.json` (v1.6, 2026-09-22)
+
+`data`: `{"rows": [{"tribute_id", "status", "family"?, "district"?, "n_at_judgment"?, "dsr_at_judgment"?, "n_today"?, "dsr_today"?, "still_clears"?, "frozen"?, "detail"?}]}`
+RULES §2's DSR bar is a STANDING condition ("N = full MLflow trial count for
+its family+district scope"), not a one-time check at judgment: every later
+trial anyone spends in the same scope raises N and can push an already-judged
+tribute below 0.80 with no new evidence about it (D-137's work item C22).
+`flows.dsr_recheck_flow` is the nightly sweep; source: its own latest artifact
+under `data/flows/dsr_recheck/` (`flows/artifacts.py` — the same directory
+bench/reconcile persist theirs in), never Supabase directly. `status` per row
+is one of `clears | decayed | unreadable | error` (never `null`); the numeric
+keys (`n_today`, `dsr_today`, `still_clears`) are OMITTED, never written
+`null`, whenever a row could not be recomputed — "not recomputed" and
+"recomputed to zero" are different facts about a tribute's bar (rule 5).
+`unavailable` = no `data/flows/` tree exists on this machine at all ("never
+run here" — mirrors `tributes.json`'s treatment of a missing `tributes/`
+directory); `empty` = a `data/flows/` tree exists but the loop has never
+written a `dsr_recheck` artifact, or its last run found no tribute currently
+judged/ALIVE.
 
 ### `factors.json` (v1.0, 2026-09-15)
 `data`: `{"factors": [{"tribute_id", "ran": bool, "error"?, "alpha"?, "loadings"?: {"market", "size", "momentum", "carry"}, "r_squared"?, "factor_contribution"?: {"market", "size", "momentum", "carry"}, "residual_contribution"?, "total_return"?, "n_periods"?, "is_repackaged_beta"?}]}`

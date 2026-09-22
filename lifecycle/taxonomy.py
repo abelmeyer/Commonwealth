@@ -38,6 +38,15 @@ CRYOCHAMBER_CAUSES = frozenset({
     "capacity_below_minimum",
     "insufficient_data",
     "structural",
+    # RULES §2's DSR bar is a STANDING condition ("N = full MLflow trial
+    # count for its family+district scope"), not a one-time check at
+    # judgment: every later trial anyone spends in the same scope raises N
+    # and can push an already-judged tribute below 0.80 with no new evidence
+    # about the tribute itself (D-137, work item C22). This is conditional,
+    # not structural, death — more data (or a quieter scope) can restore the
+    # bar — so it freezes rather than kills, exactly like the other five
+    # causes here.
+    "dsr_decay",
 })
 
 

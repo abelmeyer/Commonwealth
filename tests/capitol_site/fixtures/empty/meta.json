@@ -53,6 +53,12 @@
         "status": "empty"
       },
       {
+        "name": "dsr",
+        "note": "no DSR standing re-check has ever run \u2014 fills after the first nightly pass (RULES \u00a72, D-137 C22)",
+        "rows": 0,
+        "status": "empty"
+      },
+      {
         "name": "calibration",
         "note": "no cost parameter has been measured yet",
         "rows": 0,

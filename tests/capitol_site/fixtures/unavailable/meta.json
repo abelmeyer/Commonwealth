@@ -47,6 +47,12 @@
         "status": "unavailable"
       },
       {
+        "name": "dsr",
+        "note": "the dsr_recheck artifact could not be read on this machine",
+        "rows": 0,
+        "status": "unavailable"
+      },
+      {
         "name": "calibration",
         "note": "fixtures/real/ is absent, so build_calibration_report() cannot run",
         "rows": 0,

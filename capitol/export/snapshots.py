@@ -623,6 +623,120 @@ def build_factors(ctx: ExportContext) -> Snapshot:
     )
 
 
+def _dsr_row(row: "Mapping[str, Any]") -> "dict":
+    """One re-check row, columns projected explicitly (same discipline as
+    ``_verdict``/``_factor_card`` above)."""
+    entry: "dict" = {
+        "tribute_id": local_sources.plain_value(row.get("tribute_id")),
+        "status": local_sources.plain_value(row.get("status")),
+    }
+    for key in ("family", "district", "detail"):
+        value = row.get(key)
+        if value is not None:
+            entry[key] = local_sources.plain_value(value)
+    for key in ("n_at_judgment", "dsr_at_judgment", "n_today", "dsr_today"):
+        value = row.get(key)
+        # CONTRACT rule 5: omit rather than write null — "not recomputed" and
+        # "recomputed to zero" are different facts about a tribute's bar.
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            entry[key] = value
+    for key in ("still_clears", "frozen"):
+        if isinstance(row.get(key), bool):
+            entry[key] = row[key]
+    return entry
+
+
+def build_dsr(ctx: ExportContext) -> Snapshot:
+    """The RULES §2 standing DSR re-check (D-137's work item C22).
+
+    RULES §2 makes "DSR >= 0.80 with N = full MLflow trial count" a STANDING
+    condition, not a one-time check at judgment — every later trial anyone
+    spends in the same family+district scope raises N and can push an
+    already-judged tribute below the bar with no new evidence about it.
+    ``flows.dsr_recheck_flow`` is the nightly sweep that re-reads each judged
+    tribute's stored verdict, re-reads today's N, and recomputes DSR where a
+    tribute's per-period returns are available.
+
+    Source: the latest ``flows.dsr_recheck_flow`` artifact under
+    ``data/flows/dsr_recheck/`` — the same directory bench/reconcile persist
+    theirs in (``flows/artifacts.py``) — read through
+    ``flows.artifacts.ArtifactStore`` rather than a second JSON reader, so
+    there is exactly one way this file's shape can drift from what the flow
+    actually wrote.
+    """
+    source = "flows.dsr_recheck_flow (data/flows/dsr_recheck/) — the nightly RULES §2 re-check"
+    empty_data = {"rows": []}
+    flows_root = ctx.repo_root / "data" / "flows"
+    # A missing data/flows/ tree means this machine has never run ANY standing
+    # loop — "we could not look", the same distinction build_tributes draws
+    # for a missing tributes/ directory — never "read and legitimately
+    # empty", which is reserved for a flows/ tree that exists but has not
+    # written a dsr_recheck artifact yet.
+    if not flows_root.is_dir():
+        return _unavailable(
+            "dsr",
+            source,
+            "no data/flows/ directory on this machine — the standing loops have never run "
+            "here, so this is 'not looked at', not 'nothing to report'.",
+            empty_data,
+        )
+    try:
+        from flows.artifacts import ArtifactStore
+
+        record = ArtifactStore(root=flows_root).latest("dsr_recheck")
+    except Exception as exc:
+        return _unavailable(
+            "dsr",
+            source,
+            f"the dsr_recheck artifact could not be read ({type(exc).__name__}).",
+            empty_data,
+        )
+
+    if record is None:
+        return Snapshot(
+            name="dsr",
+            status=STATUS_EMPTY,
+            rows_key="rows",
+            source=source,
+            data=empty_data,
+            note="no DSR standing re-check has ever run — fills after the first nightly pass",
+        )
+
+    envelope = record.envelope
+    provenance = envelope.get("provenance") or {}
+    run_status = provenance.get("status")
+    body = envelope.get("data") or {}
+    rows = [_dsr_row(r) for r in (body.get("rows") or ())]
+
+    if run_status == STATUS_UNAVAILABLE:
+        return _unavailable(
+            "dsr",
+            source,
+            str(provenance.get("note") or "the last re-check could not read a source"),
+            empty_data,
+        )
+    if not rows:
+        return Snapshot(
+            name="dsr",
+            status=STATUS_EMPTY,
+            rows_key="rows",
+            source=source,
+            data=empty_data,
+            note=str(
+                provenance.get("note")
+                or "the last re-check ran and found no tribute currently judged/ALIVE"
+            ),
+        )
+    return Snapshot(
+        name="dsr",
+        status=STATUS_LIVE,
+        rows_key="rows",
+        source=source,
+        data={"rows": rows},
+        as_of=provenance.get("generated_at_utc"),
+    )
+
+
 def build_trials(ctx: ExportContext) -> Snapshot:
     """The MLflow trial-counter mirror (SPEC §3).
 
@@ -1509,6 +1623,7 @@ BUILDERS: "Sequence[Callable[[ExportContext], Snapshot]]" = (
     build_tributes,
     build_verdicts,
     build_factors,
+    build_dsr,
     build_trials,
     build_calibration,
     build_fillsim,

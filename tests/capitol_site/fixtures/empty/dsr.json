@@ -1,0 +1,16 @@
+{
+  "data": {
+    "rows": []
+  },
+  "name": "dsr",
+  "provenance": {
+    "as_of": "2026-08-11T00:19:58Z",
+    "generated_at_utc": "2026-08-11T00:20:00Z",
+    "git_dirty": false,
+    "git_sha": "cc32648a0c86d0e4fc87c7b00b8fad469b06e629",
+    "note": "no DSR standing re-check has ever run \u2014 fills after the first nightly pass (RULES \u00a72, D-137 C22)",
+    "source": "fixture",
+    "status": "empty"
+  },
+  "schema_version": 1
+}

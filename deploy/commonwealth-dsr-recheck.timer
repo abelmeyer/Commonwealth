@@ -1,0 +1,27 @@
+# Fires commonwealth-dsr-recheck.service nightly at 04:30 UTC. The time below
+# must match flows.dsr_recheck_flow.DSR_RECHECK_LOOP.schedule's value
+# ("30 4 * * *") — systemd timers don't read Python config, so if that ever
+# changes, update this file to match by hand (same convention as
+# commonwealth-qc.timer, commonwealth-warden.timer and commonwealth-bench.timer,
+# D-150/D-176).
+#
+# 04:30 is deliberately after the Warden sweep (commonwealth-warden.timer,
+# 04:00 UTC): a tribute the Warden just revived tonight (cryo -> in_arena)
+# should not be re-frozen thirty minutes later by this loop reading a stale N
+# from before the revival's own trial was registered — the same ordering
+# reasoning D-150's header comments give for QC before Warden and Warden
+# before Bench.
+#
+# Install: see commonwealth-dsr-recheck.service's header comment (both files
+# together).
+
+[Unit]
+Description=Nightly Commonwealth DSR standing re-check (RULES §2, D-137 C22; 04:30 UTC daily)
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

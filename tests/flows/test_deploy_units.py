@@ -123,3 +123,28 @@ def test_reconcile_timer_is_hourly_matching_reconcile_loop_schedule():
     assert RECONCILE_LOOP.schedule == "0 * * * *"  # SPEC §12's own requirement
     timer = (DEPLOY_DIR / "commonwealth-reconcile.timer").read_text()
     assert "OnCalendar=*-*-* *:00:00 UTC" in timer
+
+
+def test_the_dsr_recheck_unit_follows_the_established_conventions():
+    """RULES §2 / D-137's C22: pins the new pair against the same shape
+    every other standing-loop unit pair already follows."""
+    service = (DEPLOY_DIR / "commonwealth-dsr-recheck.service").read_text()
+    timer = (DEPLOY_DIR / "commonwealth-dsr-recheck.timer").read_text()
+
+    assert "WorkingDirectory=/opt/commonwealth" in service
+    assert "Type=oneshot" in service
+    assert "EnvironmentFile=-/opt/commonwealth/.env" in service
+    assert "ExecStart=/opt/commonwealth/.venv/bin/python -m flows.dsr_recheck_flow" in service
+    assert "StandardOutput=append:/opt/commonwealth/data/dsr_recheck.log" in service
+    assert "StandardError=append:/opt/commonwealth/data/dsr_recheck.log" in service
+
+    assert "Persistent=true" in timer
+    assert "WantedBy=timers.target" in timer
+
+
+def test_dsr_recheck_timer_matches_the_flow_s_own_declared_schedule():
+    from flows.dsr_recheck_flow import DSR_RECHECK_LOOP
+
+    minute, hour = DSR_RECHECK_LOOP.schedule.split()[:2]
+    timer = (DEPLOY_DIR / "commonwealth-dsr-recheck.timer").read_text()
+    assert f"OnCalendar=*-*-* {int(hour):02d}:{int(minute):02d}:00 UTC" in timer
