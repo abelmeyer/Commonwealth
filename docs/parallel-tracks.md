@@ -18,7 +18,7 @@ related: [D-048, D-050, D-037, D-046, D-113, D-116]
 > **Exception, 2026-08-10: Round 13 below is LIVE** — the operator surfaced
 > the need (visual layer, D-118) and chose the path.
 
-## Round 19 — the queue with no operator dependency, on Sonnet (chartered 2026-09-22 05:42Z; LIVE)
+## Round 19 — the queue with no operator dependency, on Sonnet (chartered 2026-09-22 05:42Z; DONE 07:22Z)
 
 Operator instruction (2026-09-22, going to sleep): "start a bunch of parallel runs to work on
 anything you can complete that we haven't done (optimize for token usage)". Everything on the
@@ -40,6 +40,17 @@ Not chartered, and why: Phase 5's staleness kill via induced feed drop is risk l
 CLAUDE.md); the Kalshi backfill's ArcticDB path is `cornucopia/kalshi` (integrator-only) and was
 verified in-line the same hour — see the 2026-09-22 operator-log line; the bench, reconcile and
 Mentor items wait on the first verdict; MiroFish and the paper wait on real forecasts and results.
+
+**Outcome (2026-09-22 07:22Z).** All four merged the same morning: W8 #163 ($8.95), W9 #164
+($7.20), W10 #165 ($11.05), W11 #166 ($4.23) — $31.43 for the round, ~45 minutes of wall clock
+per worker, D-183–D-186 folded into DECISIONS.md and the inbox cleared. Each branch was verified in
+a worktree merged with `main` (full `pytest -q` and `tests/lookahead` green, four times) before
+merging; CI green on all four. One integrator fix before merge: W8's ticker parser expected the
+test fixtures' `SERIES-YYMONDD-HHMM` and would have traded on no real market — rewritten to the
+real `SERIES-YYMONDDHHMM-MM` in Kalshi's Eastern clock (`bea04d4`), exactly the risk W8 flagged in
+D-183 choice 1. Flagged follow-ups, none started: a D3 sweep runner for T-0008 (W8), persisting
+judged tributes' returns series so the DSR re-check can recompute (W10), the family-wise hook in
+`funnel/runner.py` (W11), the Testing-page DSR row (W10). All four sessions archived.
 
 ## Round 17 — Phase 5+ acceptance plumbing, on Sonnet (chartered 2026-09-15; CLOSED 2026-09-15)
 

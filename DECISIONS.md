@@ -3694,3 +3694,364 @@ The ground rules for this track forbid editing anything under `cornucopia/`, and
 *(Drafted by worker W7; branch `claude/w7-census-candles`. Files touched: `tools/kalshi_15m_calibration.py`, `tests/tools/test_kalshi_15m_calibration.py`, this entry.)*
 
 *(Integrated from `docs/decisions-inbox/w7-census-candles.md`, worker W7, Round 18; merged as PR #160.)*
+
+**D-183 · 2026-09-22 · T-0008 (H8's 15-minute Kalshi favourite) gets a strategy, an Amendment 7 fill/settlement adapter, and a District 3 funnel binding — five judgment calls made conservatively and flagged here.**
+
+**Context.** RULES Amendment 7 (D-179) licensed pricing a hold-to-settlement D3 tribute from Kalshi's backfilled `kalshi_candles` history: entry at the bucket's ask close + 1¢, at most 1 contract, settlement from `kalshi_resolutions_hist`. `funnel/bindings.py` listed T-0008 under `UNBOUND` and the funnel had no District 3 path at all. This track (Round 19, W8) builds `tributes/calibration/kalshi_15m_favourite.py` (the strategy), `costs/d3_settlement.py` (the fill/settlement model), the `_t0008()` binding, and tests over `MemoryStore` — no ArcticDB, no droplet, no live Kalshi API were available in this container, matching the charter.
+
+**Choice 1: the settlement instant is parsed from the market ticker, never read from `kalshi_resolutions_hist`.**
+The manifest's entry rule is "at T minus lead_minutes before the settlement time we ourselves recorded" — but a point-in-time strategy running inside `arena.engine.Engine` cannot read a resolution row before the market has actually settled (`PITLoader` simply has not served it yet), and even if it could, that row carries the *outcome* alongside the timestamp, which is a lookahead shape regardless of framing. Options considered: (a) track each market's first-seen candle as a market-open proxy and compute T structurally from `MARKET_MINUTES = 15`; (b) read `kalshi_resolutions_hist` and accept that this makes the strategy fundamentally unable to run online (reject); (c) parse the settlement instant directly from the ticker string (`KXBTC15M-26SEP15-1200` → 2026-09-15 12:00 UTC), the convention `tests/tools/test_kalshi_15m_calibration.py`'s own fixtures already use. Chose (c): it needs no data read at all (zero lookahead risk by construction), is robust to a backfill window that truncates a market's early candles (which would silently mis-anchor (a)'s market-open proxy), and a market's close time is genuinely public information published at market creation, not the outcome. **Risk flagged for the integrator:** this format is inferred from this project's own test fixtures, not verified against a real Kalshi ticker pulled by `cornucopia/kalshi/backfill.py` — a real ticker in D-181's own example (`KXBTC15M-26SEP152215-15`) does not obviously split into the same three dash-separated segments. `parse_settlement_time` returns `None` (never trades) on anything that doesn't match, which is safe but may silently exclude every real market until this is checked against actual backfilled tickers.
+
+**Choice 2: the strategy acts only on the candle bucket whose `known_ts` equals the threshold EXACTLY — never "at or before" it.**
+The manifest's own wording ("last recorded snapshot with known_ts at or before T minus lead_minutes") was written for the live book poller, which can have gaps; Amendment 7's own wording for the candle fill is "the bucket containing t", which is a different bucket than "at or before t" (the containing bucket ends 1 minute *after* t). Reconciling the two literally would mean either (i) evaluating every earlier in-band candle too and taking whichever fires first (wrong: it would enter as early as minute 1, never mind lead_minutes), or (ii) using a bucket that ends after the nominal decision instant (a 1-minute lookahead relative to "at T minus 8"). Chose the strictest reading that is still exactly representable on a minute-quantized clock: fire only when `known_ts == threshold` exactly. A missing exact bucket means no entry for that market at all, never a fallback to a stale earlier quote. This is the conservative option under parallel-tracks.md rule 6 (never invents a more favourable reading), but it is untested against real tape for how often the exact bucket is actually missing (gaps in the backfill would silently reduce the achieved sample below the manifest's `settled_positions_below: 500` floor without any code here reporting it).
+
+**Choice 3: the D3 hold-to-settlement adapter (`costs/d3_settlement.py`) is standalone — it is NOT wired through `arena.engine.Engine`, `arena.costs.AggregateCostModel`, or `sweep.adapter.arena_cost_model`.**
+Every existing district's cost model answers "what did crossing the spread cost", parameterized by `(asset, size, urgency, tod) -> (bps_expected, bps_std)`, and the Arena prices a continuous stream of such crossings against a live mark. Amendment 7's economics have no spread/impact curve, no continuous mark, and no resting order: one entry, one scheduled settlement credit from a row the strategy never chose the timing of. `districts/d3/district.py`'s existing `D3CostModel` already shows the cost of forcing this shape — it converts Kalshi's fee into a fictitious bps-of-notional number quoted at a hypothetical 50¢ reference price, which is a defensible District-protocol-conformance shim but is not a number `arena.fills`/`arena.taker` could price an actual settlement-credit fill from. Options considered: (a) force D3 through the existing Engine with a custom `CostModel`/`FillModel` pair that somehow special-cases a "settlement fill"; (b) build the small standalone adapter this track ships. Chose (b): it prices exactly what Amendment 7 licenses (the surcharge, the cap, the fee formula, the settlement credit) with no approximation, and it is fully unit-testable against known-answer synthetic cases without touching `arena/` at all. **Cost:** `funnel.assembly.RunPlan.cost_model()`/`sweep_runner()` still assume the `AssetCostParams`/`arena_cost_model` shape, so a REAL sweep execution for T-0008 needs its own runner (not built here) that calls `costs.d3_settlement.settle_order` per market instead of `ArenaSweepRunner`. `_t0008()`'s binding sets `cost_params=None` precisely so nothing prints a wrongly-shaped bps cost line; `cost_basis` carries the one accurate sentence RULES §3 requires instead.
+
+**Choice 4: a voided market is modelled as a full wash (principal and fee both returned, `pnl_usd == 0.0`).**
+Neither the manifest nor RULES states what a void does to P&L. Kalshi's real convention for a cancelled market is a full refund of the trade (and, by the general shape of a cancellation, the fee); modelling it any other way (e.g. losing the fee, or losing the entry cost) would either double-count a cost nobody actually paid or invent one. This is an assumption, not a measured fact — flagged for the integrator to confirm against Kalshi's published void-handling before this ever prices a real run.
+
+**Choice 5: `funnel.bindings.resolve_t0008_markets` returns every ticker the store's `kalshi_resolutions_hist` holds under the three tracked series — not filtered to the run's actual read window.**
+`TributeBinding.symbols` is resolved (`funnel.assembly._resolve_universe`, called before `_store_for`) from a `SymbolResolver` whose signature is `(asof) -> symbols` — a single point in time, the D2 pattern for "who was listed on this date". District 3's version of the same question is a RANGE ("every ticker that resolved inside the read window"), which the existing type cannot express without widening `SymbolResolver` itself (touching T-0007's resolver and `TributeBinding.at()` too — a bigger, cross-cutting change this charter's "wiring, not authorship" scope did not license on its own initiative). Practical mitigation: `kalshi_resolutions_hist` only ever holds what a specific backfill run fetched (D-174), so "every ticker the store has" and "every ticker inside the intended window" coincide in practice unless an operator narrows `--data-end` below the store's own backfilled range — and `funnel.data.resolve_feeds` already refuses (not silently trims) a DECLARED symbol with zero rows in the actual window, so this cannot silently misstate what a run traded, only overstate the printed universe count before data is read. Flagged for the integrator: doing this precisely needs the resolver to see the run's start as well as its end.
+
+**What was NOT done, and why (per the charter's own fallback: deliver 1/2/4(a-d) fully, state what remains for 3).** `RunPlan.cost_model()`/`sweep_runner()`/`ArenaSweepRunner` are not wired for District 3 — see Choice 3. A real T-0008 run needs a small D3-specific sweep runner that, per grid cell, builds `KalshiFavouriteStrategy` instances, replays `kalshi_candles` through them to collect orders, and settles each with `costs.d3_settlement.settle_order` against `kalshi_resolutions_hist` — registering trials with `cornucopia.trials` exactly as `ArenaSweepRunner` does today, just without `arena.engine.Engine` in the loop. This is a genuinely separate piece of work, not "wiring", and building it without a design review risked getting MLflow trial registration or the holdout clamp subtly wrong on the district that will eventually carry live capital. What IS delivered and tested: the binding resolves (`binding_for`), the universe resolves from a `MemoryStore` (`resolve_t0008_markets`), and `python -m funnel.run T-0008 --dry-run` over the real, still-unregistered manifest correctly reaches `EXIT_HOLDOUT` (4) without touching any store — exactly the funnel-execution claim item 4(e) of the charter asked for.
+
+**Tests.** `tests/tributes/test_kalshi_15m_favourite.py` (15 tests): ticker parsing without any data read; single entry exactly at the threshold bucket, never earlier, never re-triggered later; both favourite sides (YES and NO); silent out-of-band; silent on a null ask; silent when the exact threshold bucket is missing (no fallback); **the central claim** — a post-entry collapse straight through the published bot's 40¢ stop produces zero further orders; degenerate-parameter rejection; the three registered defaults pinned against drift. `tests/costs/test_d3_settlement.py` (10 tests): the two Amendment 7 constants pinned; YES and NO favourite settlement (mirrored math); a losing settlement still deducts the fee; the 1-contract cap enforced even when the order asks for more; null-ask-at-entry and missing-entry-bucket both refuse to fill; **the central claim** — settlement math reads only the entry bucket and the resolution row, provably ignoring an interim collapse through the published stop; void as a full wash; unresolved marked at the last candle's mid. `tests/funnel/test_t0008_binding.py` (8 tests): registered-parameter and universe-key drift alarms against the manifest text; the D3 schema/channel wiring; `cost_basis` names Amendment 7 and D-179 explicitly; the ±50% grid perturbs all three integer axes; universe resolution from a bare `MemoryStore`; the dry-run holdout refusal. `tests/funnel/test_gauntlet_bindings.py`'s existing drift-alarm test was updated (its own stated pattern, per T-0007's precedent) to expect `T-0008` in `BINDINGS` and out of `UNBOUND`. Full suite: `pytest -q` and `pytest -q tests/lookahead` both green (see the PR body for the exact counts run in this session).
+
+*(Drafted by worker W8; branch `claude/w8-t0008-runnable`. Files touched: `tributes/calibration/kalshi_15m_favourite.py`, `costs/d3_settlement.py`, `funnel/bindings.py`, `funnel/data.py`, `tests/tributes/helpers.py`, `tests/tributes/test_kalshi_15m_favourite.py`, `tests/costs/test_d3_settlement.py`, `tests/funnel/test_t0008_binding.py`, `tests/funnel/test_gauntlet_bindings.py`, this entry.)*
+
+**Integrator's note at merge (2026-09-22, `bea04d4`).** Choice 1's flagged risk was real: the fixture format `SERIES-YYMONDD-HHMM` matches no ticker Kalshi issues, so `parse_settlement_time` returned `None` for every real market and the strategy would never have traded. The real format is `SERIES-YYMONDDHHMM-MM` (`KXBTC15M-26SEP151530-30`) with the close time in **US Eastern** — evidence: that market's trades cluster 19:16–19:28Z on 2026-09-15 in the droplet's 2026-09-16 QC report, i.e. 15:30 Eastern. The parser now localizes to `America/New_York` and converts to UTC, refuses the old fixture form and any inconsistent minute suffix, and the tests are pinned to real tickers. Choices 2–5 stand; the void-as-wash assumption (choice 4) and the D3 sweep runner remain open, queued for the integrator.
+
+*(Integrated from `docs/decisions-inbox/w8.md`, worker W8, Round 19; merged as PR #163.)*
+
+**D-184 · 2026-09-22 · T-0007's dry-run walk through `intake.register` and
+`funnel.run` is rehearsed against REAL on-disk District 2 files for the first
+time, and — unlike D-156's twin rehearsal for T-0002 — it surfaces no defect:
+the path was already correct.**
+
+Context: D-156 rehearsed T-0002/D1 before the operator spent trial #1 and
+found three crashes, all one family — a refusal already designed and tested
+through the library API, arriving instead as a traceback from the production
+entry point, because the production path built a dependency the tested path
+injected. T-0007 (H7, District 2) is fully bound (D-161, D-170, D-173) and
+`tests/funnel/test_gauntlet_d2.py` already proves `funnel.assembly.plan()`
+works for it end to end — but every one of that file's fixtures builds the
+store with `MemoryStore.ingest` directly. Nothing before this walked the two
+real CLI entry points against a REAL `data/d2/universe.csv.gz` and
+`data/d2/bars.csv.gz`, read through `D2BarStore.from_file` and
+`districts.d2.universe_loader.read_table` exactly as the shipped binding does
+in production. This was the walk D-156 promised for "the next district that
+needs it."
+
+**What the walk found: nothing to fix.** A synthetic fixture generator
+(`tests/districts/fixtures/d2_synthetic.py`) writes ~20 symbols × ~400
+sessions — one delisted a third of the way through the panel — through the
+loaders' own `write_table` functions, in the exact schemas
+`districts/d2/universe_loader.py` and `districts/d2/bars_loader.py::COLUMNS`
+declare. Against that fixture, and separately against the real, committed,
+unregistered `tributes/reversal/T-0007-short-term-reversal.md` in the
+container (a local MLflow server started for the walk, real WRDS-free files):
+
+* `python -m intake.register tributes/reversal/T-0007-short-term-reversal.md --dry-run`
+  prints `district : D2`, the three DRY RUN lines, and writes nothing — exit 0.
+* `python -m funnel.run T-0007 --dry-run --data-end 2024-06-28` reaches
+  `REFUSED AT THE HOLDOUT BOUNDARY` — exit 4 — naming the exact `intake.register`
+  commands that fix it, before touching any D2 file. This is the designed
+  refusal `readable_window()` raises inside `funnel.assembly.plan()`, running
+  *before* `_build_registry()` — so a machine with no D2 data and no MLflow
+  still reports the holdout refusal correctly, not a store or counter crash.
+* Against a THROWAWAY copy of the manifest, registered ONLY on paper — via
+  `intake.registrar.register_manifest` and `tests/intake/fakes.py`'s
+  `FakeSupabaseClient`, never a live Supabase project and never the real
+  manifest file — the dry run resolves the real fixture's universe (19 of 20
+  names; the delisted one correctly excluded at the run's data end), prints
+  the full 27-cell sweep (D-160/#154: three axes, three steps) and the D2 cost
+  basis (D-173: `RULES §3 D2`, `DEFAULT_D2_PARAMS`, a reference price per
+  name from the median close), and stops at the next honest refusal — exit 3,
+  no model configured for the SPEC §8 step-1 audit.
+* A missing universe table or bars panel is `NO DATA`, naming
+  `python -m districts.d2.universe_loader` / `bars_loader` respectively —
+  never a traceback — reached through the CLI, not just the library call.
+
+Nine new tests in `tests/funnel/test_t0007_rehearsal_walk.py` pin this order
+and assert the negative space D-156's own rehearsal cared about: no read ever
+happens before the holdout check, the throwaway registration never touches
+the real manifest or `holdout_snapshot`-carrying text (checked via parsed
+frontmatter, not a substring search — T-0007's own prose *discusses* the
+string "holdout_snapshot", which broke the first draft of this test), and no
+real `data/arctic` or `data/d2` directory is ever created by any walk in the
+file.
+
+**Choice — `tools/preflight_first_trial.py` gains a `--tribute` flag rather
+than a second script.** The tool was T-0002-shaped: five recorder-clock
+checks (D1 has no analog — D-160 is explicit that D2 needs no recorder) and
+one cost-model check reading `costs.aggregate.DEFAULT_ASSET_PARAMS` (Kraken
+spot pairs; D2's costs are `districts.d2.costs.DEFAULT_D2_PARAMS`, a
+documented guess per D-173, not a calibration this tool could validate).
+Options: (a) a parallel `preflight_t0007.py` script; (b) branch the existing
+checks internally on a hardcoded tribute id; (c) **chosen** — a
+`CHECKS_BY_TRIBUTE` table (`{"T-0002": CHECKS, "T-0007": CHECKS_T0007}`)
+selected by `--tribute`, which also picks the default `--manifest`. Rejected
+(a): the fourteen tribute-agnostic checks (lint, pre-registration, the trial
+counter, Supabase, the safety/lookahead checks, audit credentials) would
+either duplicate or import-cross a second file. Rejected (b): every one of
+those checks would grow an `if ctx.tribute ==` branch, which is exactly the
+kind of hidden coupling `MACHINE_BY_KEY`'s own docstring already argues
+against for a smaller case. `CHECKS_T0007` replaces the five clock checks and
+the cost-model check with three new ones — `check_d2_universe_table`,
+`check_d2_bars_panel` (both counts-only, never a row, D-142; STOP with the
+loader command when absent, STOP on an empty table, OK with a summary line
+otherwise), and `check_d2_data_end` (STOP with no value, STOP inside or past
+the locked interval, OK otherwise — D2's holdout has no safe default, unlike
+D1's rolling forward boundary). `check_trial_counter`'s scope narrowing
+("microstructure×D1 (the one T-0002 pools into)") was the one place a T-0002
+literal had leaked into a check every tribute shares; it now reads
+`family`/`district` off `ctx.manifest_path`'s own frontmatter, which
+reproduces the old text byte-for-byte for T-0002 (verified: its manifest is
+literally `family: microstructure`, `district: D1`) and reads correctly for
+T-0007 (`reversal×D2`) with no per-tribute branch.
+
+**Left open, deliberately (not this track's to decide):**
+
+1. *A real registration.* This container holds no `SUPABASE_URL`/
+   `SUPABASE_SERVICE_KEY`, so even the throwaway-copy registration in the
+   tests goes through a fake client — consistent with D-156's own rehearsal,
+   which never registered anything either. The real registration is the
+   operator's, on the home node, per the runbook block below.
+2. *WRDS.* `data/d2/universe.csv.gz` and `data/d2/bars.csv.gz` do not exist on
+   this machine or in this container — by design (D-142: never committed,
+   never shared). The preflight's two new STOP lines name the loader commands;
+   running them is the operator's, on the machine with WRDS credentials.
+3. *`docs/runbook.md` / `docs/parallel-tracks.md`.* Both are named CLAUDE.md
+   editor's/integrator's files; this track leaves them untouched and reports
+   the operator block in its final message instead, per the round's own
+   contract.
+
+Tests: `699 passed, 29 skipped` in
+`tests/funnel tests/tools tests/districts tests/intake tests/lookahead`
+(29 skips pre-existing and unrelated — arcticdb/QuantLib/empyrical/cvxpy,
+D-088); full `python -m pytest -q` exits 0. `tests/lookahead` alone: 53
+passed. No test in the new files touches `data/arctic`, `data/d2`, a live
+Supabase project, or the real T-0007 manifest — each asserted, not assumed.
+
+**Integrator's note at merge.** The operator blocks W9 reported in its final message are recorded in `docs/runbook.md` § "Rehearse T-0007, then register and run it" and in the 2026-09-22 handoff; `--data-end 2024-06-28` is the rehearsed value (the last session before District 2's holdout opens on 2024-07-01). T-0007 needs no recorder, so it can be the first real gauntlet while the droplet's clock accrues — the operator's call, put to them in the handoff.
+
+*(Integrated from `docs/decisions-inbox/w9.md`, worker W9, Round 19; merged as PR #164.)*
+
+**D-185 · 2026-09-22 · The RULES §2 standing DSR re-check ships as a real nightly flow that recomputes DSR only when it can prove the recomputation, reports every tribute it cannot, and records — but does not itself complete — a decayed tribute's move to the Cryochamber.**
+
+Context: D-137 chartered C22 — RULES §2 makes "DSR >= 0.80 with N = full MLflow
+trial count for its family+district scope" a STANDING condition, but
+`gamemaker.gauntlet` resolves N once, at judgment, and nothing before this
+track re-checked it. Every later trial anyone spends in the same
+family+district scope raises N (D-003) and can silently push an
+already-judged tribute below the bar with no new evidence about the tribute
+itself. `flows/dsr_recheck_flow.py` is the nightly sweep, built in the exact
+shape of `flows/bench_flow.py` per Round 19's charter (`BaseSettings` config,
+`default_dependencies()`, `_run_cli` returning 0/2/1, `python -m
+flows.dsr_recheck_flow`). Two genuine architectural gaps surfaced while
+building it, and both are resolved conservatively rather than papered over.
+
+**(1) The returns series is not persisted anywhere readable — confirmed, not
+assumed.** `gamemaker.deflation.deflated_sharpe_ratio` (and everything under
+it — `probabilistic_sharpe_ratio`, `_moments`) takes the tribute's full
+per-period returns array; the skew/kurtosis-adjusted PSR formula needs it, not
+just the summary Sharpe. Traced the write path end to end:
+`funnel.dossier._file`/`funnel.runner` writes `verdict.to_dict()` (the DSR
+gate's `detail` — `sharpe`, `skew`, `kurtosis`, `n_obs`, `sr_variance`,
+`sr_star`, `dsr`, all scalars) into `stats`, `funnel.store.SupabaseArtifactStore`
+files that `stats` blob into `public.verdicts.stats` verbatim, and
+`capitol.export.readers.CapitolReader.verdicts()` — the reader this track's
+charter names as the one source of truth to read back through — returns
+exactly that column. **The raw array is nowhere in that chain.** Options
+considered: (a) re-derive an equivalent DSR from the stored scalars by
+re-deriving the PSR z-formula's radicand (`1 - skew·SR + ((kurtosis-1)/4)·SR²`)
+outside `gamemaker/deflation.py` — rejected outright: the brief's own hard
+rule is "the DSR math is fixed — you CALL it", and every stored scalar the
+formula needs is *already* a projection of a function `gamemaker/deflation.py`
+owns, so recomputing the formula's arithmetic here would be a second,
+unreviewed implementation of exactly the math CLAUDE.md reserves; (b)
+fabricate a synthetic returns array whose sample moments happen to match the
+stored scalars and feed that to the real function — rejected, the moment
+problem is underdetermined (many arrays share one mean/std/skew/kurtosis) and
+manufacturing data to satisfy an API is indistinguishable from guessing the
+answer; (c) **chosen**: `flows.contracts.JudgedTributeSource` carries an
+optional `returns` field precisely so the module's logic is real (a fixture
+with genuine synthetic returns exercises the actual `gamemaker.deflation`
+call, seed-3/n=30/sr_variance=0.02 giving a real DSR of 0.9101 at N=3 and
+0.6082 at N=40 — see `tests/flows/test_dsr_recheck_flow.py`), but the wired
+production source (`default_dependencies`'s `_CapitolJudgedTributeSource`)
+honestly sets `returns: None` for every row, because nothing in this
+repository has one to give it. Per the charter's own fail-closed hard rule
+("a tribute whose N or returns cannot be read is reported, never re-scored as
+passing"), a `None` returns series makes that tribute `unreadable`: reported
+with its stored N/DSR-at-judgment carried through (so the artifact still says
+something), never recomputed, never moved. **Consequence stated plainly: on
+today's repository, every nightly run of this unit will report every judged
+tribute as unreadable and exit 1** — the same honest-red posture
+`flows.bench_flow`/`flows.reconcile_flow` already ship for their own unbuilt
+pieces (D-098, D-176), not a defect in this track. The fix is a future track
+that persists the returns series (or a reproducible compact form
+`gamemaker/deflation.py`'s own public functions can consume without a new
+formula) in `funnel.store` or alongside it; this module's logic does not
+change when that lands — only `default_dependencies`'s `returns` field stops
+being `None`.
+
+**(2) Scope: only `judged` tributes, not `victor`/`bench`.**
+`lifecycle.states._TRANSITIONS["judged"]` admits `cryo` directly;
+`_TRANSITIONS["victor"]` admits only `bench`. A victor's decay path (through
+the Bench, with allocator/capital consequences CLAUDE.md reserves to the
+human-approved allocator) is a different, capital-adjacent mechanism this
+BUILD-ONLY, no-capital-access track must not invent. `JudgedTributeSource`
+therefore reads `tributes(status="judged")` joined to the latest matching
+`verdicts()` row; `_freeze` calls `lifecycle.states.transition("judged",
+"cryo")` as defense in depth, so a source that ever scoped in something else
+raises loudly (`STATUS_ERROR`) rather than silently attempting an illegal
+move. Extending C22 to victors is future work, not this track's.
+
+**(3) "Move to the Cryochamber" means an appended `lifecycle_events` row, not
+a manifest edit — and the alert says so.** `lifecycle.warden.CryochamberRegistry`
+(D-155) reads a tribute's frozen status from its own committed manifest
+frontmatter (`status: cryo` + a `cryo:` block) — deliberately, because
+`cryo.revival_predicates` is pre-registration and belongs in git, not a
+database row anyone with the service key can edit untracked. This track is
+explicitly forbidden from touching `tributes/**/*.md`. So a decayed tribute
+here gets exactly what D-155 already says the two stores divide between them:
+"the manifest says what would thaw a tribute, the database says what
+happened." `_freeze` validates the step through `lifecycle.states.transition`
+(the one call this module is permitted to move a tribute's lifecycle state
+through — never a direct status-column write, never a manifest edit) and, via
+the new `flows.contracts.LifecycleEventSink`, appends one `lifecycle_events`
+row (`judged -> cryo`, reason `dsr_decay`, actor `warden`) — the same table
+and shape `funnel.store.SupabaseArtifactStore._file_lifecycle_events` already
+writes for every other transition, never a second implementation of that
+write. The one-way alert this loop sends on a freeze says explicitly that a
+human still has to commit the manifest edit before
+`CryochamberRegistry`/the Warden's nightly sweep will ever see the tribute as
+frozen — this is stated rather than left implicit, so nobody mistakes the
+`lifecycle_events` row alone for a completed freeze.
+
+**(4) `dsr_decay` added to `lifecycle.taxonomy.CRYOCHAMBER_CAUSES`** (the
+taxonomy was closed, per the brief's own contingency) — conditional, not
+structural, death: more data (or a quieter scope) can restore the bar, so it
+freezes like the other five causes rather than killing outright.
+
+**(5) The revival predicate this module writes names a metric
+`lifecycle.predicates` cannot yet read, and that is stated rather than
+hidden.** The predicate is `dsr_at_current_n >= 0.80`. No
+`lifecycle.predicates.ReadingSource` exists for that metric today — D-155
+already names exactly this class of gap for Cornucopia-side metrics ("they
+are not faked, so a predicate naming one fails closed and says which metric
+it was"). Until a `ReadingSource` is built for it, the Warden's nightly sweep
+will raise `MissingReadingError` for any tribute frozen this way and it will
+stay frozen — loud, recoverable, never silently treated as satisfied. Wiring
+that reading source (it would need N and a fresh DSR recompute at sweep time,
+i.e. essentially this module's own logic, called from the Warden's side) is
+flagged as follow-up work, not attempted here — the brief's budget was one
+flow, one snapshot, one unit pair.
+
+**(6) Fail-closed exit semantics are stricter than Bench, matching
+Reconcile.** `flows.bench_flow.review_batch` treats a per-tribute refusal as
+recorded-and-fine (`ok` ignores `STATUS_REFUSED`); `flows.reconcile_flow`
+treats any unreadable pod report as making the whole sweep non-`ok`, because
+an unknown reconciliation state must never be scored as clean. This track
+follows Reconcile: `DsrRecheckResult.ok` is `False` whenever ANY tribute is
+`unreadable` or `error`, so one tribute's unusable data turns the whole
+night's exit code red (1) via `DsrRecheckError`, even while every other
+tribute in the same run is cleanly reported as still-clearing or
+cleanly-frozen. Chosen because RULES §2 is the statistical bar this entire
+project's claim to being "statistically honest" rests on; a sweep that
+shrugged off one unreadable tribute as a partial success would let "I could
+not tell" read as "fine" on exactly the number the project is built to not
+fudge.
+
+**(7) `capitol/export`'s new `dsr.json` (CONTRACT v1.6) reads the flow's own
+artifact, not Supabase.** Source is the latest `flows.dsr_recheck_flow`
+artifact under `data/flows/dsr_recheck/` — the same directory bench/reconcile
+persist theirs in (`flows/artifacts.py`) — via `flows.artifacts.ArtifactStore`,
+never a second JSON reader. A missing `data/flows/` tree (this machine has
+never run any standing loop) is `unavailable` ("could not look"), mirroring
+how `build_tributes` treats a missing `tributes/` directory; a `data/flows/`
+tree with no `dsr_recheck` artifact yet, or a last run with no judged
+tributes, is honestly `empty`. The Testing-page render (the "N at judgment ·
+bar then · bar today · still clears" row the charter offered as optional) is
+NOT built — shipping the snapshot, schema, and fixture regeneration alone
+already exceeded the ~40-line budget the charter set for that piece once the
+honest-empty distinctions above are done properly; the page is pending a
+future track.
+
+**(8) Timer ordering: 04:30 UTC, after the Warden (04:00), before Bench
+(05:00).** A tribute the Warden just revived tonight (`cryo -> in_arena`,
+registering a fresh trial) should not be re-frozen thirty minutes later by
+this loop reading a stale N from before that trial was counted — same
+ordering reasoning D-150/D-176 give for QC-before-Warden and
+Warden-before-Bench.
+
+**What was NOT done, flagged rather than worked around:** no `mcp__*` tool
+was called (plain `git` only); `PROGRESS.md`, `DECISIONS.md`, `SPEC.md`,
+`RULES.md`, `CLAUDE.md`, `cornucopia/recorder|kalshi|qc`, `cornucopia/trials.py`,
+`gamemaker/deflation.py`, and every `tributes/**/*.md` were read only, never
+edited. Nothing under `execution/`, `village/` or `allocator/` is imported by
+`flows/dsr_recheck_flow.py` — pinned by an AST-import test in
+`tests/flows/test_dsr_recheck_flow.py` (mirroring
+`tests/allocator/test_no_capital_access.py`) that also proves the guard bites
+on a planted import.
+
+Test suite (this track's additions): `tests/flows/test_dsr_recheck_flow.py`
+(19 cases — real `gamemaker.deflation` recompute crossing the 0.80 bar between
+N=3 and N=40; fail-closed on missing returns/N/trial-count; one bad tribute
+never hides another; empty/unbuilt-dependency exit codes; the import/
+side-effect guards), `tests/flows/test_deploy_units.py` (+2, pinning the new
+unit pair's shape and timer/schedule agreement), `tests/capitol/
+test_dsr_snapshot.py` (7, the file-fed unavailable/empty/live states and the
+no-null-on-unrecomputed-rows rule). Ran locally against a fresh venv
+(`requirements-dev.txt` + `numpy` + `pandas`/`pandera` from
+`requirements-core.txt`) — `pytest -q` and `pytest -q tests/lookahead` both
+reported in the PR body. FINAL (pending integrator review and a DECISIONS.md
+entry).
+
+**Integrator's note at merge.** The unit pair ships in `deploy/` and the runbook's install block now lists six timers, but the timer is NOT installed on the droplet yet — its disk is full (operator-log 2026-09-22) and, on today's repository, the flow exits 1 nightly by design; install it with the §deploy block after Block C, once there is a judged tribute for it to read. Persisting the returns series and the Testing-page row are queued, not started.
+
+*(Integrated from `docs/decisions-inbox/w10.md`, worker W10, Round 19; merged as PR #165.)*
+
+**D-186 · 2026-09-22 · A family-wise counterfactual (White's Reality Check, Hansen's SPA, the Hansen-Lunde-Nason Model Confidence Set) ships beside DSR/PBO as `gamemaker/family_wise.py` — report-only, never a gate; the funnel hook is NOT wired in (out of this track's touchable files) and ships as a standalone CLI instead.**
+
+Context: D-133/C20 (`docs/turning-point.md`) queued the `arch` SPA/MCS harness as a second, independent multiplicity correction to print beside the gauntlet's DSR/PBO gates — explicitly report-only, since a binding use would need a RULES §2 amendment. Charter (Round 19, W11): build `gamemaker/family_wise.py`, hook it into the funnel's dossier/report ONLY if that hook is a ≤20-line addition in `funnel/dossier.py` or `funnel/stages.py`, otherwise ship the module + `tools/family_wise_report.py` and say the hook is pending.
+
+**The hook is pending, and here is why.** Neither `funnel/dossier.py` nor `funnel/stages.py` assembles rendered report text at all: `funnel/dossier.py` builds `prosecutor.dossier.TributeDossier`/`GauntletReport` — structured evidence for the Prosecutor, with no free-text section a caller could append to — and `funnel/stages.py` is pure vocabulary (`StageName`, `StageOutcome`, `StageResult`), no rendering. The actual text the operator reads (`verdict.render()`, `record.render()`) is assembled in `funnel/runner.py` (`_stage_gauntlet`, `_file_attribution_report`) and `prosecutor/dossier.py`'s dataclasses — both outside this track's charter (the charter names only `funnel/dossier.py`/`funnel/stages.py` as hookable, and touching `prosecutor/dossier.py`'s `GauntletReport` would mean adding a field to a dataclass owned by a different package, well past a 20-line addition confined to the two named files). Per the charter's own fallback, the module ships standalone with `tools/family_wise_report.py` as the way to read it today; wiring `funnel/runner.py` to file it as a `gamemaker.family_wise` artifact under the GAUNTLET stage (the same pattern `_file_attribution_report` already uses for factor attribution, D-177) is a small, well-scoped follow-up for a session chartered to touch `funnel/runner.py`.
+
+**Design, in brief** (full detail in the module docstring, `gamemaker/family_wise.py`):
+- `family_wise_report(sweep: SweepOutput, *, benchmark=None, block_size=None, n_bootstrap=1000, seed=0) -> FamilyWiseResult`. `benchmark=None` defaults to a zero-return series (SPEC/RULES fix no cost-adjusted benchmark for this report).
+- `arch` is imported lazily inside the function, never at module import time, so importing `gamemaker.family_wise` never requires `arch` — matching D-088's pattern (same as `requirements-optionslab.txt`/QuantLib). `requirements-familywise.txt` is new and pulls `arch>=6.0`; `requirements-core.txt`/`requirements-dev.txt` do not reference it.
+- `arch.bootstrap.SPA`/`RealityCheck`/`MCS` do the actual bootstrap — none of White's Reality Check, Hansen's SPA, or the Hansen-Lunde-Nason MCS is reimplemented here. One finding worth recording: in this `arch` version (8.0.0), `RealityCheck` is a verbatim "shallow clone of SPA" — same bootstrap, same three p-value bands (lower/consistent/upper), no separate recentering rule. Rather than manufacturing an artificial second bootstrap to pretend they differ, the module runs one SPA/RealityCheck bootstrap and reads the **upper** p-value (White's "never recenter" convention) as the Reality Check reading, and all three bands as the SPA fields — both real numbers off the one bootstrap, documented in the module docstring so nobody "fixes" this into two redundant bootstrap runs later.
+- **Sign convention**, stated because getting it backwards silently inverts every p-value: `arch`'s SPA/RealityCheck/MCS all operate on *losses* (lower is better); the gauntlet's sweep matrix is per-period *returns* (higher is better), so every series is negated before it reaches `arch`.
+- **Degenerate columns** (zero-variance — `gamemaker.gauntlet.column_sharpes` reports these as an undefined, `-inf` Sharpe) are dropped before any bootstrap runs, counted and indexed on the result, never silently included (which would poison the studentization `arch` performs internally) or silently excluded from the record. If fewer than 2 usable columns remain — whether from a sweep that is single-cell in shape (refused at `SweepOutput.__post_init__`, so this cannot happen via the normal constructor) or single-cell in substance (everything else degenerate) — `available=False` explains why, rather than crashing or fabricating a p-value.
+- `FamilyWiseResult.available: bool` covers both failure modes (`arch` not importable; not enough usable columns) with a `reason` string; `render(result)` always produces a line, even when `available=False`.
+
+**Central claim to defend**, and the test that fails if it is false: `tests/gamemaker/test_family_wise.py::test_run_gauntlet_verdict_identical_with_and_without_the_harness` — three fresh copies of the same synthetic sweep, `run_gauntlet(...).to_json()` before `family_wise_report(...)` runs, again after, byte-string equality asserted. If this module ever mutated a shared array, read the sweep with a side effect, or changed a gauntlet default, that assertion breaks. No change was made to `gamemaker/gauntlet.py`, `gamemaker/verdict.py`, `gamemaker/deflation.py`, `gamemaker/pbo.py`, or `gamemaker/plateau.py` — `family_wise.py` only imports `SweepOutput`/`column_sharpes` from `gamemaker.gauntlet`, read-only.
+
+**Known-answer tests**, seeded (`tests/gamemaker/test_family_wise.py`):
+- (a) 50 columns of i.i.d. noise (σ=0.02, T=400): Reality Check and all three SPA p-values > 0.10; 95% MCS retains > 25 of 50 columns.
+- (b) the same 50-column grid with one column's mean shifted by +8σ/√T: SPA consistent p-value < 0.05, the planted column is in the 95% MCS, and the MCS narrows below the full 50 (empirically, at this planted magnitude and seed, the 95% MCS collapses to exactly the planted column — the test asserts the weaker, still-diagnostic "narrower and contains it" so it is not fragile to an unrelated `arch` version bump).
+- (c) `arch` import blocked via `monkeypatch.setattr(builtins, "__import__", ...)`: `available=False`, reason names `arch`, `render()` produces a "NOT AVAILABLE" line rather than raising.
+- (d) the byte-identical `run_gauntlet` claim above.
+- One additional case beyond the charter's four, covering the degenerate-column path explicitly: 5 columns, 4 flat/zero-variance and 1 real — `available=False`, `n_degenerate_configs == 4`, renders without raising.
+
+**Verification, run by hand in this container** (D-088: `arch` skips in CI, `requirements-familywise.txt` is not pulled by `requirements-core.txt`/`requirements-dev.txt`):
+```
+pip install -r requirements-dev.txt
+pip install -r requirements-familywise.txt
+python3 -m pytest -q tests/gamemaker/test_family_wise.py   # 5 passed
+python3 -m pytest -q tests/gamemaker                        # full package, no regressions
+python3 -m pytest -q tests/lookahead                         # full audit suite, no regressions
+python3 -m pytest -q                                          # full repo suite, no regressions
+```
+(Exact pass counts for the full-repo run are in the PR body — this container has no persistent CI to report from, per D-088 practice.) `arch` pulled in `arch==8.0.0`, `numpy==2.4.6`, `scipy`, `statsmodels`, `formulaic`, `patsy`; installing `requirements-dev.txt` first (as the block above does) re-pins `pandas` back to the `<2.3` core constraint afterward, since `arch`'s own resolution wants a newer `pandas` than the core pin allows — installing in the other order leaves `pandas` at whatever `arch` most recently wanted. Worth a line in the runbook if `requirements-familywise.txt` gets installed standalone often enough to bite someone.
+
+**Not touched:** `gamemaker/gauntlet.py`, `gamemaker/verdict.py`, any other `gamemaker/` module; `funnel/`, `prosecutor/`; `RULES.md`, `SPEC.md`, `PROGRESS.md`, `CLAUDE.md`, `cornucopia/`.
+
+*(Filed by worker W11, Round 19, from `docs/decisions-inbox/w11.md` — integrator: fold into `DECISIONS.md` at merge, per `docs/parallel-tracks.md` "FINISHING A TRACK".)*
+
+**Integrator's note at merge.** Verified with `arch` 8.0.0 installed in the merge worktree (5 of 5 tests, full suite and `tests/lookahead` green). The hook into `funnel/runner.py` — filing the report as a GAUNTLET-stage artifact beside the D-177 attribution report — is integrator work, queued.
+
+*(Integrated from `docs/decisions-inbox/w11.md`, worker W11, Round 19; merged as PR #166.)*

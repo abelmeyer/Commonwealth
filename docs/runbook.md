@@ -926,6 +926,58 @@ roughly `N bars · 500 symbols · 2004-01-02 → 2024-06-28 · N sessions`. Arou
 two and a half million bars for 500 names over twenty years is right. Nothing
 it prints is a price — the summary is counts and date spans only, by design.
 
+## Rehearse T-0007, then register and run it (D-184)
+
+T-0007 (H7 short-term reversal, District 2) reads the two CRSP tables on the
+home node and nothing else — no recorder, no droplet, no tape (D-160). Its
+rehearsal is D-156's twin: nothing below registers, spends or writes. Run it on
+the **home node**. Action half `&&`-joined, verification half `;`-joined
+(D-150): each of the three verification lines is expected to exit non-zero
+until the machine is ready, and their answers are the point.
+
+```
+cd ~/Commonwealth && git checkout main && git pull --ff-only && source .venv/bin/activate; python tools/preflight_first_trial.py --tribute T-0007 --data-end 2024-06-28 --skip-tests; python -m intake.register tributes/reversal/T-0007-short-term-reversal.md --dry-run; python -m funnel.run T-0007 --dry-run --data-end 2024-06-28
+```
+
+**What each line should say.** The **preflight** swaps the five recorder-clock
+checks and the D1 cost-model check for three District 2 checks: `D2 universe
+table` and `D2 bars panel` read counts only (never a row, D-142) and say `OK`
+with a summary line when `data/d2/universe.csv.gz` and `data/d2/bars.csv.gz`
+exist, `STOP` naming the loader block when they do not; `--data-end for the
+real run` says `OK` for `2024-06-28` (the last session before the locked
+holdout opens on 2024-07-01) and `STOP` for any value inside or past it.
+`step-1 audit credentials` must read `2 of 2 present`. Expect `READY` or
+`READY WITH CAVEATS`; a `NOT READY` names the line to fix.
+
+The **intake dry run** prints `district : D2`, then `DRY RUN — nothing written.
+Registration would:` and the three acts it would take. It must NOT print the `already carries a crystallized holdout
+snapshot` block — if it does, stop and report it.
+
+The **gauntlet dry run** stops at `REFUSED AT THE HOLDOUT BOUNDARY`, exit 4,
+because T-0007 is not registered: the proof the boundary is enforced at the
+read. After registration the same line walks on — resolves the universe at the
+run's data end, prints the 27-cell grid (D-160, #154) and the D2 cost basis
+(D-173) — and stops at the next honest refusal (exit 5 MLflow down, exit 3 the
+audit settings absent). No exit code from a `--dry-run` spends a trial.
+
+Paste the preflight verdict block and the last line of each dry run.
+
+**The real run** — only after the integrator has read the rehearsal paste and
+you have said go. Registration crystallizes the holdout and cannot be undone
+(RULES §1, D-120); the run spends the first trial in the reversal×D2 scope.
+**Run once, never twice.** `--data-end 2024-06-28` is the rehearsed value; the
+gauntlet refuses any value that reaches the holdout.
+
+```
+cd ~/Commonwealth && source .venv/bin/activate && python -m intake.register tributes/reversal/T-0007-short-term-reversal.md && git add tributes/reversal/T-0007-short-term-reversal.md && git commit -m "T-0007 registered: holdout crystallized" && git push origin HEAD:refs/heads/t-0007-registered && nohup python -m funnel.run T-0007 --yes --data-end 2024-06-28 > data/funnel-T-0007.log 2>&1 & sleep 30; tail -8 ~/Commonwealth/data/funnel-T-0007.log
+```
+
+Expected: the registration lines (a `holdout_snapshot` written into the
+manifest), one commit pushed to `t-0007-registered` (the integrator merges it —
+the registered manifest must reach `main` before any other machine reads it),
+then the funnel's first log lines. Paste the tail; later, `tail -20
+~/Commonwealth/data/funnel-T-0007.log` until it ends in a verdict line.
+
 ## Update the home node to a branch (D-145) — `checkout` is not `pull`
 
 `git checkout <branch>` on a branch that **already exists locally** leaves it at
