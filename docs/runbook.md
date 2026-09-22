@@ -978,6 +978,18 @@ the registered manifest must reach `main` before any other machine reads it),
 then the funnel's first log lines. Paste the tail; later, `tail -20
 ~/Commonwealth/data/funnel-T-0007.log` until it ends in a verdict line.
 
+## Send a block's output to the integrator (D-189) — no screenshots
+
+Every operator block can end in `2>&1 | tools/report.sh <name>`. The output still prints on your
+terminal, and a copy lands in `ops/reports/<UTC>-<name>.txt` on branch `home-node-reports`, pushed
+from a separate worktree at `~/Commonwealth-reports` (created on first use; your main checkout is
+never touched). The integrator reads the branch. Nothing that prints a secret goes through it. One-off
+check that it works (home node, expect `REPORTED …`):
+
+```
+cd ~/Commonwealth && git pull --ff-only && echo hello | tools/report.sh smoke
+```
+
 ## Update the home node to a branch (D-145) — `checkout` is not `pull`
 
 `git checkout <branch>` on a branch that **already exists locally** leaves it at
