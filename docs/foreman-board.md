@@ -1,6 +1,6 @@
 ---
 title: Foreman board — Round 20
-updated: 2026-09-27T20:30Z
+updated: 2026-09-27T23:30Z
 ---
 
 # Foreman board (Round 20) — branch `claude/foreman-board`, never merged
@@ -13,7 +13,7 @@ owns the branches now and merges them in order.
 | W14 · D-187 + guards | w14-d187-guards | #175 | **merged** `8acd620` | D-187 folded |
 | W15 · R2 guard | w15-r2-budget | #176 | **merged** (planner) | D-194 |
 | W12 · historical export | w12-tape-export | #178 | **merged** `69109d8` | ported to BudgetedR2; D-192 folded |
-| W13 · Parquet recording | w13-tape-format | #180 | **HELD — CI red, planner decision** | see NEEDS PLANNER 0 |
+| W13 · Parquet recording | w13-tape-format | #180 | D-206 implemented (`2324b4a`), waiting on hosted CI | planner chose tolerance (D-206, PR #184) |
 | W18 · objectives | w18-objectives | #179 | **merged** `11f9dc5` | docs only |
 | W18 · mlflow-launchd | w18-mlflow-launchd | #181 | **merged** `6ad7741` | D-201; foreman added `pkill` of a manual MLflow before bootstrap |
 | W18 · familywise-on-dsr-returns | w18-familywise-on-dsr-returns | #182 | **merged** `535fb51` | D-198 + D-199; supersedes `w18-dsr-returns`, `w18-familywise-hook` (not merged) |
@@ -21,13 +21,15 @@ owns the branches now and merges them in order.
 | W18 · d3-sweep-runner | w18-d3-sweep-runner | — | reviewed ✅, queued | D-203 |
 | W16 · options data | w16-options-data | — | reviewed ✅, queued | D-195; inbox snippet no longer reads raw `.env` |
 | W17 · crypto data | w17-crypto-data | — | reviewed ✅, queued | D-196; no live smoke possible from the sandbox |
-| W18 · kalshi-backfill-resume | w18-kalshi-backfill-resume | — | **HELD** — defects | see NEEDS PLANNER |
+| W18 · kalshi-backfill-resume | w18-kalshi-backfill-resume | — | D-208 fix pushed; PR after the queue | one Arctic per URI; resume retries failed markets w/o --force; exit 64 only if nothing ran |
 
 ## Runner results
 
 (none dispatched yet — the tape export waits for W12+W13 merged and the R2 secrets confirmed)
 
 ## NEEDS PLANNER
+
+- **D-207 has no implementer named.** D2 `dsr_returns` → gitignored home-node file, stripped from Supabase, must land before T-0007's verdict. `funnel/`/`gamemaker/` work — planner to charter (or assign to the foreman).
 
 00. **Hosted GitHub Actions stopped starting jobs at 20:22Z.** Every job of #183's CI failed ~2 s after
     start with no steps, no logs (404), empty annotation — twice (one re-run spent). #182 was green on
