@@ -223,10 +223,10 @@ class JudgedTributeSource(Protocol):
     ``public.verdicts.dsr``), and ``dsr_detail`` (the stored "dsr" gate's own
     ``detail`` mapping — ``sharpe``/``skew``/``kurtosis``/``n_obs``/
     ``sr_variance``, exactly as ``gamemaker.gauntlet.gate_dsr`` wrote it into
-    ``verdicts.stats``). ``returns`` is the per-period returns series IF the
-    source happens to have kept it — see ``flows/dsr_recheck_flow.py``'s
-    module docstring for why production reads of this key are always absent
-    today, and why that is reported rather than guessed around.
+    ``verdicts.stats``). ``returns`` is the per-period returns series the DSR
+    gate scored (persisted since D-198 under ``verdicts.stats.dsr_returns``),
+    or ``None``; an optional ``returns_note`` says why it is ``None`` and is
+    reported verbatim, never guessed around.
     """
 
     def judged_tributes(self) -> "Iterable[Mapping[str, Any]]": ...
