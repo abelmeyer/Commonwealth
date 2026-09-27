@@ -1742,19 +1742,19 @@
    */
   function dsrBarBits(r, dsrRow) {
     if (!r.judged) {
-      return '<span>bar then <b>' + esc(MISSING) + "</b></span><i>·</i>"
-        + '<span>bar today <b>' + esc(MISSING) + "</b></span><i>·</i>"
+      return '<span>DSR then <b>' + esc(MISSING) + "</b></span><i>·</i>"
+        + '<span>DSR today <b>' + esc(MISSING) + "</b></span><i>·</i>"
         + '<span>still clears <b>not judged</b></span>';
     }
     if (!dsrRow) {
       return '<span>N at judgment <b>' + esc(r.n_at_judgment) + "</b></span><i>·</i>"
-        + '<span>bar then <b>' + esc(r.dsr) + "</b></span><i>·</i>"
-        + '<span>bar today <b>' + esc(MISSING) + "</b></span><i>·</i>"
+        + '<span>DSR then <b>' + esc(r.dsr) + "</b></span><i>·</i>"
+        + '<span>DSR today <b>' + esc(MISSING) + "</b></span><i>·</i>"
         + '<span>still clears <b>not yet re-checked</b></span>';
     }
     return '<span>N <b>' + esc(dsrRow.n_at_judgment) + "</b> → <b>" + esc(dsrRow.n_today) + "</b></span><i>·</i>"
-      + '<span>bar then <b>' + esc(dsrRow.dsr_at_judgment) + "</b></span><i>·</i>"
-      + '<span>bar today <b>' + esc(dsrRow.dsr_today) + "</b></span><i>·</i>"
+      + '<span>DSR then <b>' + esc(dsrRow.dsr_at_judgment) + "</b></span><i>·</i>"
+      + '<span>DSR today <b>' + esc(dsrRow.dsr_today) + "</b></span><i>·</i>"
       + "<span>" + chip(dsrRow.chip.tone, dsrRow.chip.label)
       + (dsrRow.frozen ? ' <span class="sbchip warn">frozen → cryo</span>' : "") + "</span>"
       + (dsrRow.detail !== MISSING
