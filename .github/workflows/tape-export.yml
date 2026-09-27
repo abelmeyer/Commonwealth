@@ -1,0 +1,252 @@
+# Ship the droplet's recorded tape to Cloudflare R2 as verified Parquet (D-192,
+# superseding the D-188 copy-and-rebuild plan per D-191).
+#
+# The droplet holds NO cloud credential (D-191 §1): this workflow reaches the
+# droplet over the D-180 forced-command gate (ops/actions-gate.sh, the same
+# key and pinned host key as .github/workflows/droplet.yml), gets bytes onto
+# THIS hosted runner over that one ssh pipe, and only the runner ever touches
+# R2 — with the four R2_* secrets, never echoed and never sent to the droplet.
+#
+# Two independent halves:
+#   * mode: export — for every non-book_l2 feed, for every day it spans, skip
+#     it if already verified in R2 (tools/tape_export.py --mode check), else
+#     `ssh ... "tape-stream <channel> <symbol> <day>"` piped straight into
+#     `tools/tape_export.py --mode export`, which writes Parquet, uploads,
+#     RE-DOWNLOADS AND VERIFIES hash + row count, and only then writes the
+#     day's manifest — that manifest's existence is what makes a re-dispatch
+#     after a timeout resume instead of restart. One matrix job per channel
+#     (kalshi_book alone is 300+ symbols) keeps any one job's runtime inside
+#     the 6-hour cap; re-dispatch the same channel to pick up where it stopped.
+#   * mode: verify — sums every feed's manifests already in R2 and compares
+#     the total to a fresh tape-list. Prints one line per feed, then either
+#     `VERIFIED ALL <n> feeds <rows> rows` or the list of mismatches. THAT
+#     line is what the operator's store-delete block is issued against —
+#     never dispatch the delete off an `export` run's own tally.
+#
+# Inputs and matrix values are passed through `env`, never interpolated into
+# a script body — same rule as droplet.yml, for the same reason.
+name: Tape export to R2
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Channel to export/verify, or 'all' (book_l2 is never an option — D-191)"
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - trades
+          - funding
+          - open_interest
+          - kalshi_book
+          - kalshi_trades
+          - kalshi_resolutions
+      mode:
+        description: "export: ship feed-days to R2 (idempotent, resumable). verify: compare R2 to tape-list."
+        type: choice
+        required: true
+        default: export
+        options:
+          - export
+          - verify
+
+permissions:
+  contents: read
+
+# Every workflow holding the R2 secrets queues on group "r2" (D-194 §4), so the
+# budget ledger in tools/r2_budget.py has one writer at a time; the export
+# matrix is max-parallel 1 for the same reason. This run no longer shares the
+# "droplet" group with droplet.yml: do not dispatch droplet.yml `pull` while an
+# export is running (tape-stream reads the store read-only either way).
+concurrency:
+  group: r2
+  cancel-in-progress: false
+
+env:
+  DROPLET: 64.225.31.215
+
+jobs:
+  plan:
+    if: inputs.mode == 'export'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      channels: ${{ steps.plan.outputs.channels }}
+    env:
+      CHANNEL_INPUT: ${{ inputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the deploy key and the pinned host key
+        run: |
+          test -s ops/droplet.known_hosts || { echo "ops/droplet.known_hosts is missing"; exit 65; }
+          install -m 700 -d ~/.ssh
+          if [ -z "$DROPLET_SSH_KEY" ]; then
+            echo "DROPLET_SSH_KEY is empty or unset (repository Settings -> Secrets and variables -> Actions)."
+            exit 65
+          fi
+          printf '%s\n' "$DROPLET_SSH_KEY" > ~/.ssh/droplet
+          chmod 600 ~/.ssh/droplet
+          ssh-keygen -y -f ~/.ssh/droplet > /dev/null 2>&1 || { echo "DROPLET_SSH_KEY does not parse as a private key"; exit 65; }
+          cp ops/droplet.known_hosts ~/.ssh/known_hosts
+        env:
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+
+      - name: tape-list, then pick this run's channels
+        id: plan
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/droplet -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+              "root@$DROPLET" tape-list > tape-list.json
+          python3 - "$CHANNEL_INPUT" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+          want = sys.argv[1]
+          listing = json.load(open("tape-list.json"))
+          chans = sorted(
+              c for c, feeds in listing.items()
+              if c != "book_l2" and isinstance(feeds, dict) and feeds
+              and any(isinstance(v, dict) and v.get("row_count") for v in feeds.values())
+              and (want == "all" or c == want)
+          )
+          print("channels=" + json.dumps(chans))
+          PY
+          echo "-- channels this run will export:"; cat "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tape-list-json
+          path: tape-list.json
+          retention-days: 5
+
+  export:
+    if: inputs.mode == 'export'
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        channel: ${{ fromJson(needs.plan.outputs.channels) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      CHANNEL: ${{ matrix.channel }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            requirements-tape.txt
+            requirements-r2.txt
+
+      - name: Install export dependencies
+        run: pip install -q -r requirements-tape.txt -r requirements-r2.txt
+
+      - name: Install the deploy key and the pinned host key
+        run: |
+          test -s ops/droplet.known_hosts || { echo "ops/droplet.known_hosts is missing"; exit 65; }
+          install -m 700 -d ~/.ssh
+          if [ -z "$DROPLET_SSH_KEY" ]; then
+            echo "DROPLET_SSH_KEY is empty or unset (repository Settings -> Secrets and variables -> Actions)."
+            exit 65
+          fi
+          printf '%s\n' "$DROPLET_SSH_KEY" > ~/.ssh/droplet
+          chmod 600 ~/.ssh/droplet
+          ssh-keygen -y -f ~/.ssh/droplet > /dev/null 2>&1 || { echo "DROPLET_SSH_KEY does not parse as a private key"; exit 65; }
+          cp ops/droplet.known_hosts ~/.ssh/known_hosts
+        env:
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tape-list-json
+
+      - name: Export every feed-day for this channel (skips anything already verified)
+        run: |
+          set -euo pipefail
+          fail=0
+          symbols="$(python3 - "$CHANNEL" <<'PY'
+          import json, sys
+          channel = sys.argv[1]
+          feeds = json.load(open("tape-list.json")).get(channel) or {}
+          for symbol, info in feeds.items():
+              if isinstance(info, dict) and not info.get("_error") and info.get("row_count"):
+                  print(symbol)
+          PY
+          )"
+          echo "$CHANNEL: $(printf '%s\n' "$symbols" | grep -c . || true) symbol(s) to check"
+
+          while IFS= read -r symbol; do
+            [ -n "$symbol" ] || continue
+            days="$(python3 -m tools.tape_export --mode days --channel "$CHANNEL" --symbol "$symbol" \
+                      --tape-list-file tape-list.json)"
+            while IFS= read -r day; do
+              [ -n "$day" ] || continue
+              if python3 -m tools.tape_export --mode check --channel "$CHANNEL" --symbol "$symbol" --date "$day" >/dev/null; then
+                echo "skip (already verified): $CHANNEL $symbol $day"
+                continue
+              fi
+              echo "exporting: $CHANNEL $symbol $day"
+              if ! ssh -i ~/.ssh/droplet -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+                     "root@$DROPLET" "tape-stream $CHANNEL $symbol $day" \
+                   | python3 -m tools.tape_export --mode export --channel "$CHANNEL" --symbol "$symbol" --date "$day"; then
+                echo "FAILED: $CHANNEL $symbol $day"
+                fail=1
+              fi
+            done <<< "$days"
+          done <<< "$symbols"
+
+          [ "$fail" -eq 0 ] || { echo "one or more feed-days failed to export/verify — re-dispatch this channel to resume"; exit 1; }
+
+  verify:
+    if: inputs.mode == 'verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            requirements-tape.txt
+            requirements-r2.txt
+
+      - name: Install export dependencies
+        run: pip install -q -r requirements-tape.txt -r requirements-r2.txt
+
+      - name: Install the deploy key and the pinned host key
+        run: |
+          test -s ops/droplet.known_hosts || { echo "ops/droplet.known_hosts is missing"; exit 65; }
+          install -m 700 -d ~/.ssh
+          if [ -z "$DROPLET_SSH_KEY" ]; then
+            echo "DROPLET_SSH_KEY is empty or unset (repository Settings -> Secrets and variables -> Actions)."
+            exit 65
+          fi
+          printf '%s\n' "$DROPLET_SSH_KEY" > ~/.ssh/droplet
+          chmod 600 ~/.ssh/droplet
+          ssh-keygen -y -f ~/.ssh/droplet > /dev/null 2>&1 || { echo "DROPLET_SSH_KEY does not parse as a private key"; exit 65; }
+          cp ops/droplet.known_hosts ~/.ssh/known_hosts
+        env:
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+
+      - name: tape-list, then verify R2 against it
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/droplet -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+              "root@$DROPLET" tape-list \
+            | python3 -m tools.tape_export --mode verify

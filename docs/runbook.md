@@ -2,7 +2,7 @@
 title: Home-node runbook
 date: 2026-08-04
 status: living
-related: [D-047, D-049, D-043, D-039, D-042]
+related: [D-047, D-049, D-043, D-039, D-042, D-191, D-192]
 ---
 
 # Home-node runbook
@@ -24,6 +24,9 @@ to log files under `data/` so terminals stay clean.
 | **`activating`** | For the recorder and the Kalshi poller this never means "starting up": it is the pause between a death and the next restart attempt — a crash loop (D-150). |
 | **asset class** | How the Capitol's Data page groups feeds: prediction markets (Kalshi, D3), crypto (Kraken, D1), equities (WRDS/CRSP, D2). One bar each, opening on every feed it records (D-149). |
 | **the droplet** | The VPS at 64.225.31.215 — `commonwealth-recorder` on DigitalOcean. Runs the recorder, the Kalshi poller and the Capitol's own export. |
+| **R2** | Cloudflare's cheap cloud storage — the destination for the exported tape (D-191/D-192). Reached like Amazon S3 (same API), never like a filesystem you `ssh` into. |
+| **feed-day** | One symbol's recorded rows for one UTC calendar day — the unit the tape export ships, verifies, and can resume by (D-192). |
+| **manifest** | A small JSON receipt beside each feed-day's file in R2, recording its row count and a sha256 hash — the fact that lets a later run tell "already verified" from "still to do" without re-reading the data. |
 
 ## Is everything running?
 
@@ -1354,3 +1357,87 @@ the `r2.dev` subdomain stays **Disabled** and no custom domain is connected. A p
 let strangers' downloads count against your read allowance. When you create the API token for
 the secrets, give it **Object Read & Write** on **this one bucket only** — then even a leaked key
 cannot touch anything else on the account.
+
+## Export the tape to R2 (D-192)
+
+**What this is, in plain terms.** The droplet's disk kept filling up because
+the way it recorded data (a tiny write every 5 seconds, forever) wasted far
+more space on write history than the data itself ever needed (D-094, D-191):
+24 GB on disk for roughly 0.1 GB of real trade data is the shape of the
+problem, not an unlucky one-off. Copying the store to a bigger disk, or to the
+operator's own laptop for a rebuild (D-188), only postpones the same failure.
+The fix the operator chose instead (2026-09-27): pull the actual DATA — not
+the write history around it — off the droplet into small, compressed files in
+the operator's Cloudflare **R2** bucket (see the glossary above), check every
+single one is byte-for-byte correct, and only then delete the droplet's old
+store. One feed, `book_l2`, is thrown away unread rather than exported: our
+own quality checks have said since D-114/D-128 that it reconstructs an
+impossible ("crossed") order book, and the operator said directly to delete
+it (2026-09-27, DECISIONS.md D-191).
+
+This is not an operator `ssh` block — the copying itself runs as a GitHub
+Actions workflow, `.github/workflows/tape-export.yml`, dispatched the same
+way `.github/workflows/droplet.yml` already is. It reaches the droplet over
+the same D-180 forced-command channel (`ops/actions-gate.sh`) that
+`status`/`pull`/etc. use, so the droplet never holds an R2 credential — only
+the hosted runner does, and only for the length of one dispatch.
+
+**One-time setup, alongside the existing `DROPLET_SSH_KEY`.** Four more
+repository secrets, from the operator's Cloudflare dashboard (R2 → Manage API
+Tokens → Create API Token, permission "Object Read & Write", scoped to the
+one bucket): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
+`R2_BUCKET`. Click-path: GitHub → the repository → **Settings** → **Secrets
+and variables** → **Actions** → **New repository secret**, once per name.
+None of the four is ever printed by the workflow; a dispatch with any of them
+missing refuses immediately and names which ones.
+
+**Dispatching.** Actions tab → **Tape export to R2** → **Run workflow**, or
+the integrator's `actions_run_trigger`. Two inputs:
+
+* `channel` — one of `trades`, `funding`, `open_interest`, `kalshi_book`,
+  `kalshi_trades`, `kalshi_resolutions`, or `all`. (`book_l2` is not offered —
+  see above.)
+* `mode` — `export` ships feed-days to R2; `verify` checks what is already
+  there against a fresh read of the droplet's store.
+
+**What `export` does and why re-running it is always safe.** For every
+symbol in the chosen channel(s), for every UTC calendar day it spans, the
+workflow first asks "is this feed-day already verified in R2?" (a cheap
+existence check — no data moves) and skips it if so. Otherwise it streams
+that one day off the droplet (`tape-stream`, read-only, the droplet's disk is
+never touched) straight into a Parquet file, uploads it, **downloads it back
+down and checks the hash and row count match**, and only then writes the
+small JSON receipt (the manifest) that marks the day done. Because "done" is
+never recorded until after that round-trip check passes, a run that gets cut
+off by GitHub's 6-hour job limit — expected for `kalshi_book`, which is
+300+ symbols — can simply be dispatched again: every day already verified is
+skipped, so it picks up exactly where it stopped rather than starting over.
+One matrix job runs per channel, so `all` dispatches several channels'
+exports in parallel.
+
+**What `verify` does — the one line the delete decision is issued against.**
+It re-reads the droplet's store fresh (`tape-list`) and, separately, sums up
+every manifest already sitting in R2 for each feed, then prints one line per
+feed — `OK <channel> <symbol> rows=<n>` or `MISMATCH <channel> <symbol>
+tape-list=<x> r2=<y>` — and a final line: either
+
+```
+VERIFIED ALL <n> feeds <rows> rows
+```
+
+or the count of mismatches. **Only that exact final line, from a `verify`
+dispatch run AFTER every `export` dispatch has finished, is what the
+droplet's old store gets deleted against** — never an `export` run's own
+tally, and never a partial run that timed out. `docs/decisions-inbox/w12.md`
+(folded into DECISIONS.md as D-192) carries the operator delete-block
+template; the integrator fills in the real numbers from that `VERIFIED ALL`
+line before issuing it.
+
+**Reading a stuck or failed dispatch.** The job log names the failing
+`channel`/`symbol`/`date` directly (`FAILED: <channel> <symbol> <date>`) —
+re-dispatching the same channel resumes past everything already verified, so
+there is no need to figure out exactly where it stopped. A `qc-log` action
+was added to the same droplet gate (`.github/workflows/droplet.yml`,
+`ops/actions-gate.sh`) to read `journalctl -u commonwealth-qc` — useful here
+too, since the QC job reads the same store and would be the first thing to
+notice a layout it can no longer make sense of.
