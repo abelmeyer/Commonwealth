@@ -71,6 +71,7 @@ def test_a_full_run_files_every_artifact_on_the_record(tmp_path):
         "gamemaker.verdict.memo",
         "gamemaker.dsr_returns",
         "attribution",
+        "gamemaker.family_wise",
         "prosecution.filing",
         "prosecution.memo",
     }

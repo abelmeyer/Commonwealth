@@ -1,0 +1,17 @@
+**D-199 · 2026-09-27 · The D-186 family-wise report (Reality Check, SPA, MCS) is filed with every funnel verdict as a GAUNTLET-stage artifact and in `verdicts.stats.family_wise` — report-only, never a gate.**
+
+*Plain English.* When a strategy is tested in many variants, the best one looks good partly by luck. The gauntlet already charges for that with DSR and PBO, which are the binding bars. D-186 built a second, independent opinion (three classic tests from the econometrics literature) but left it as a hand-run tool. Now the pipeline writes that opinion into every verdict's record automatically, so trial #1's file is complete. It can never pass or fail anything; it is there to read.
+
+**Context.** D-186 (W11) shipped `gamemaker/family_wise.py` and `tools/family_wise_report.py` but explicitly did not wire the funnel hook (charter scope). The handoff queue (§3.6) and the Round 20 W18 charter ask for it "as a GAUNTLET-stage artifact like the D-177 attribution report".
+
+**Options considered.** (a) A new funnel stage — rejected: D-010's pattern (and `tests/funnel/test_attribution_never_touches_verdict.py`) pins the stage list; a stage would cast an outcome. (b) Put it in the prosecutor's dossier so the prosecutor can cite it — rejected for now: that makes it an input to a step that shapes the disposition, which is exactly what "never a gate" forbids without a RULES amendment (D-133). (c) **Chosen:** mirror D-177 exactly — `TributeFunnel._file_family_wise_report` runs right after the attribution report, files `gamemaker.family_wise` (the `FamilyWiseResult` fields + the rendered block + `gate: false`) under GAUNTLET, extends only that stage's `artifact_keys`, and `_file` copies it into `verdicts.stats.family_wise` (free-form JSON; no migration). Any exception while building it files nothing and logs a warning.
+
+**`arch` absent.** `arch` stays optional (D-088; CI does not install it). Without it the artifact is still filed, with `available: false` and the reason, so "not installed" is distinguishable from "never ran". The home node that runs T-0007 should `pip install -r requirements-familywise.txt` for real numbers — **Foreman: add that to the T-0007 run block or the home-node setup**.
+
+**Parameters.** Library defaults: 1,000 bootstrap reps, seed 0, `arch`'s automatic block size, benchmark = zero returns. They are echoed in the artifact so it can be reproduced with `tools/family_wise_report.py`.
+
+**Tests.** `tests/funnel/test_family_wise_hook.py` (7): filed under GAUNTLET with no new StageName and JSON-storable; honest "not available" without `arch`; a raising report leaves disposition, final status, blockers, holdout status, the GAUNTLET stage's outcome/summary/detail and the verdict payload identical (honest and overfit sweeps); a maximally damning report changes nothing either; the payload rides in the stored verdict's stats; with `arch` installed the p-values are real. The exact pins in `tests/funnel/test_runner.py` (full-run artifact set) and `tests/funnel/test_attribution_never_touches_verdict.py` (GAUNTLET `artifact_keys`) now include the new key. `tools/family_wise_report.py`'s docstring no longer says the hook is missing.
+
+**Merge note.** This branch is stacked on `claude/w18-dsr-returns` (D-198), which edits the same pins and the same lines of `TributeFunnel._file`: merge D-198 first, then this one fast-forwards cleanly.
+
+*(Drafted by worker W18, Round 20; branch `claude/w18-familywise-hook`.)*
