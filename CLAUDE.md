@@ -87,7 +87,9 @@ BINDING. Read both before doing anything.
    `ops/reports/`, and the integrator reads it there (`git fetch origin home-node-reports`).
    Never ask for a screenshot or a paste of terminal output again. The one-line verdict the
    operator types is optional; the report is the record. Nothing that prints a secret goes
-   through it.
+   through it. **Prefer the runners over both** (D-180 droplet, D-190 home node): anything
+   read-only or reversible is a gated action the integrator dispatches itself; an operator
+   block is only for what the safety invariants reserve to a human.
 
 ## Model & subagent delegation
 - Open every new phase in PLAN MODE; present the plan for approval before edits.

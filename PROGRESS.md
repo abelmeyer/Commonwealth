@@ -1,6 +1,6 @@
 # PROGRESS — The Trading Games
 
-> **Handoff 2026-09-16:** `docs/handoff-2026-09-22.md` is the current one-page state — merged PRs, the three tributes, the operator blocks and the three pending decisions. Start there.
+> **Handoff 2026-09-27:** `docs/handoff-2026-09-27.md` is the current one-page state — how the integrator reaches both machines (droplet runner D-180, home-node runner D-190), the state read on 09-27, and the ordered queue. Start there.
 
 
 > Maintained by Claude Code at the end of EVERY session (see CLAUDE.md).
@@ -601,3 +601,4 @@ tail. CI installs no native deps (D-088). protobuf<7 after streamlit.
   Capitol live on the tailnet, recorder trades-only (D-144). Tests: no code changed this close; docs
   only. Worked in an isolated worktree so the shared checkout (on the scouting session's branch) was
   never switched.
+- **2026-09-27 — SESSION CLOSE (integrator, operator's request after a reboot; clean slate next).** Since 09-22's close-out: D-188 (store rebuild by option 1, operator's choice), D-189 (`tools/report.sh` report channel), D-190 (**home-node self-hosted runner** — installed by the operator, `home.yml` + `ops/home-gate.sh` built and fixed through #168–#170; it survived the reboot). Block C ran on the droplet (poller disabled, 89 MB freed — the store itself is the problem: `trades` 24 GB of bloat). State read through both runners 09-27 05:36Z: droplet 50 MB free, recorder still active and restarting on the full disk, nothing copied home; the Mac backfill died with the reboot after `KXBTC15M` only (2,682 of 2,848 markets failed on network). Ten stale worker-poke routines from 09-12 deleted. **Next session starts at `docs/handoff-2026-09-27.md` §3.** Tests: `tests/tools/test_home_gate.py` 3/3; main green on #170.
