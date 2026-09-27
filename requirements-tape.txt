@@ -1,0 +1,10 @@
+# Historical tape export to R2 (D-192) — tools/tape_export.py only.
+#
+# Installed solely by .github/workflows/tape-export.yml. Deliberately NOT
+# pulled by requirements-core.txt/requirements-dev.txt (D-088 pattern, same
+# reasoning as requirements-familywise.txt): tape_export.py imports pyarrow
+# and boto3 lazily inside the functions that need them, so the module itself,
+# and every test that doesn't touch Parquet or R2, import cleanly without
+# either package and CI's default `tests` job stays fast.
+pyarrow>=14
+boto3>=1.34
