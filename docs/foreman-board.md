@@ -1,6 +1,6 @@
 ---
 title: Foreman board — Round 20
-updated: 2026-09-27T20:10Z
+updated: 2026-09-27T20:30Z
 ---
 
 # Foreman board (Round 20) — branch `claude/foreman-board`, never merged
@@ -15,9 +15,9 @@ owns the branches now and merges them in order.
 | W12 · historical export | w12-tape-export | #178 | **merged** `69109d8` | ported to BudgetedR2; D-192 folded |
 | W13 · Parquet recording | w13-tape-format | #180 | **HELD — CI red, planner decision** | see NEEDS PLANNER 0 |
 | W18 · objectives | w18-objectives | #179 | **merged** `11f9dc5` | docs only |
-| W18 · mlflow-launchd | w18-mlflow-launchd | #181 | CI running | D-201; foreman added `pkill` of a manual MLflow before bootstrap |
-| W18 · familywise-on-dsr-returns | w18-familywise-on-dsr-returns | — | reviewed ✅, queued | D-198 + D-199; supersedes `w18-dsr-returns`, `w18-familywise-hook` (not merged) |
-| W18 · testing-dsr-row | w18-testing-dsr-row | — | reviewed ✅, queued | D-202; labels fixed to "DSR then/today" |
+| W18 · mlflow-launchd | w18-mlflow-launchd | #181 | **merged** `6ad7741` | D-201; foreman added `pkill` of a manual MLflow before bootstrap |
+| W18 · familywise-on-dsr-returns | w18-familywise-on-dsr-returns | #182 | **merged** `535fb51` | D-198 + D-199; supersedes `w18-dsr-returns`, `w18-familywise-hook` (not merged) |
+| W18 · testing-dsr-row | w18-testing-dsr-row | #183 | **BLOCKED — hosted CI will not start** | D-202; labels fixed to "DSR then/today" |
 | W18 · d3-sweep-runner | w18-d3-sweep-runner | — | reviewed ✅, queued | D-203 |
 | W16 · options data | w16-options-data | — | reviewed ✅, queued | D-195; inbox snippet no longer reads raw `.env` |
 | W17 · crypto data | w17-crypto-data | — | reviewed ✅, queued | D-196; no live smoke possible from the sandbox |
@@ -28,6 +28,12 @@ owns the branches now and merges them in order.
 (none dispatched yet — the tape export waits for W12+W13 merged and the R2 secrets confirmed)
 
 ## NEEDS PLANNER
+
+00. **Hosted GitHub Actions stopped starting jobs at 20:22Z.** Every job of #183's CI failed ~2 s after
+    start with no steps, no logs (404), empty annotation — twice (one re-run spent). #182 was green on
+    hosted runners at 20:20Z. Most likely the private repo's Actions minutes / spending limit is
+    exhausted (Settings → Billing → Actions) — the operator's to check. Until CI runs, nothing merges.
+    Self-hosted home-node runner is unaffected; droplet.yml / tape-* run on hosted runners and are too.
 
 0. **#180 (W13) blocked on RULES Amendment 4 reproducibility tests.** Adding pyarrow to
    `requirements-core.txt` makes CI run `tests/calibration/` for the first time; two byte-identical
