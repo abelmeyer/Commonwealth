@@ -1,0 +1,4 @@
+== delete-book-l2  2026-09-27T06:41:55Z  Abels-MacBook-Air.local
+15G	book_l2
+/dev/vda1        48G   33G   16G  69% /
+== end
