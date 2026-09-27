@@ -1302,3 +1302,55 @@ If the first line fails with `Could not open requirements file` or an import
 error, the checkout is behind — `git pull --ff-only` on its own, then re-run. If
 `source .venv/bin/activate` fails, the virtualenv is elsewhere; run the three
 python lines with the interpreter you normally use.
+
+## Cloudflare R2 stays free (D-194)
+
+**What this is, in plain words.** R2 is Cloudflare's file storage; our recorded market data
+(the "tape") is archived there. Cloudflare gives every account a free allowance each month, and
+charges beyond it — but it has **no switch that stops spending at zero**; its budget alerts only
+send an email. So the stop is built into our code: one small program, `tools/r2_budget.py`, is
+the only thing in the repository allowed to talk to the bucket, and it refuses any action that
+would go past the limits below. A test in CI (`tests/tools/test_r2_single_door.py`) fails any
+change that tries to reach R2 some other way, so the limits cannot be bypassed by accident.
+
+**The limits, and how they compare to what is free.**
+
+| What Cloudflare counts | Free each month | Our hard stop | What happens at the stop |
+|---|---|---|---|
+| Storage (whole bucket) | 10 GB | **8.0 GB** (warning at 6.0 GB) | the upload is refused and that run fails |
+| "Class A" operations — writes and listings | 1,000,000 | **500,000** per month, 25,000 per run | the operation is refused and the run fails |
+| "Class B" operations — reads | 10,000,000 | **5,000,000** per month, 250,000 per run | the operation is refused and the run fails |
+| Deletes | free | not limited | — |
+
+Also fixed in code: every upload is a single file of at most 100 MB stored in the **Standard**
+class (the cheaper-looking "Infrequent Access" class has no free allowance at all), and the
+multi-part upload method is never used (half-finished multi-part uploads quietly hold storage for
+a week). The monthly operation counts are kept in the bucket itself, in `_budget/<YYYY-MM>.json`,
+and are written every 2,000 operations *with 2,000 extra reserved ahead*, so a run that crashes
+can only make the count look higher than it really was, never lower. Every workflow that holds
+the R2 secrets shares one queue (`concurrency: group: r2`), so two runs never check the limit at
+the same moment. For scale: overshooting the free storage by a full 10 GB for a month would cost
+$0.15.
+
+**Reading the report.** The workflow **R2 usage** (`.github/workflows/r2-usage.yml`) runs every
+Monday and whenever the integrator dispatches it. Its log ends in one line:
+
+* `R2 OK — 1.23 of 8.00 GB, A 1,234/500,000, B 5,678/5,000,000` — bucket size against the 8 GB
+  stop, then this month's writes (A) and reads (B) against their stops. Nothing to do.
+* `R2 WARN — 6.10 of 8.00 GB, …` — the bucket has passed 6 GB. Nothing is broken yet; the
+  integrator decides what to prune or whether the cap should be revisited (a decision entry).
+* `R2 STOP — …` — this month has hit an operation stop; the run is red on purpose. Nothing more
+  can be written until the 1st of next month (UTC). Tell the integrator.
+* `R2 not configured yet — …` — the four `R2_*` secrets are not in GitHub yet. Expected until you
+  add them; the run stays green.
+
+**Your optional second line (informational only).** In the Cloudflare dashboard: **Manage
+Account → Billing → Budget alerts → Create**, amount **$1**, your email. It cannot stop anything —
+it only emails you — but if it ever fires, something outside our code (another product on the
+same Cloudflare account, or a leaked key) is spending, and you want to know.
+
+**Keep the bucket private.** In the dashboard: **R2 → the bucket → Settings → Public access**:
+the `r2.dev` subdomain stays **Disabled** and no custom domain is connected. A public bucket would
+let strangers' downloads count against your read allowance. When you create the API token for
+the secrets, give it **Object Read & Write** on **this one bucket only** — then even a leaked key
+cannot touch anything else on the account.
