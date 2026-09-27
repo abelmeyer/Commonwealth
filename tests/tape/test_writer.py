@@ -235,3 +235,22 @@ def test_spool_bytes_on_disk_survive_a_copy_of_the_root(tmp_path):
     shutil.copytree(tmp_path / "a", tmp_path / "b")
     assert TapeReader(tmp_path / "b").row_count("trades", "KRAKEN", "BTC-USD") == 5
     assert os.path.exists(tmp_path / "a" / L.SPOOL_DIR)
+
+
+def test_many_interleaved_feeds_each_get_exactly_their_rows_in_order(tmp_path):
+    clock = Clock(at(2026, 9, 1, 10))
+    w = TapeWriter(tmp_path, now_fn=clock)
+    tickers = [f"KXT-{i:02d}" for i in range(20)]
+    for cycle in range(5):
+        batch = pd.concat([kalshi_book(at(2026, 9, 1, 10, cycle), ticker=t) for t in reversed(tickers)])
+        w.write("kalshi_book", batch)
+    clock.advance(hours=1)
+    w.roll()
+    r = TapeReader(tmp_path)
+    assert len(r.list_feeds("kalshi_book")) == 20
+    for t in tickers:
+        [f] = M.read(_day(tmp_path, "2026-09-01", "kalshi_book", f"KALSHI.{t}") / L.MANIFEST_NAME)["files"]
+        df = pq.read_table(_day(tmp_path, "2026-09-01", "kalshi_book", f"KALSHI.{t}") / f["name"]).to_pandas()
+        assert f["rows"] == 10 and set(df["symbol"]) == {t}
+        assert df["known_ts"].is_monotonic_increasing
+        assert list(df["side"]) == ["yes", "no"] * 5   # ties on known_ts keep their written order

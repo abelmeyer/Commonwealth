@@ -238,21 +238,14 @@ class TapeWriter:
 
     def _seal(self, channel: str, path: Path) -> None:
         """Spool -> one write-once part per (feed, day), manifests updated, spool deleted."""
-        import pyarrow as pa
-
         schema = self._arrow_schema(channel)
         table = F.read_spool(path, schema)
         if table is None:
             return
         if table.num_rows:
             name = L.spool_part_name(path.name)
-            df = table.to_pandas()
-            df["_date"] = df[S.KNOWN_TS].dt.strftime("%Y-%m-%d")
-            for (venue, symbol, date), group in df.groupby([S.VENUE, S.SYMBOL, "_date"], sort=True):
-                group = group.drop(columns="_date").sort_values(S.KNOWN_TS, kind="stable")
-                part = pa.Table.from_pandas(group, schema=schema, preserve_index=False)
-                self._publish(channel, L.feed_name(str(venue), str(symbol)), str(date), name,
-                              part.replace_schema_metadata(None))
+            for venue, symbol, date, part in _split_by_feed_day(table):
+                self._publish(channel, L.feed_name(venue, symbol), date, name, part)
         os.unlink(path)
         M.fsync_dir(path.parent)
         log.info("sealed %s spool %s (%d rows)", channel, path.name, table.num_rows)
@@ -280,3 +273,25 @@ class TapeWriter:
                 entry = F.publish_parquet(table, final)
             man["files"].append(entry)
             M.write(man_path, M.new_manifest(channel, feed, date, man["files"]))
+
+
+def _split_by_feed_day(table: Any):
+    """Yield (venue, symbol, UTC date of known_ts, rows sorted stably on known_ts).
+
+    Done in Arrow, not pandas: an hour of Kalshi books is the largest thing the
+    droplet (1 GB) ever holds at once, and Arrow keeps it columnar and compact.
+    One stable sort makes every (feed, day) a contiguous slice.
+    """
+    import pyarrow.compute as pc
+
+    keyed = table.append_column("_date", pc.strftime(table.column(S.KNOWN_TS), format="%Y-%m-%d"))
+    keys = [S.VENUE, S.SYMBOL, "_date"]
+    keyed = keyed.sort_by([(k, "ascending") for k in keys] + [(S.KNOWN_TS, "ascending")])
+    counts = keyed.group_by(keys).aggregate([(S.KNOWN_TS, "count")])
+    counts = counts.sort_by([(k, "ascending") for k in keys])
+    offset = 0
+    for row in counts.to_pylist():
+        n = row[f"{S.KNOWN_TS}_count"]
+        part = keyed.slice(offset, n).drop_columns(["_date"])
+        offset += n
+        yield str(row[S.VENUE]), str(row[S.SYMBOL]), str(row["_date"]), part.replace_schema_metadata(None)
