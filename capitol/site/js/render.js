@@ -1710,7 +1710,57 @@
   // ----------------------------------------------------------- Testing
   // Testing.dc.html: the N hero beside the eight-gate rail, then one card per
   // strategy — name and chips beside its eight gate chips, five statistics,
-  // and the standing-bar line (D-137's "N at judgment · bar then · bar today").
+  // and the standing-bar line (D-137's "N at judgment · bar then · bar today"),
+  // now wired to the nightly RULES §2 re-check (dsr.json, D-137 C22).
+
+  /**
+   * The honest state of the standing re-check itself, ABOVE any per-card
+   * detail: `dsr.json` never having run, or having run and found nothing
+   * currently judged/ALIVE, are both the same "empty" fact from the site's
+   * point of view (CONTRACT rule 3) and get the same one sentence — the
+   * exporter's own note is free to say which, but the page never invents a
+   * distinction the snapshot's `status` does not carry. `unavailable` gets
+   * the loud could-not-read block instead, same as every other panel here.
+   */
+  function dsrRunNote(dsrVm) {
+    var lede = '<p class="lede">' + term("standing DSR re-check") + "</p>";
+    if (!dsrVm.rows.length) {
+      return lede + '<div class="lcard">' + absent(dsrVm.state, dsrVm.note,
+        "No judged tribute yet — the nightly re-check has nothing to re-score.", dsrVm.stamp) + "</div>";
+    }
+    return lede + '<p class="footnote">' + esc(dsrVm.stamp) + "</p>";
+  }
+
+  /**
+   * One judged tribute's standing-bar line. `dsrRow` is this tribute's own
+   * row from `dsr.json` (undefined when the re-check has never covered this
+   * tribute yet — not run is not the same as "not judged", so it gets its
+   * own honest phrase rather than either MISSING dashes or a fabricated
+   * "clears"). The unreadable/decayed/error reason (`detail`) is rendered
+   * whenever the row carries one, regardless of status, so it is never
+   * hidden behind a chip.
+   */
+  function dsrBarBits(r, dsrRow) {
+    if (!r.judged) {
+      return '<span>bar then <b>' + esc(MISSING) + "</b></span><i>·</i>"
+        + '<span>bar today <b>' + esc(MISSING) + "</b></span><i>·</i>"
+        + '<span>still clears <b>not judged</b></span>';
+    }
+    if (!dsrRow) {
+      return '<span>N at judgment <b>' + esc(r.n_at_judgment) + "</b></span><i>·</i>"
+        + '<span>bar then <b>' + esc(r.dsr) + "</b></span><i>·</i>"
+        + '<span>bar today <b>' + esc(MISSING) + "</b></span><i>·</i>"
+        + '<span>still clears <b>not yet re-checked</b></span>';
+    }
+    return '<span>N <b>' + esc(dsrRow.n_at_judgment) + "</b> → <b>" + esc(dsrRow.n_today) + "</b></span><i>·</i>"
+      + '<span>bar then <b>' + esc(dsrRow.dsr_at_judgment) + "</b></span><i>·</i>"
+      + '<span>bar today <b>' + esc(dsrRow.dsr_today) + "</b></span><i>·</i>"
+      + "<span>" + chip(dsrRow.chip.tone, dsrRow.chip.label)
+      + (dsrRow.frozen ? ' <span class="sbchip warn">frozen → cryo</span>' : "") + "</span>"
+      + (dsrRow.detail !== MISSING
+        ? '<i>·</i><span class="bn" title="' + esc(dsrRow.chip.plain) + '">' + esc(dsrRow.detail) + "</span>"
+        : "");
+  }
 
   function gateChipRow(gates) {
     return '<div class="gchips">' + gates.map(function (g) {
@@ -1724,15 +1774,16 @@
       + esc(value) + '</span><span class="n">' + esc(note) + "</span></div>";
   }
 
-  function strategyCard(r, gates) {
+  function strategyCard(r, gates, dsrByTribute, dsrStamp) {
     var judged = r.judged;
+    var dsrRow = judged && dsrByTribute ? dsrByTribute[r.id] : null;
     return '<article class="lcard scard" data-district="' + esc(r.district) + '">'
       + '<div class="sc-head"><div class="sc-left"><span class="sc-name">' + esc(r.name) + "</span>"
       + '<div class="chips">' + [r.family, r.district, r.status].map(function (x) {
         return '<span class="sbchip">' + esc(x) + "</span>";
       }).join("") + "</div>"
       + '<div class="sc-state">' + stardot(judged ? "lit" : "faint", "sm")
-      + "<span>" + esc(judged ? "Judged · " + r.outcome : "Awaits trial #1 (" + r.id + ").") + "</span></div></div>"
+      + "<span>" + esc(judged ? "Judged · " + r.id + " · " + r.outcome : "Awaits trial #1 (" + r.id + ").") + "</span></div></div>"
       + gateChipRow(r.gates) + "</div>"
       + '<div class="sc-stats">'
       + statCell("Raw Sharpe", r.raw_sharpe, judged ? "arena · at judgment" : "arena · awaits trial #1", judged)
@@ -1743,11 +1794,10 @@
       + statCell("Outcome", r.outcome, judged ? "gauntlet verdict" : "gauntlet · not run", judged)
       + "</div>"
       + '<div class="barline"><span class="label">' + esc(judged ? "Judged" : "Alive") + "</span>"
-      + '<span>N at judgment <b>' + esc(r.n_at_judgment) + "</b></span><i>·</i>"
-      + '<span>bar then <b>' + esc(MISSING) + "</b></span><i>·</i>"
-      + '<span>bar today <b>' + esc(MISSING) + "</b></span><i>·</i>"
-      + '<span>still clears <b>' + esc(judged ? MISSING : "not judged") + "</b></span>"
-      + '<span class="grow"></span><span class="bn">the bar is recomputed each time N grows (D-137)</span></div>'
+      + dsrBarBits(r, dsrRow)
+      + '<span class="grow"></span><span class="bn">'
+      + ((judged && dsrRow) ? "RULES §2 re-check · " + esc(dsrStamp) : "the bar is recomputed each time N grows (D-137)")
+      + "</span></div>"
       + (r.blockers.length ? '<p class="card-note">Graduation blockers: ' + esc(r.blockers.join("; ")) + "</p>" : "")
       + "</article>";
   }
@@ -1798,9 +1848,11 @@
       + '<span class="bn">Holdout stays “not run” until graduation.</span></div></div>';
     parts.push('<div class="thero">' + nHero + rail + "</div>");
 
+    var dsrByTribute = {};
+    vm.dsr.rows.forEach(function (row) { dsrByTribute[row.tribute_id] = row; });
     var rows = vm.judged.concat(vm.pending);
     var body = rows.length
-      ? rows.map(function (r) { return strategyCard(r, vm.gates); }).join("")
+      ? rows.map(function (r) { return strategyCard(r, vm.gates, dsrByTribute, vm.dsr.stamp); }).join("")
       : '<div class="lcard">' + absent(tr.state, tr.note,
         "No tribute is on the bench. The first registered tribute enters the Arena as trial #1.", vm.stamp) + "</div>";
     parts.push('<section class="sect">'
@@ -1808,6 +1860,10 @@
         + " alive, " + VM.count(vm.judged.length) + " judged")
       + '<div class="scards">' + body + "</div>"
       + liveButEmpty(vd.state, vd.list.length, "verdicts") + "</section>");
+
+    parts.push('<section class="sect">'
+      + sectionHead("", "The standing DSR re-check", "RULES §2 · D-137 C22")
+      + dsrRunNote(vm.dsr) + "</section>");
     return parts.join("");
   }
 

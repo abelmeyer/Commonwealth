@@ -77,6 +77,7 @@ const out = {
   }),
   tributes: VM.tributes(files.tributes),
   factors: VM.factors(files.factors),
+  dsr: VM.dsr(files.dsr),
   calibration: VM.calibration(files.calibration),
   fillsim: VM.fillsim(files.fillsim),
   safeguards: VM.safeguards(files.safeguards),
