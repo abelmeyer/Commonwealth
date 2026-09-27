@@ -132,6 +132,43 @@ python -c "from dotenv import load_dotenv; load_dotenv(); import os; from cornuc
 
 Expect `True` and a message in `#qc`.
 
+### What the health alerts mean, and how often they post (D-187)
+
+Every 15 minutes the droplet checks three things and posts to Slack only when
+something *changes*: once when a problem starts, a `STILL:` reminder every 6
+hours while it lasts, and a `RECOVERED:` message when it clears. So a message
+means "look now", not background noise.
+
+* **Droplet disk low** — less than 20% of the disk is free. A full disk
+  stops every writer (it happened on 2026-09-16 and went unseen for 11 days).
+* **Nightly QC report missing** — the newest report in `data/qc/` is more
+  than 26 hours old, i.e. last night's audit did not produce one.
+* **Recorder health** — a recorded feed has gone quiet. A new message comes
+  only when the *list* of quiet feeds changes, not every time they get older.
+
+The memory of what was already posted is `data/health/alert_state.json` on
+the droplet. Deleting it is harmless: the next check simply re-posts whatever
+is still wrong.
+
+### Kalshi 15-minute books: one snapshot per market (D-187)
+
+For KXBTC15M, KXETH15M and KXSOL15M the poller keeps only the order-book
+snapshot taken just before the 8-minutes-to-close mark (the moment T-0008
+decides), instead of one every 2 minutes — about 400 times less data for
+those books. Their trades, and every other series, are recorded as before.
+Each `cycle done` line in `data/kalshi.log` now ends with
+`lead_books= lead_missed= lead_late= lead_no_close=`: `lead_books` should
+tick up by about 3–4 every quarter hour; a `lead_missed` or `lead_no_close`
+above zero means a market lost its snapshot and is worth a look.
+
+### Install the standing timers through the runner (`install-units`)
+
+The integrator can install the allowlisted timers on the droplet itself by
+dispatching `droplet.yml` with action `install-units` (after a `pull`). Today
+the list is the nightly DSR re-check (`commonwealth-dsr-recheck.timer`). It
+copies the unit files, reloads systemd, and starts only those timers; it can
+never install or start the recorder or the Kalshi poller.
+
 ## Sleep behavior — the thing that keeps killing the clock
 
 `caffeinate -is` stops *idle* sleep while on AC power. It does **not** stop
