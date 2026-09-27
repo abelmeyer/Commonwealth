@@ -127,9 +127,6 @@ def _stream_window(lib, channel: str, start: str, end: str, chunk_rows: int) -> 
 
 
 def _stream_one_symbol_day(lib, symbol: str, date: str, chunk_rows: int) -> int:
-    import pandas as pd
-    import pyarrow as pa
-
     # Exact match against the library's real symbols — a plain Python set
     # membership test. Nothing about `symbol` is ever passed to a shell or
     # interpolated into a query string, so its dots/dashes need no escaping
@@ -137,6 +134,10 @@ def _stream_one_symbol_day(lib, symbol: str, date: str, chunk_rows: int) -> int:
     if symbol not in set(lib.list_symbols()):
         log(f"no such symbol: {symbol!r}")
         return 2
+
+    # Imported only after the refusal above, so refusing needs neither.
+    import pandas as pd
+    import pyarrow as pa
 
     day_start = pd.Timestamp(date, tz="UTC")
     day_end = day_start + pd.Timedelta(days=1)
