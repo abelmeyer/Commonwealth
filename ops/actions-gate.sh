@@ -16,28 +16,40 @@
 # Editing this file changes what the key can do; it ships only through a
 # reviewed PR to main and reaches the droplet on the next `pull`.
 set -euo pipefail
-cd /opt/commonwealth
+# Overridable only for tests (tests/tools/test_actions_gate_tape.py): the
+# droplet never sets either variable, so production always gets the two
+# hardcoded paths below.
+cd "${COMMONWEALTH_REPO:-/opt/commonwealth}"
 
 req="${SSH_ORIGINAL_COMMAND:-}"
 action="${req%% *}"
 arg="${req#"$action"}"; arg="${arg# }"
 
-# The one argument shape allowed: a line count for the two log tails.
+# The argument shapes allowed: a line count for the log tails, or (for
+# tape-stream only) a channel/symbol/date triple validated in its own case
+# arm below. Every other action takes no argument.
 lines=60
 if [ -n "$arg" ]; then
   case "$action" in
-    kalshi-log|recorder-log|snapshot-log) ;;
+    kalshi-log|recorder-log|snapshot-log|qc-log)
+      case "$arg" in
+        ''|*[!0-9]*) echo "REFUSED: argument must be a line count (got '$arg')"; exit 64 ;;
+      esac
+      [ "$arg" -le 1000 ] || { echo "REFUSED: at most 1000 lines"; exit 64; }
+      lines="$arg"
+      ;;
+    tape-stream) ;;  # shape (3 words: channel symbol date) checked in its own arm
     *) echo "REFUSED: '$action' takes no argument (got '$arg')"; exit 64 ;;
   esac
-  case "$arg" in
-    ''|*[!0-9]*) echo "REFUSED: argument must be a line count (got '$arg')"; exit 64 ;;
-  esac
-  [ "$arg" -le 1000 ] || { echo "REFUSED: at most 1000 lines"; exit 64; }
-  lines="$arg"
 fi
 
-py=/opt/commonwealth/.venv/bin/python
+py="${COMMONWEALTH_PY:-/opt/commonwealth/.venv/bin/python}"
 units="commonwealth-recorder commonwealth-kalshi"
+# D-192: every non-empty ArcticDB library except book_l2 is exported to R2.
+# book_l2 is being deleted UNREAD (D-191, operator 2026-09-27) — it is never
+# named in a tape-list/tape-stream allowlist, and is refused explicitly below
+# on top of that so a typo in this list can never accidentally open it.
+tape_channels="trades funding open_interest kalshi_book kalshi_trades kalshi_resolutions"
 
 # install-units (W14, Round 20): the unit files the gate may copy from deploy/
 # into $unit_dir, and the subset of timers it may enable and start. Fixed
@@ -82,6 +94,11 @@ case "$action" in
     f="$(ls -1 data/qc/*.md 2>/dev/null | sort | tail -1)"
     [ -n "$f" ] && { echo "== $f"; cat "$f"; } || echo "(no QC report yet)"
     ;;
+  qc-log)
+    # D-192: the nightly QC report has written nothing since 09-16 — this is
+    # read-only journal access to see why, nothing the QC unit itself prints.
+    journalctl -u commonwealth-qc -n "$lines" --no-pager 2>&1 || echo "(no commonwealth-qc unit/journal)"
+    ;;
   install-units)
     for f in $install_units; do
       case "$f" in
@@ -113,8 +130,54 @@ case "$action" in
     nohup "$py" tools/snapshot_store.py --channels trades > data/snapshot.log 2>&1 &
     echo "snapshot started in the background (pid $!); poll with: snapshot-log"
     ;;
+  tape-list)
+    # D-192: JSON on stdout, read-only, one entry per non-book_l2 library.
+    # tools/tape_list.py itself skips book_l2 by name and survives a config
+    # entry (_arctic_cfg) whose directory the operator has already removed.
+    "$py" tools/tape_list.py
+    ;;
+  tape-stream)
+    # D-192: <channel> <symbol> <date>, streamed as Arrow IPC on stdout by
+    # tools/stream_window.py. Every piece is validated here BEFORE it reaches
+    # python, and every piece reaches python as a separate argv element
+    # (never a shell string), so nothing a symbol/date contains — dots,
+    # dashes, quotes, `;`, backticks — is ever interpreted as shell syntax.
+    set -f          # word-split $arg without pathname expansion
+    # shellcheck disable=SC2086
+    set -- $arg
+    set +f
+    if [ "$#" -ne 3 ]; then
+      echo "REFUSED: 'tape-stream' needs exactly 3 words: <channel> <symbol> <date> (got '$arg')"
+      exit 64
+    fi
+    tchannel="$1"; tsymbol="$2"; tdate="$3"
+    # $tchannel is the case WORD here, never spliced into a PATTERN, so a
+    # value like '*' or 'trades|kalshi_book' matches nothing but itself —
+    # no glob metacharacter in it can widen the allowlist.
+    case "$tchannel" in
+      trades|funding|open_interest|kalshi_book|kalshi_trades|kalshi_resolutions) ;;
+      book_l2)
+        echo "REFUSED: book_l2 is deleted unread (D-191) and never streamed"
+        exit 64
+        ;;
+      *)
+        echo "REFUSED: unknown or disallowed channel '$tchannel'. Allowed: $tape_channels"
+        exit 64
+        ;;
+    esac
+    case "$tdate" in
+      [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+      *) echo "REFUSED: date must be YYYY-MM-DD (got '$tdate')"; exit 64 ;;
+    esac
+    [ -n "$tsymbol" ] || { echo "REFUSED: symbol must not be empty"; exit 64; }
+    # Whether tsymbol actually exists in the library is verified inside
+    # stream_window.py itself (an exact-match lookup against
+    # lib.list_symbols() — never a shell interpolation); refusing here on
+    # shape alone keeps this script free of any need to open the store.
+    "$py" tools/stream_window.py --channel "$tchannel" --symbol "$tsymbol" --date "$tdate"
+    ;;
   *)
-    echo "REFUSED: unknown action '${action:-<empty>}'. Allowed: status pull restart-kalshi deploy-kalshi kalshi-log [N] recorder-log [N] snapshot-log [N] qc-latest timers disk preflight count-probe snapshot install-units"
+    echo "REFUSED: unknown action '${action:-<empty>}'. Allowed: status pull restart-kalshi deploy-kalshi kalshi-log [N] recorder-log [N] snapshot-log [N] qc-latest qc-log [N] timers disk preflight count-probe snapshot tape-list 'tape-stream <channel> <symbol> <date>' install-units"
     exit 64
     ;;
 esac
