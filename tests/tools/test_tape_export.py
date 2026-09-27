@@ -320,3 +320,31 @@ def test_cli_requires_channel_symbol_date_for_export_and_check():
         tape_export.parse_args(["--mode", "check", "--symbol", "x"])
     with pytest.raises(SystemExit):
         tape_export.parse_args(["--mode", "days", "--channel", "trades"])
+
+
+# --------------------------------------------------------------------------- through the budgeted door (D-194)
+
+
+def test_export_check_verify_through_the_budgeted_door():
+    """R2Store is a thin adapter over tools/r2_budget.BudgetedR2 — the only
+    code allowed to talk to R2. Drive a full export → check → verify through it
+    against the door's own in-memory fake, and prove every call was counted
+    and the ledger was written on close."""
+    from tests.tools.test_r2_budget import Clock, FakeS3
+    from tools.r2_budget import BudgetedR2
+
+    fake = FakeS3()
+    store = tape_export.R2Store(BudgetedR2(fake, "tape", now=Clock()))
+    result = tape_export.export_feed_day(store, _ipc_bytes(_trades_df(3)), channel="trades",
+                                         symbol="kraken.BTC-USD", date="2025-07-05")
+    assert result
+    assert store.exists(tape_export.manifest_key("trades", "kraken.BTC-USD", "2025-07-05"))
+    assert not store.exists(tape_export.manifest_key("trades", "kraken.BTC-USD", "2025-07-06"))
+    assert store.get_bytes("tape/v1/nothing/here") is None
+    listing = {"trades": {"kraken.BTC-USD": {"row_count": 3, "min_known_ts": "x", "max_known_ts": "y"}}}
+    ok, lines = tape_export.verify_all(store, listing)
+    assert ok is True, lines
+    store.close()
+    led = json.loads(fake.objects["_budget/2026-09.json"])
+    assert led["class_a"] >= fake.count("put_object") - 1  # every upload counted (the ledger write aside)
+    assert any(k.startswith("tape/v1/trades/kraken.BTC-USD/2025-07-05/") for k in fake.objects)

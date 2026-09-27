@@ -16,9 +16,10 @@ piping the droplet gate's ``tape-stream <channel> <symbol> <date>`` (D-180/
 D-192, ``ops/actions-gate.sh``) through ``ssh``, and this script reads that
 Arrow IPC stream from stdin. Nothing here requires ``arcticdb``, so this
 module — unlike the droplet-side tools — never needs the heavy native
-dependency, and its own dependencies (``pyarrow``, ``boto3``) are imported
-lazily so the module is importable, and its non-R2, non-Parquet logic
-testable, without either installed (mirrors D-088: ``arch`` in
+dependency. ``pyarrow`` and the budgeted R2 door (``tools/r2_budget.py``,
+D-194 — the only code allowed to talk to R2) are imported lazily so the
+module is importable, and its non-R2, non-Parquet logic testable, without
+either installed (mirrors D-088: ``arch`` in
 ``gamemaker/family_wise.py``).
 
 Four CLI modes:
@@ -88,6 +89,7 @@ class ObjectStore(Protocol):
     def put_bytes(self, key: str, data: bytes) -> None: ...
     def get_bytes(self, key: str) -> Optional[bytes]: ...
     def list_keys(self, prefix: str) -> List[str]: ...
+    def close(self) -> None: ...
 
 
 class LocalDirStore:
@@ -127,78 +129,49 @@ class LocalDirStore:
                 out.append(rel)
         return sorted(out)
 
+    def close(self) -> None:
+        pass
+
 
 class R2Store:
-    """Cloudflare R2 via its S3-compatible API (D-191 §1). ``boto3`` is lazy."""
+    """Cloudflare R2 through the one budgeted door, ``tools/r2_budget.py``
+    (D-194): every call is counted against the free-tier caps, and this module
+    never builds a client or reads a credential itself. ``close()`` writes the
+    budget ledger — ``main`` always calls it."""
 
-    def __init__(self, *, account_id: str, access_key: str, secret_key: str, bucket: str) -> None:
-        import boto3  # lazy: only needed to actually reach R2
-
-        self._bucket = bucket
-        self._client = boto3.client(
-            "s3",
-            endpoint_url=f"https://{account_id}.r2.cloudflarestorage.com",
-            aws_access_key_id=access_key,
-            aws_secret_access_key=secret_key,
-        )
-
-    def _is_missing(self, exc) -> bool:
-        code = exc.response.get("Error", {}).get("Code", "")
-        return code in ("404", "NoSuchKey", "NotFound")
+    def __init__(self, budgeted) -> None:
+        self._r2 = budgeted
 
     def exists(self, key: str) -> bool:
-        from botocore.exceptions import ClientError
-
-        try:
-            self._client.head_object(Bucket=self._bucket, Key=key)
-            return True
-        except ClientError as exc:
-            if self._is_missing(exc):
-                return False
-            raise
+        return self._r2.head(key) is not None
 
     def put_bytes(self, key: str, data: bytes) -> None:
-        self._client.put_object(Bucket=self._bucket, Key=key, Body=data)
+        self._r2.put_bytes(key, data)
 
     def get_bytes(self, key: str) -> Optional[bytes]:
-        from botocore.exceptions import ClientError
+        from tools.r2_budget import NotFound
 
         try:
-            resp = self._client.get_object(Bucket=self._bucket, Key=key)
-            return resp["Body"].read()
-        except ClientError as exc:
-            if self._is_missing(exc):
-                return None
-            raise
+            return self._r2.get_bytes(key)
+        except NotFound:
+            return None
 
     def list_keys(self, prefix: str) -> List[str]:
-        keys: List[str] = []
-        paginator = self._client.get_paginator("list_objects_v2")
-        for page in paginator.paginate(Bucket=self._bucket, Prefix=prefix):
-            for obj in page.get("Contents", None) or []:
-                keys.append(obj["Key"])
-        return keys
+        return [obj["key"] for obj in self._r2.list(prefix)]
+
+    def close(self) -> None:
+        self._r2.close()
 
 
 def r2_store_from_env() -> "R2Store":
-    """Build the R2 client from the four repo secrets. Never logs a value, only names."""
-    import os
+    """Open the budgeted R2 door from the four repo secrets (read by
+    ``BudgetedR2.from_env``, which never logs a value, only names)."""
+    from tools.r2_budget import BudgetedR2, R2NotConfigured
 
-    values = {
-        "R2_ACCOUNT_ID": os.environ.get("R2_ACCOUNT_ID", ""),
-        "R2_ACCESS_KEY_ID": os.environ.get("R2_ACCESS_KEY_ID", ""),
-        "R2_SECRET_ACCESS_KEY": os.environ.get("R2_SECRET_ACCESS_KEY", ""),
-        "R2_BUCKET": os.environ.get("R2_BUCKET", ""),
-    }
-    missing = [name for name, v in values.items() if not v]
-    if missing:
-        raise SystemExit(f"missing R2 secret(s): {', '.join(missing)} — set them as repository secrets")
-    return R2Store(
-        account_id=values["R2_ACCOUNT_ID"],
-        access_key=values["R2_ACCESS_KEY_ID"],
-        secret_key=values["R2_SECRET_ACCESS_KEY"],
-        bucket=values["R2_BUCKET"],
-    )
+    try:
+        return R2Store(BudgetedR2.from_env())
+    except R2NotConfigured as exc:
+        raise SystemExit(f"R2 not configured: {exc} — set them as repository secrets") from None
 
 
 # --------------------------------------------------------------------------- day math (pure stdlib)
@@ -465,27 +438,29 @@ def main(argv=None) -> int:
             print(day)
         return 0
 
-    if args.mode == "check":
-        store = _make_store(args)
-        done = store.exists(manifest_key(args.channel, args.symbol, args.date))
-        print("DONE" if done else "PENDING")
-        return 0 if done else 1
-
-    if args.mode == "export":
-        store = _make_store(args)
-        ipc_bytes = sys.stdin.buffer.read()
-        result = export_feed_day(store, ipc_bytes, channel=args.channel, symbol=args.symbol,
-                                  date=args.date, part=args.part)
-        print(json.dumps(result, sort_keys=True))
-        return 0
-
-    # verify
     store = _make_store(args)
-    listing = _load_listing(args.tape_list_file)
-    ok, lines = verify_all(store, listing)
-    for line in lines:
-        print(line)
-    return 0 if ok else 1
+    try:
+        if args.mode == "check":
+            done = store.exists(manifest_key(args.channel, args.symbol, args.date))
+            print("DONE" if done else "PENDING")
+            return 0 if done else 1
+
+        if args.mode == "export":
+            ipc_bytes = sys.stdin.buffer.read()
+            result = export_feed_day(store, ipc_bytes, channel=args.channel, symbol=args.symbol,
+                                      date=args.date, part=args.part)
+            print(json.dumps(result, sort_keys=True))
+            return 0
+
+        # verify
+        listing = _load_listing(args.tape_list_file)
+        ok, lines = verify_all(store, listing)
+        for line in lines:
+            print(line)
+        return 0 if ok else 1
+    finally:
+        # Writes the R2 budget ledger (D-194); a no-op for a local directory.
+        store.close()
 
 
 if __name__ == "__main__":

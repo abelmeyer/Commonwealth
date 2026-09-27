@@ -55,10 +55,13 @@ on:
 permissions:
   contents: read
 
-# One tape-export run at a time — it shares the droplet gate with droplet.yml,
-# which serialises against this same "droplet" group.
+# Every workflow holding the R2 secrets queues on group "r2" (D-194 §4), so the
+# budget ledger in tools/r2_budget.py has one writer at a time; the export
+# matrix is max-parallel 1 for the same reason. This run no longer shares the
+# "droplet" group with droplet.yml: do not dispatch droplet.yml `pull` while an
+# export is running (tape-stream reads the store read-only either way).
 concurrency:
-  group: droplet
+  group: r2
   cancel-in-progress: false
 
 env:
@@ -122,6 +125,7 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         channel: ${{ fromJson(needs.plan.outputs.channels) }}
     runs-on: ubuntu-latest
@@ -139,10 +143,12 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: requirements-tape.txt
+          cache-dependency-path: |
+            requirements-tape.txt
+            requirements-r2.txt
 
       - name: Install export dependencies
-        run: pip install -q -r requirements-tape.txt
+        run: pip install -q -r requirements-tape.txt -r requirements-r2.txt
 
       - name: Install the deploy key and the pinned host key
         run: |
@@ -180,18 +186,18 @@ jobs:
 
           while IFS= read -r symbol; do
             [ -n "$symbol" ] || continue
-            days="$(python3 tools/tape_export.py --mode days --channel "$CHANNEL" --symbol "$symbol" \
+            days="$(python3 -m tools.tape_export --mode days --channel "$CHANNEL" --symbol "$symbol" \
                       --tape-list-file tape-list.json)"
             while IFS= read -r day; do
               [ -n "$day" ] || continue
-              if python3 tools/tape_export.py --mode check --channel "$CHANNEL" --symbol "$symbol" --date "$day" >/dev/null; then
+              if python3 -m tools.tape_export --mode check --channel "$CHANNEL" --symbol "$symbol" --date "$day" >/dev/null; then
                 echo "skip (already verified): $CHANNEL $symbol $day"
                 continue
               fi
               echo "exporting: $CHANNEL $symbol $day"
               if ! ssh -i ~/.ssh/droplet -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
                      "root@$DROPLET" "tape-stream $CHANNEL $symbol $day" \
-                   | python3 tools/tape_export.py --mode export --channel "$CHANNEL" --symbol "$symbol" --date "$day"; then
+                   | python3 -m tools.tape_export --mode export --channel "$CHANNEL" --symbol "$symbol" --date "$day"; then
                 echo "FAILED: $CHANNEL $symbol $day"
                 fail=1
               fi
@@ -216,10 +222,12 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: requirements-tape.txt
+          cache-dependency-path: |
+            requirements-tape.txt
+            requirements-r2.txt
 
       - name: Install export dependencies
-        run: pip install -q -r requirements-tape.txt
+        run: pip install -q -r requirements-tape.txt -r requirements-r2.txt
 
       - name: Install the deploy key and the pinned host key
         run: |
@@ -241,4 +249,4 @@ jobs:
           set -euo pipefail
           ssh -i ~/.ssh/droplet -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
               "root@$DROPLET" tape-list \
-            | python3 tools/tape_export.py --mode verify
+            | python3 -m tools.tape_export --mode verify
