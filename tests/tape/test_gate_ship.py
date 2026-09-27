@@ -300,8 +300,33 @@ def test_the_runner_module_needs_neither_pandas_nor_pyarrow():
     assert proc.returncode == 0, proc.stderr.decode()
 
 
-def test_r2store_refuses_to_start_without_its_secrets_and_names_only_the_variable():
-    pytest.importorskip("boto3")
+def test_ship_through_the_budgeted_r2_door(tmp_path):
+    """tools/tape_ship.py's bucket is tools/r2_budget.BudgetedR2 (D-194), the only
+    code allowed to talk to R2: a full ship through it, against the door's own
+    in-memory fake, uploads, re-reads, is idempotent, and writes the ledger."""
+    from tests.tools.test_r2_budget import Clock as R2Clock, FakeS3
+    from tools.r2_budget import BudgetedR2
+    from tools.tape_ship import BudgetedStore
+
+    root = tmp_path / "droplet"
+    _record(root, ("2026-09-20",), feeds=("BTC-USD",))
+    fake = FakeS3()
+    store = BudgetedStore(BudgetedR2(fake, "tape", now=R2Clock()))
+    report, _ = _ship(root, store, at(2026, 9, 25))
+    assert report.ok and report.days_verified == 1 and report.files_uploaded == 1
+    again, _ = _ship(root, store, at(2026, 9, 25))
+    assert again.ok and again.files_uploaded == 0
+    store.close()
+    assert json.loads(fake.objects["_budget/2026-09.json"])["class_a"] >= 2
+    assert any(k.startswith(f"tape/v1/trades/{FEED}/2026-09-20/") for k in fake.objects)
+
+
+def test_tape_ship_refuses_to_start_without_the_r2_secrets(monkeypatch):
+    from tools import tape_ship
+
+    for v in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("R2_ACCESS_KEY_ID", "k-not-printed")
     with pytest.raises(SystemExit) as exc:
-        ship.R2Store(env={"R2_ACCOUNT_ID": "acct", "R2_ACCESS_KEY_ID": "k"})
-    assert "R2_SECRET_ACCESS_KEY" in str(exc.value) and "acct" not in str(exc.value)
+        tape_ship.open_r2()
+    assert "R2_SECRET_ACCESS_KEY" in str(exc.value) and "k-not-printed" not in str(exc.value)

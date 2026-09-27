@@ -1,8 +1,10 @@
 """The runner side of shipping (D-193): droplet tape → R2, verified, then pruned.
 
 Runs on a GitHub-hosted runner (``.github/workflows/tape-ship.yml`` via
-``tools/tape_ship.py``). Standard library only, plus ``boto3`` for the real
-bucket, so the runner installs nothing else. Every step that matters is a
+``tools/tape_ship.py``). Standard library only: the bucket is any object with
+``get(key) -> bytes | None`` and ``put(key, data)``. The real one is built in
+``tools/tape_ship.py`` over ``tools/r2_budget.py`` — the one budgeted door to
+R2 (D-194) — so nothing in ``cornucopia/`` ever holds an R2 client. Every step that matters is a
 re-read:
 
 1. ``tape-compact`` on the droplet (close yesterday), then ``tape-days``.
@@ -51,45 +53,6 @@ class DirStore:
         path = self.root / key
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-
-
-class R2Store:
-    """Cloudflare R2 through its S3 API. Reads the four ``R2_*`` variables; prints none."""
-
-    def __init__(self, env: Optional[Dict[str, str]] = None) -> None:
-        import boto3  # runner-only dependency
-
-        env = dict(os.environ if env is None else env)
-        missing = [k for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET")
-                   if not env.get(k)]
-        if missing:
-            raise SystemExit(f"missing secret(s): {', '.join(missing)}")
-        self.bucket = env["R2_BUCKET"]
-        self._s3 = boto3.client(
-            "s3",
-            endpoint_url=f"https://{env['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
-            aws_access_key_id=env["R2_ACCESS_KEY_ID"],
-            aws_secret_access_key=env["R2_SECRET_ACCESS_KEY"],
-            region_name="auto",
-        )
-
-    def get(self, key: str) -> Optional[bytes]:
-        try:
-            return self._s3.get_object(Bucket=self.bucket, Key=key)["Body"].read()
-        except self._s3.exceptions.NoSuchKey:
-            return None
-        except Exception as exc:  # noqa: BLE001 - re-raised without the client's message
-            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-            if code in ("NoSuchKey", "404"):
-                return None
-            raise RuntimeError(f"R2 get {key} failed ({type(exc).__name__} {code})") from None
-
-    def put(self, key: str, data: bytes) -> None:
-        try:
-            self._s3.put_object(Bucket=self.bucket, Key=key, Body=data)
-        except Exception as exc:  # noqa: BLE001
-            code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
-            raise RuntimeError(f"R2 put {key} failed ({type(exc).__name__} {code})") from None
 
 
 class SshDroplet:
