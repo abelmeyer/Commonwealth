@@ -1265,3 +1265,54 @@ If the first line fails with `Could not open requirements file` or an import
 error, the checkout is behind — `git pull --ff-only` on its own, then re-run. If
 `source .venv/bin/activate` fails, the virtualenv is elsewhere; run the three
 python lines with the interpreter you normally use.
+
+## How the tape is recorded and shipped (D-193)
+
+**In one paragraph.** The recorder (crypto trades) and the Kalshi poller used to write into an
+ArcticDB database on the droplet. That database grew with the *number of writes*, not with the
+amount of data — about 0.1 GB of trades took 24 GB — and filled the disk twice (D-094, D-191).
+Now both write plain compressed files ("Parquet": a columnar table file, like a very compact CSV)
+that are written once and never touched again, so the disk holds exactly the data. Every night a
+GitHub job copies finished days to the operator's Cloudflare R2 bucket, checks every copy byte for
+byte, and — only for days older than two weeks that R2 verifiably holds — deletes the droplet's
+copy.
+
+**Where things live on the droplet** (`/opt/commonwealth/data/tape/`):
+
+| Path | What it is |
+|---|---|
+| `_spool/<channel>/<YYYYMMDDTHH>-<id>.arrows` | This hour's rows, appended and flushed to disk on every write. A crash loses at most the one batch being written (a few seconds). |
+| `tape/v1/<channel>/<venue>.<symbol>/<YYYY-MM-DD>/live-<hour>-<id>.parquet` | One file per feed per hour, made when the hour ends. Never rewritten. |
+| `tape/v1/.../<YYYY-MM-DD>/live-c-<hash>.parquet` | After the day is over: that day's hourly files folded into one, checked row for row before the hourly files are removed. |
+| `tape/v1/.../<YYYY-MM-DD>/_manifest.json` | The day's list of files with row counts, time range and a sha256 fingerprint of each. Readers only read what a manifest lists. |
+
+"Day" always means the UTC day of `known_ts` — when we received the row — never the exchange's
+own timestamp (the two-timestamp rule, SPEC §5).
+
+**The switch.** `RECORDER_STORE_BACKEND` in the droplet's environment: `tape` (the default — no
+setting needed) or `arctic` (the old database, kept for one round as an escape hatch).
+`RECORDER_TAPE_ROOT` moves the tape (default `data/tape` under the repo). The recorder, the
+Kalshi poller, QC, recorder health, the Capitol and the funnel all read this one switch.
+
+**The nightly ship** (`.github/workflows/tape-ship.yml`, 01:15 UTC, or by hand from the Actions
+tab with `mode = dry-run` to see what it would do). The droplet has no R2 password; the job does.
+It calls four fixed droplet actions through the same locked-down key as the Droplet workflow:
+
+| Gate action | What it does |
+|---|---|
+| `tape-compact` | Folds each finished day's hourly files into one verified file. The only rewrite, and only of a finished day. |
+| `tape-days` | Lists finished days as JSON, with every file's sha256 recomputed from the disk. |
+| `tape-pull <channel> <feed> <date> <file>` | Sends one finished file's bytes. |
+| `tape-prune <channel> <feed> <date> <sha256>` | Deletes one local day — only if it is more than 14 days old and the fingerprint (computed by the job from R2's copy) matches the droplet's files exactly. Otherwise it refuses and deletes nothing. |
+
+A green run's last line reads `== tape-ship: days=… verified=… uploaded=… pruned=… errors=0`.
+`errors=0` is the only acceptable ending; any `ERROR` line names the day and why it was not
+shipped, and that day stays on the droplet untouched.
+
+**Needed once, before the first run:** the four repository secrets `R2_ACCOUNT_ID`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (Settings → Secrets and variables →
+Actions). The job checks they are present and never prints them.
+
+**What it does not do.** It never restarts the recorder or the poller, never deletes a day R2
+does not verifiably hold, and never touches the old ArcticDB store (`data/arctic/`) — deleting
+that is the operator's act, after the historical export (D-192) is verified.

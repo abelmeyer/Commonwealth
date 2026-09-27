@@ -14,7 +14,7 @@ import pandas as pd
 import yaml
 
 from ..recorder.alerts import SlackAlerter
-from .arctic_reader import ArcticReader
+from ..tape.select import build_reader
 from .config import QCConfig
 from .report import (
     QCReport,
@@ -46,7 +46,7 @@ def run_once(config: QCConfig, now: Optional[pd.Timestamp] = None) -> QCReport:
     """
     now = now if now is not None else pd.Timestamp.now(tz="UTC")
     window_start = now - pd.Timedelta(hours=config.window_hours)
-    reader = ArcticReader(config.arctic_uri)
+    reader = build_reader(config.arctic_uri)  # the tape by default (D-193)
     report = qc_report(
         reader, _expected(config), config.tolerances(), window_start, now,
         chunk=pd.Timedelta(minutes=config.chunk_minutes),
@@ -66,7 +66,7 @@ def run_once(config: QCConfig, now: Optional[pd.Timestamp] = None) -> QCReport:
 def check_health(config: QCConfig, now: Optional[pd.Timestamp] = None) -> list:
     """One recorder-health pass: alert if the store has gone stale."""
     now = now if now is not None else pd.Timestamp.now(tz="UTC")
-    reader = ArcticReader(config.arctic_uri)
+    reader = build_reader(config.arctic_uri)
     stale = recorder_health(reader, _expected(config), config.tolerances(), now)
     if stale:
         detail = "; ".join(

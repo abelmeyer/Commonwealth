@@ -208,10 +208,10 @@ class KalshiPoller:
 
     # -- entrypoint -----------------------------------------------------------
     def run(self) -> None:  # pragma: no cover - infinite loop + live network
-        from ..recorder.storage import ArcticWriter
+        from ..tape.select import build_writer
 
         if self.writer is None:
-            self.writer = ArcticWriter(self.config.arctic_uri)
+            self.writer = build_writer(self.config.arctic_uri, runtime=True)
         self.alerter.send("Kalshi poller started", f"node={self.config.node_id}", severity="info")
         while True:
             started = self.clock.time()
