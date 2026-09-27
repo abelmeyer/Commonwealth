@@ -94,12 +94,11 @@ case "$action" in
     f="$(ls -1 data/qc/*.md 2>/dev/null | sort | tail -1)"
     [ -n "$f" ] && { echo "== $f"; cat "$f"; } || echo "(no QC report yet)"
     ;;
-<<<<<<< HEAD
   qc-log)
     # D-192: the nightly QC report has written nothing since 09-16 — this is
     # read-only journal access to see why, nothing the QC unit itself prints.
     journalctl -u commonwealth-qc -n "$lines" --no-pager 2>&1 || echo "(no commonwealth-qc unit/journal)"
-=======
+    ;;
   install-units)
     for f in $install_units; do
       case "$f" in
@@ -121,7 +120,6 @@ case "$action" in
       printf '%-36s %s\n' "$t" "$(systemctl is-active "$t")"
     done
     systemctl list-timers --no-pager 'commonwealth-*' | sed -n '1,12p'
->>>>>>> origin/main
     ;;
   timers)        systemctl list-timers --no-pager 'commonwealth-*' ;;
   disk)          df -h /; du -sh data/arctic data/arctic-snapshot data/qc data/*.log 2>/dev/null ;;
@@ -179,11 +177,7 @@ case "$action" in
     "$py" tools/stream_window.py --channel "$tchannel" --symbol "$tsymbol" --date "$tdate"
     ;;
   *)
-<<<<<<< HEAD
-    echo "REFUSED: unknown action '${action:-<empty>}'. Allowed: status pull restart-kalshi deploy-kalshi kalshi-log [N] recorder-log [N] snapshot-log [N] qc-latest qc-log [N] timers disk preflight count-probe snapshot tape-list 'tape-stream <channel> <symbol> <date>'"
-=======
-    echo "REFUSED: unknown action '${action:-<empty>}'. Allowed: status pull restart-kalshi deploy-kalshi kalshi-log [N] recorder-log [N] snapshot-log [N] qc-latest timers disk preflight count-probe snapshot install-units"
->>>>>>> origin/main
+    echo "REFUSED: unknown action '${action:-<empty>}'. Allowed: status pull restart-kalshi deploy-kalshi kalshi-log [N] recorder-log [N] snapshot-log [N] qc-latest qc-log [N] timers disk preflight count-probe snapshot tape-list 'tape-stream <channel> <symbol> <date>' install-units"
     exit 64
     ;;
 esac
