@@ -4099,3 +4099,175 @@ Residual risks, stated: a leaked key could be abused outside our code, mitigated
 **D-197 · 2026-09-27 · The integrator splits in two: a planning session that talks to the operator and charters work, and a Foreman session that watches the worker sessions and reviews, merges and archives them — on the operator's word.**
 
 Context: the operator (2026-09-27): "start a separate session that watches sessions and manages them so this session can be used just for planning and starting other work", after also asking that "this is the manager session so all this work should be delegated to other sessions". Seven worker tracks were live (W12–W18), so the integration loop had become the integrator's whole day. Options: (a) keep one integrator — planning waits on reviews; (b) let workers merge themselves — no second pair of eyes, and D-037's carve-outs would go unwatched; (c) **chosen**: a dedicated Foreman session (Opus 5.5) holding D-037 merge authority for routine work, bound by the same carve-outs and runner allowlists. Its charter is the prompt of session_01HF36KmHDZUPsXw7wDKRnkn, summarized in docs/parallel-tracks.md Round 20. It reviews in a worktree (full suite + lookahead), folds decision inboxes, opens and merges PRs, archives finished workers (CLAUDE.md rule 9), and dispatches only read-only or reversible runner actions. It never deploys the poller, starts the recorder, deletes tape, spends a trial, charters workers, or asks the operator for anything. Its live state is `docs/foreman-board.md` on branch `claude/foreman-board`, never merged. The planning session reads the board, charters new rounds, carries D-037 carve-outs and operator blocks, and relays anything the operator must do.
+
+**D-187 · 2026-09-27 · The 15-minute Kalshi series' books are recorded only at T−8 (the last poll at or before 8 minutes before close; two snapshots at most); the recorder-health pass gains a disk guard and a QC-report-age guard, and every health alert is de-duplicated; the droplet gate gains `install-units` for an allowlist of timers that can never include the recorder or the poller.**
+
+Context: at the 2-minute cadence (D-162) every open KXBTC15M/KXETH15M/KXSOL15M market had its whole book written every cycle, and on 2026-09-14..16 that filled 25 GB of the droplet in two days (operator-log 2026-09-22). The poller has been off since, waiting on this (D-188, D-191 §5). The one consumer of those books is T-0008, whose entry rule reads "the last recorded book snapshot with known_ts at or before T minus lead_minutes (8)". Separately, two failures went unseen for 11 days (2026-09-16..27): the root filesystem was full and the nightly QC unit fired but wrote no report. Neither is a stale feed, so the stale-feed check could not see them — and the stale-feed alert itself posted every 15 minutes, which is how a channel gets muted.
+
+**Choice 1 — the recording window.** For a market in a `book_at_lead` series with close `C`, decision time `D = C − lead` (lead = 8 min, from `config/d3_universe.yaml`, pinned equal to T-0008's `DEFAULT_LEAD_MINUTES` by a test). A book is recorded iff its **receipt** time — the instant stamped as `known_ts` — lies in `(D − W, D]`, `W = poll_seconds + slack` (120 s + 30 s default). Options considered: (a) `W = poll_seconds` exactly: one snapshot per market at perfect cadence, but a visit that runs a few seconds late skips the window and the market has no book at all; (b) a dedicated wake-up at D inside `run()`: the closest possible snapshot, but it rewrites the run loop W13 is changing in parallel and adds a second scheduler; (c) **chosen**: `W = P + slack`, record every visit in the window, cap two. Consecutive visits to a market are ≥ `P` apart minus in-cycle drift, so the last visit at or before D is always inside the window as long as drift ≤ slack; about `slack/P` = 25% of markets get two snapshots, both at or before D, and T-0008's "last at or before" rule reads the later one — exactly the snapshot the full-cadence tape would have given it. Never after D: the check runs on the receipt, after the fetch; a book that returns after D is discarded and counted (`lead_late`). A market seen before its window whose window passed without a snapshot is counted and logged once (`lead_missed`) — a thin tape must be visible. A market first seen after D (a restart) is not "missed". `slack < poll_seconds` is enforced at start (it keeps the cap structural).
+
+**Choice 2 — T comes from the ticker first.** The close instant is parsed from the ticker (`SERIES-YYMONDDHHMM-MM`, US Eastern — the same rule as `tributes/calibration/kalshi_15m_favourite.parse_settlement_time`, duplicated in `cornucopia/kalshi/lead_book.py` so the recorder does not import a tribute, and pinned equal by a test), falling back to the payload's `close_time`. The snapshot and the strategy therefore agree on what "T" is. A market with neither gets no book and is counted (`lead_no_close`).
+
+**Unchanged:** every other series' books (the economic families), all trades, all resolutions, the writer line in `poller.run()` (W13's). Only the book fetch is gated, so the orderbook request count also drops.
+
+**Rows per day, before and after (15-minute books).** Measured: the last full cycle before the disk filled (2026-09-16 05:41Z) was `markets=249 book_rows=5640`, ≈ 23 rows per book; D-168 put the economic series at "a few dozen" markets, so ≈ 215 of the 249 were 15-minute markets (≈ 72 open per series). Before: 720 cycles/day × ≈ 215 markets × ≈ 23 rows ≈ **3.5 M book rows/day** (≈ 155 k book writes/day); the whole poller ≈ 4.1 M. After: 3 series × 96 markets/day × ≈ 1.25 snapshots × ≈ 23 rows ≈ **8–9 k book rows/day** (≈ 360 writes/day), about 400× fewer; the economic books (≈ 0.5 M/day at the same assumptions) are unchanged, so the poller's total falls ≈ 8×. The split between economic and 15-minute markets is inferred, not measured — the first cycle's `lead_books=`/`book_rows=` counters on the droplet measure it.
+
+**Choice 3 — guards, independent of storage.** In the 15-minute recorder-health pass, before the store is read (so a broken store cannot hide a full disk): `disk_free` (`shutil.disk_usage("/")`, alert below 20% free) and `qc_report_age` (newest `data/qc/*.md` by modification time older than 26 h — one missed 03:30 run plus two hours; no report at all is also active). They import no storage backend (a test pins it), so they survive the ArcticDB → Parquet move. A guard that cannot evaluate alerts as "Health guard … failed" rather than raising.
+
+**Choice 4 — de-duplication, for every health alert including the stale-feed one.** `cornucopia/qc/alert_state.py`: per condition, post on a state change (becomes active, or its signature changes — the SET of stale feeds, never their ages), a `STILL:` reminder every 6 h while it holds, and a `RECOVERED:` message when it clears. State in `data/health/alert_state.json`, written atomically and only after Slack accepted the post, so an undelivered alert is retried next pass rather than recorded as sent; an unreadable state file means "alert again", an unwritable one never raises (a full disk is one of the conditions watched). A day-long condition now posts 5 messages instead of 96. One-way (D-019). The Kalshi poller's own failing/recovered alerts were already transition-based and are untouched.
+
+**Choice 5 — `install-units` on the droplet gate.** Its own case arm, no arguments. Copies a fixed list of unit files from `deploy/` to `/etc/systemd/system` (today `commonwealth-dsr-recheck.service` and `.timer`), `systemctl daemon-reload`, then `enable --now` only the listed timers (today `commonwealth-dsr-recheck.timer`). It never starts a `.service` directly. The arm refuses at run time, before copying anything, if the list names `commonwealth-recorder.*` or `commonwealth-kalshi.*`, or a timer outside the list; `tests/ops/test_install_units_gate.py` runs the real script under bash (two path constants rewritten, `systemctl` shimmed) and pins the allowlist. Added to `droplet.yml`'s options. Extending it is a reviewed edit to two variables.
+
+**Open, for the integrator.** (1) T-0008's manifest also says "entered once, at the first poll at which the band is satisfied" — if that is ever read as a window from T−8 to close rather than the single T−8 decision D-183 bound, this recording would be too thin; as bound, the strategy reads one snapshot and this is sufficient. (2) `check_health` gained its guard call next to the `ArcticReader` line W13 is replacing — a one-line textual conflict to resolve at merge, not a semantic one.
+
+Tests: `tests/cornucopia/test_kalshi_lead_book.py` (22: the window's known answers on a real ticker at the boundaries, recorder/strategy agreement on T, exact-cadence → exactly one snapshot equal to the full tape's "last at or before D", jitter → two both ≤ D, cap, a book returning after D discarded, a skipped window counted once, a restart not counted, unreadable close, payload fallback, config validation); `tests/cornucopia/test_health_guards.py` (30: transition table, a 24 h replay posting 1+3+1, persistence across processes, undelivered retry, corrupt/unwritable state, disk and QC-age thresholds, the 11-day failure replayed, a broken guard, no storage import, stale-feed de-dup inside `check_health`, a broken store not hiding a full disk); `tests/ops/test_install_units_gate.py` (8). Full suite 6472 passed / 73 skipped / 18 xfailed; `tests/lookahead` 53 passed.
+
+*(Filed by worker W14, Round 20, from `docs/decisions-inbox/w14.md`; branch `claude/w14-d187-guards`. Files: `cornucopia/kalshi/{lead_book,poller,config}.py`, `config/d3_universe.yaml`, `cornucopia/qc/{alert_state,guards,flows}.py`, `ops/actions-gate.sh`, `.github/workflows/droplet.yml`, `docs/runbook.md`, tests.)*
+
+**D-192 · 2026-09-27 · The historical tape leaves the droplet through a hosted GitHub Actions
+runner, never through a droplet cloud credential: `tape-list`/`tape-stream` gate actions stream
+Arrow IPC per feed-day over the existing D-180 SSH channel, `tools/tape_export.py` writes and
+verifies Parquet + a JSON manifest in R2, and a manifest's mere existence is the "done" signal
+that makes a timed-out export resumable.**
+
+Context: D-191 (2026-09-27) chose R2 as the tape's system of record and chartered W12 (Round 20,
+`docs/parallel-tracks.md`) to build the historical export — every non-empty ArcticDB library
+except `book_l2` (15 GB, deleted unread per the operator's own words, D-191) shipped whole to
+`tape/v1/<channel>/<symbol>/<YYYY-MM-DD>/hist-NNNN.parquet` with a `_manifest.json` beside each
+day. Constraints from the charter: no `mcp__` tool, no ssh, no `.env`, no deleting tape, and the
+droplet must hold no cloud credential at all — only a hosted Actions runner may touch R2.
+
+**Choice 1 — three new droplet-gate actions, not a new SSH key.** `tape-list`, `tape-stream
+<channel> <symbol> <date>` and `qc-log [N]` were added to the existing `ops/actions-gate.sh`
+(D-180) rather than standing up a second forced-command key. `tape-stream`'s three-word argument
+is validated in three independent steps before anything reaches python: exact word count (`set -f;
+set -- $arg`, glob-disabled so a payload containing `*`/`?` cannot expand), the channel against a
+literal `case` allowlist (never `book_l2`, and never built by splicing the untrusted value into a
+glob *pattern* — see the code comment on why that distinction matters), and the date against a
+`[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]` shape. The symbol itself is deliberately NOT
+allowlisted here: it is checked for exact existence inside `tools/stream_window.py` via a Python
+set-membership test against `lib.list_symbols()`, because nothing about a Kalshi symbol's dots and
+dashes needs escaping when it only ever travels as one already-quoted argv element and is never
+interpolated into a shell string or a query. `tests/tools/test_actions_gate_tape.py` exercises this
+directly: a battery of `;`, `` ` ``, `$()`, `|`, `&&` and quote payloads reach the downstream
+program's argv byte-for-byte and never execute, and glob metacharacters in the channel position
+(`*`, `trades|kalshi_book`) are refused rather than matching everything.
+
+**Choice 2 — `ops/actions-gate.sh` gained two test-only environment overrides
+(`COMMONWEALTH_REPO`, `COMMONWEALTH_PY`), defaulting to the exact hardcoded paths it already had.**
+The script's first line was `cd /opt/commonwealth` — unconditional, so no test can run it at all
+without that exact directory existing. `ops/home-gate.sh` (D-190) already solved this for its own
+script with `COMMONWEALTH_REPO`; this track applies the identical pattern here, which is what made
+`tests/tools/test_actions_gate_tape.py` possible in the first place (mirroring
+`tests/tools/test_home_gate.py` per the charter). Production behavior is byte-identical: the
+droplet's actual SSH session never sets either variable.
+
+**Choice 3 — one file per feed-day, not multiple parts.** The manifest schema (D-191 §2) allows a
+`files` list, but nothing in the charter needs more than one Parquet file per feed-day for the
+historical export, so `tools/tape_export.py` always writes `hist-0001.parquet` with internal row
+groups capped at 250,000 rows (`ROW_GROUP_SIZE`, matching `tools/stream_window.py`'s existing
+chunk size). W13 (the live recorder) is free to pick its own part-naming scheme for the write-once
+hourly files it ships nightly — the manifest's `files` list already supports more than one entry
+whenever a future track needs it; nothing here assumes exactly one.
+
+**Choice 4 — the manifest is written LAST, only after a re-download confirms the R2 copy's sha256
+and row count match what was written locally, and this is deliberately what "done" means
+everywhere else in this track.** `tools/tape_export.py --mode check` (called by the workflow
+BEFORE it pays for an SSH+`tape-stream` round trip) and `--mode verify` both trust a manifest's
+mere presence as proof the day is correct — never proof-by-absence-of-error. A day that fails
+verification raises and leaves no manifest, so a re-dispatch retries it rather than silently
+treating a corrupted upload as done (`tests/tools/test_tape_export.py::test_export_feed_day_detects_corrupted_upload`).
+An empty feed-day (a genuine gap — `tools/stream_window.py` writes zero bytes to stdout when no
+chunk matches the requested day) still gets a manifest with `files: []`, so a gap is marked done
+once and not re-streamed on every re-dispatch forever.
+
+**Choice 5 — `tools/tape_export.py`'s R2 client is a small `ObjectStore` protocol
+(`get`/`put`/`exists`/`list` by key), with `LocalDirStore` (a plain directory) as the only
+implementation the test suite exercises.** `pyarrow` and `boto3` are imported lazily, inside the
+functions that need them (mirrors D-088's `gamemaker/family_wise.py` lazy `arch` import) — neither
+is in `requirements-core.txt`/`requirements-dev.txt`, so CI's default `tests` job never installs
+either, and the module itself, and every test that only touches key-building, day-math or the
+verify summary, import and run with neither present. `requirements-tape.txt` is new, D-088-style,
+installed only by `.github/workflows/tape-export.yml`. Verified in this container with both
+installed: `pytest -q tests/tools/test_tape_export.py` — 17 passed, none skipped. The same
+lazy-import treatment was applied to `tools/stream_window.py`'s pre-existing top-level
+`import pyarrow`/`import arcticdb` (previously untested and, it turns out, unimportable in CI's own
+environment) — its argument-parsing logic (`tests/tools/test_stream_window.py`) is now covered
+without either dependency.
+
+**Choice 6 — `tools/stream_window.py` gained a `--symbol`/`--date` mode beside its existing
+`--start`/`--end` window mode, mutually exclusive, rather than a second script.** The new mode
+outputs exactly the channel's schema columns (no `arctic_symbol`/`known_ts_index` convenience
+columns the window mode adds) because that is what goes straight into Parquet with the recorder's
+own dtypes intact — the two-timestamp rule holds through the whole pipe. The existing window mode
+is untouched in behavior; only its `pyarrow`/`arcticdb` imports moved from module level into the
+functions that use them.
+
+**Choice 7 — the export workflow (`tape-export.yml`) matrixes per channel and checks-before-
+streaming per feed-day, because `kalshi_book` alone is 300+ symbols and GitHub jobs cap at 6
+hours.** A `plan` job runs `tape-list` once, filters out `book_l2` and any channel whose only
+listing is a stale `_error` (an ArcticDB config entry outliving its directory — the same fact
+`tools/tape_list.py` is built to survive), and hands the matrix its channel list. Each channel's
+job loops its symbols and days, running `tools/tape_export.py --mode check` before ever touching
+SSH; a day already verified costs one local existence check, not a network round trip. A
+`verify`-mode dispatch is entirely separate and reads R2 fresh against a fresh `tape-list` — this
+is the ONLY thing the delete decision should ever be issued against (see the template below), not
+an `export` run's own tally, which says nothing about days a still-running or earlier-timed-out
+job hasn't reached yet.
+
+**What was NOT done, flagged rather than worked around.** No `mcp__*` tool was called, no `ssh`
+was ever run from this session, `.env` was never read, and no tape was deleted or even listed
+against a live store (there is no ArcticDB in this container — everything above was verified
+against `LocalDirStore` fakes and unit-level fakes of an Arctic handle, per the charter's own
+constraints). The real dispatch against the real droplet and real R2 bucket is the integrator's
+next act, not mine. `install-units` (W14) and the live recording format (W13) are untouched;
+`cornucopia/`, `flows/`, `PROGRESS.md`, `SPEC.md`, `RULES.md` and `CLAUDE.md` were only read.
+`ops/actions-gate.sh`'s case arms for `tape-list`/`tape-stream`/`qc-log` are written as clearly
+separated arms so W14's `install-units` addition should not conflict; W13 owns no part of this
+script.
+
+**Verification, run in this container** (no ArcticDB — matches D-088/D-031 practice: CI's own
+`tests` job never installs it either):
+```
+pip install -r requirements-dev.txt pyarrow boto3
+python3 -m pytest -q tests/tools/test_actions_gate_tape.py tests/tools/test_stream_window.py tests/tools/test_tape_list.py tests/tools/test_tape_export.py   # 15 + 9 + 7 + 17 = 48 passed
+python3 -m pytest -q                                                        # full repo suite, no regressions (pre-existing skips only: arcticdb, cvxpy, hypothesis, streamlit, QuantLib, empyrical, mlflow, arch — none newly introduced)
+python3 -m pytest -q tests/lookahead                                        # full audit suite, unaffected — this track never touches cornucopia/
+```
+Also hand-verified end to end against a `LocalDirStore` standing in for R2, with a fake
+`tape-stream` producer standing in for the droplet: export two feed-days, re-run the identical
+dispatch loop (every day reported "already verified", nothing re-uploaded), then `--mode verify`
+printed `OK trades kraken.BTC-USD rows=5` and `VERIFIED ALL 1 feeds 5 rows`.
+
+**Not touched:** `cornucopia/`, `flows/`, `funnel/`, `gamemaker/`, `PROGRESS.md`, `DECISIONS.md`,
+`SPEC.md`, `RULES.md`, `CLAUDE.md`, `ops/home-gate.sh`, `.github/workflows/home.yml`,
+`.github/workflows/ci.yml`.
+
+---
+
+### The operator delete-block template (issue only after a `verify` dispatch prints `VERIFIED ALL`)
+
+This is a template, not a ready-to-run block: the integrator reads the exact `VERIFIED ALL <n>
+feeds <rows> rows` line from the most recent `verify` dispatch's job log, states those numbers in
+the sentence introducing the block (CLAUDE.md rule 6 — never as an inline comment inside it), and
+confirms no `export` dispatch is still in flight before handing this to the operator. One `ssh`
+line, commands only (D-065); it refuses on its own if the recorder is not `inactive`, since
+deleting the store out from under an active writer is a different, unrelated failure this block
+must never cause.
+
+Run on the home node, against the droplet:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'st=$(systemctl is-active commonwealth-recorder); if [ "$st" != "inactive" ]; then echo "REFUSED: recorder is $st, not inactive"; else du -sh /opt/commonwealth/data/arctic; rm -rf /opt/commonwealth/data/arctic; df -h / | tail -1; echo DELETED; fi'
+```
+
+Expected output: a size line for the old store, then `DELETED`, then the freed disk in the `df`
+line. `REFUSED: recorder is <state>, not inactive` means stop first — this block intentionally
+does not stop the recorder itself, since D-191's ordering (recorder switches to the new write path
+before the old store goes away) is W13's to land, not a side effect of a delete block issued by
+whichever session happens to run it.
+
+*(Filed by worker W12, Round 20, from `docs/decisions-inbox/w12.md` — integrator: fold into
+`DECISIONS.md` at merge, per `docs/parallel-tracks.md` "FINISHING A TRACK".)*
+
+Integrator note (foreman, 2026-09-27, at merge): W12 was written before D-194's guard existed. Before merging, `tools/tape_export.py`'s `R2Store` became a thin adapter over `tools/r2_budget.BudgetedR2` (no boto3, no credential reads, no endpoint in this module; `main` always closes the store so the budget ledger is written), and `tape-export.yml` moved to concurrency group `r2` with the export matrix at `max-parallel: 1` (one ledger writer). It therefore no longer shares droplet.yml's `droplet` queue: droplet `pull` is not dispatched while an export is running.
