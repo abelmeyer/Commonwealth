@@ -67,6 +67,13 @@ class KalshiPollerConfig(BaseSettings):
 
     universe_path: Path = Field(default=DEFAULT_UNIVERSE_PATH)
 
+    # D-187: how far past one poll cadence the T-minus-lead book window
+    # reaches. A market's visit time drifts from cycle to cycle with request
+    # latency; the window (poll_seconds + this) must still contain the last
+    # visit at or before the decision time or the market loses its only book.
+    # Must be below poll_seconds, which keeps it to two snapshots at most.
+    lead_book_slack_seconds: float = Field(default=30.0, ge=0.0, le=120.0)
+
     slack_webhook_url: Optional[str] = Field(default=None)
 
     def load_universe(self) -> dict[str, Any]:
@@ -75,4 +82,14 @@ class KalshiPollerConfig(BaseSettings):
             data = yaml.safe_load(fh)
         if not data or "series" not in data or not data["series"]:
             raise ValueError(f"universe file {self.universe_path} missing non-empty 'series'")
+        lead = data.get("book_at_lead")
+        if lead is not None:
+            if not isinstance(lead, dict) or not lead.get("series"):
+                raise ValueError(f"{self.universe_path}: 'book_at_lead' needs a non-empty 'series'")
+            unknown = set(lead["series"]) - set(data["series"])
+            if unknown:
+                raise ValueError(f"{self.universe_path}: book_at_lead series not tracked: {sorted(unknown)}")
+            minutes = lead.get("lead_minutes")
+            if not isinstance(minutes, (int, float)) or isinstance(minutes, bool) or minutes <= 0:
+                raise ValueError(f"{self.universe_path}: book_at_lead.lead_minutes must be > 0")
         return data

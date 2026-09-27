@@ -43,6 +43,19 @@ W13's to name.
 
 Merge order: W14, then W12 (so the export can start), then W13 (the recorder restarts on it).
 
+**Amendment, 2026-09-27 ~06:50Z (operator: stay inside R2's free tier, D-194; and "wire in all crypto / options data that we can use (for research or trading)").** Three more tracks. W12 and W13 were launched before D-194: at merge, their R2 calls move onto W15's budgeted client, and W15's single-door CI test makes that mandatory.
+
+| Track | Branch | Owns | Reserved | Model |
+|---|---|---|---|---|
+| **W15 · R2 free-tier guard** — `tools/r2_budget.py` (the only S3/R2 client: bucket cap 8.0 GB, monthly op caps at half the free tier, per-run caps, no multipart, STANDARD class, ledger in the bucket), the single-door CI test, `r2-usage` read-only workflow, runbook "R2 stays free" | `claude/w15-r2-budget` | `tools/r2_budget.py`, `.github/workflows/r2-usage.yml`, `tests/tools/test_r2_*.py`, runbook section | D-194 (built) | Opus 5.5 |
+| **W16 · options data** — inventory (licence, US access, research vs trading) and wiring: OptionMetrics IvyDB via WRDS on the home node (PIT, holdout refused at the source, on-demand queries with a capped cache), Deribit options history + DVOL via the public API for Options Lab research | `claude/w16-options-data` | new modules under `options_lab/data/` and `districts/d2/` (additive), tests, docs | D-195 | Sonnet 5 |
+| **W17 · crypto data** — inventory and wiring of free historical crypto sources (spot OHLCV/trades, perp funding) for District 1 research, PIT-honest, capped on-demand caches on the home node, plus a read-only WRDS crypto-library probe | `claude/w17-crypto-data` | new modules under `districts/d1/` (additive), tests, docs | D-196 | Sonnet 5 |
+
+| **W18 · advance the Commonwealth** — the operator's "scan the repo and do anything necessary to advance the project": `docs/objectives-2026-09-27.md` (ranked objectives toward milestones A/B/C and SPEC §18), then one branch per coherent chunk from the handoff queue (D-185 returns persistence, D-186 funnel hook, Testing-page DSR row, the T-0008 D3 sweep runner, Kalshi backfill retry/resume, MLflow launchd service, Bench paper P&L) — never files owned by W12–W17, never risk or execution logic | `claude/w18-<topic>` | per chunk; see its charter | D-198–D-205 | Opus 5.5 |
+| **Foreman** — watches W12–W18, reviews in a worktree, folds decision inboxes, opens and merges PRs under D-037 (carve-outs go to the planner), archives finished sessions, runs read-only/reversible runner steps; board on `claude/foreman-board` (D-197) | `claude/foreman-board` (never merged) | the integration loop | D-197 | Opus 5.5 |
+
+Rules for W16/W17: new modules only — do not edit `cornucopia/loaders/pit.py` (W13 owns it this round); every dataset carries `known_ts` (two-timestamp rule); the locked holdout is refused at the source; no bulk mirrors (on-demand fetch, cache capped at 5 GB per source and 10 GB in total on the home node); nothing goes to R2 (D-194 §6); no trading credentials and no new recording daemons.
+
 ## Round 19 — the queue with no operator dependency, on Sonnet (chartered 2026-09-22 05:42Z; DONE 07:22Z)
 
 Operator instruction (2026-09-22, going to sleep): "start a bunch of parallel runs to work on
