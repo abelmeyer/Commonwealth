@@ -41,8 +41,12 @@ on:
           - preflight
           - count-probe
           - snapshot
+<<<<<<< HEAD
           - tape-list
           - tape-stream
+=======
+          - install-units
+>>>>>>> origin/main
       lines:
         description: "Line count for the *-log actions (digits only, max 1000)"
         type: string

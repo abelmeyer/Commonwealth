@@ -51,6 +51,16 @@ units="commonwealth-recorder commonwealth-kalshi"
 # on top of that so a typo in this list can never accidentally open it.
 tape_channels="trades funding open_interest kalshi_book kalshi_trades kalshi_resolutions"
 
+# install-units (W14, Round 20): the unit files the gate may copy from deploy/
+# into $unit_dir, and the subset of timers it may enable and start. Fixed
+# here, reviewed in git. NEVER commonwealth-recorder.service (a restart resets
+# the 72-hour clock) and NEVER commonwealth-kalshi.service (the poller returns
+# only by the operator's word) — the arm re-checks this at run time and
+# tests/ops/test_install_units_gate.py pins it.
+unit_dir=/etc/systemd/system
+install_units="commonwealth-dsr-recheck.service commonwealth-dsr-recheck.timer"
+install_timers="commonwealth-dsr-recheck.timer"
+
 case "$action" in
   status)
     echo "== $(date -u '+%Y-%m-%d %H:%M:%SZ')  $(git log -1 --format='%h %s' | cut -c1-90)"
@@ -84,10 +94,34 @@ case "$action" in
     f="$(ls -1 data/qc/*.md 2>/dev/null | sort | tail -1)"
     [ -n "$f" ] && { echo "== $f"; cat "$f"; } || echo "(no QC report yet)"
     ;;
+<<<<<<< HEAD
   qc-log)
     # D-192: the nightly QC report has written nothing since 09-16 — this is
     # read-only journal access to see why, nothing the QC unit itself prints.
     journalctl -u commonwealth-qc -n "$lines" --no-pager 2>&1 || echo "(no commonwealth-qc unit/journal)"
+=======
+  install-units)
+    for f in $install_units; do
+      case "$f" in
+        commonwealth-recorder.*|commonwealth-kalshi.*) echo "REFUSED: $f is never installed by the gate"; exit 64 ;;
+      esac
+      test -f "deploy/$f" || { echo "REFUSED: deploy/$f is missing (pull first?)"; exit 65; }
+    done
+    for t in $install_timers; do
+      case "$t" in *.timer) ;; *) echo "REFUSED: only timers are started (got $t)"; exit 64 ;; esac
+      case " $install_units " in *" $t "*) ;; *) echo "REFUSED: $t is not in the unit allowlist"; exit 64 ;; esac
+    done
+    for f in $install_units; do
+      install -m 644 "deploy/$f" "$unit_dir/$f"
+      echo "installed $f"
+    done
+    systemctl daemon-reload
+    for t in $install_timers; do
+      systemctl enable --now "$t"
+      printf '%-36s %s\n' "$t" "$(systemctl is-active "$t")"
+    done
+    systemctl list-timers --no-pager 'commonwealth-*' | sed -n '1,12p'
+>>>>>>> origin/main
     ;;
   timers)        systemctl list-timers --no-pager 'commonwealth-*' ;;
   disk)          df -h /; du -sh data/arctic data/arctic-snapshot data/qc data/*.log 2>/dev/null ;;
@@ -145,7 +179,11 @@ case "$action" in
     "$py" tools/stream_window.py --channel "$tchannel" --symbol "$tsymbol" --date "$tdate"
     ;;
   *)
+<<<<<<< HEAD
     echo "REFUSED: unknown action '${action:-<empty>}'. Allowed: status pull restart-kalshi deploy-kalshi kalshi-log [N] recorder-log [N] snapshot-log [N] qc-latest qc-log [N] timers disk preflight count-probe snapshot tape-list 'tape-stream <channel> <symbol> <date>'"
+=======
+    echo "REFUSED: unknown action '${action:-<empty>}'. Allowed: status pull restart-kalshi deploy-kalshi kalshi-log [N] recorder-log [N] snapshot-log [N] qc-latest timers disk preflight count-probe snapshot install-units"
+>>>>>>> origin/main
     exit 64
     ;;
 esac
