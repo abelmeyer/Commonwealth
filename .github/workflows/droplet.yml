@@ -35,14 +35,32 @@ on:
           - recorder-log
           - snapshot-log
           - qc-latest
+          - qc-log
           - timers
           - disk
           - preflight
           - count-probe
           - snapshot
+          - tape-list
+          - tape-stream
           - install-units
       lines:
         description: "Line count for the *-log actions (digits only, max 1000)"
+        type: string
+        required: false
+        default: ""
+      tape_channel:
+        description: "tape-stream only: one of trades, funding, open_interest, kalshi_book, kalshi_trades, kalshi_resolutions (never book_l2)"
+        type: string
+        required: false
+        default: ""
+      tape_symbol:
+        description: "tape-stream only: the exact arctic symbol, e.g. kraken.BTC-USD or kalshi.KXHIGHNY-25JUL05-B69.5"
+        type: string
+        required: false
+        default: ""
+      tape_date:
+        description: "tape-stream only: UTC day, YYYY-MM-DD"
         type: string
         required: false
         default: ""
@@ -62,14 +80,29 @@ jobs:
     env:
       ACTION: ${{ inputs.action }}
       LINES: ${{ inputs.lines }}
+      TAPE_CHANNEL: ${{ inputs.tape_channel }}
+      TAPE_SYMBOL: ${{ inputs.tape_symbol }}
+      TAPE_DATE: ${{ inputs.tape_date }}
       DROPLET: 64.225.31.215
     steps:
       - uses: actions/checkout@v4
 
-      - name: Refuse a malformed line count before it leaves the runner
+      - name: Refuse malformed inputs before they leave the runner
+        # A shape check only — ops/actions-gate.sh is the actual gate and
+        # re-validates everything on the droplet side; this just saves an SSH
+        # round trip on an obviously bad dispatch, and keeps every value in
+        # env (never interpolated into this script body — see the header).
         run: |
           if [ -n "$LINES" ] && ! printf '%s' "$LINES" | grep -Eq '^[0-9]{1,4}$'; then
             echo "lines must be digits only (got '$LINES')"; exit 64
+          fi
+          if [ "$ACTION" = "tape-stream" ]; then
+            if [ -z "$TAPE_CHANNEL" ] || [ -z "$TAPE_SYMBOL" ] || [ -z "$TAPE_DATE" ]; then
+              echo "tape-stream needs tape_channel, tape_symbol and tape_date all set"; exit 64
+            fi
+            if ! printf '%s' "$TAPE_DATE" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+              echo "tape_date must be YYYY-MM-DD (got '$TAPE_DATE')"; exit 64
+            fi
           fi
 
       - name: Install the deploy key and the pinned host key
@@ -107,7 +140,17 @@ jobs:
           DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
 
       - name: Run the action on the droplet
+        # One remote command, built here from already-shape-checked env vars
+        # and passed to ssh as ONE argv element — never through a nested
+        # shell, so nothing in TAPE_SYMBOL/TAPE_DATE is re-parsed as shell
+        # syntax. ops/actions-gate.sh on the far end re-validates every word
+        # itself; this script only decides which words to send.
         run: |
-          echo "== $ACTION $LINES  (droplet $DROPLET)"
+          case "$ACTION" in
+            tape-stream) cmd="tape-stream $TAPE_CHANNEL $TAPE_SYMBOL $TAPE_DATE" ;;
+            kalshi-log|recorder-log|snapshot-log|qc-log) cmd="$ACTION $LINES" ;;
+            *) cmd="$ACTION" ;;
+          esac
+          echo "== $cmd  (droplet $DROPLET)"
           ssh -i ~/.ssh/droplet -o BatchMode=yes -o StrictHostKeyChecking=yes \
-              -o ConnectTimeout=20 "root@$DROPLET" "$ACTION $LINES"
+              -o ConnectTimeout=20 "root@$DROPLET" "$cmd"

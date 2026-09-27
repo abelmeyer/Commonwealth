@@ -63,6 +63,7 @@ def _staged(tmp_path: Path, *, units: str | None = None) -> tuple[Path, Path, Pa
     unit_dir = tmp_path / "systemd"
     unit_dir.mkdir()
     text = text.replace("cd /opt/commonwealth\n", f"cd {REPO}\n", 1)
+    text = text.replace('cd "${COMMONWEALTH_REPO:-/opt/commonwealth}"\n', f"cd {REPO}\n", 1)
     text = text.replace("unit_dir=/etc/systemd/system\n", f"unit_dir={unit_dir}\n", 1)
     if units is not None:
         text = re.sub(r'^install_units="[^"]*"$', f'install_units="{units}"', text, count=1, flags=re.M)
