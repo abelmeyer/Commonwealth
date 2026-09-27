@@ -141,3 +141,9 @@ raises some other transient shape under real network conditions this list
 does not cover, it is a one-line addition to `_TRANSIENT_TRANSPORT_ERRORS`.
 
 (Drafted by worker W18.)
+
+Integrator note (foreman, 2026-09-27, at merge, per D-208): three changes before merge, all in `cornucopia/kalshi/backfill.py`.
+(1) Resume now lists feeds through the writer's own `arcticdb.Arctic` instance (`_ArcticFeedListing`), not a second `ArcticStore(uri)`. The second `Arctic(uri)` opened the same LMDB path twice in one process, which arcticdb 6.26 warns is unsupported.
+(2) The ledger's window-level overlap refusal now applies only when there is no store to resume from. With resume, progress is tracked per market (candles written means the history is done, trades written means only candles are owed, a written resolution is never re-written). So re-running an overlapping window cannot double a row, and it is how the markets a prior run failed get retried without `--force`. That is the case of attempt four's 2,682 KXBTC15M failures.
+(3) The exit code is 64 only when every requested series was refused. A partial refusal is reported on the summary line (`REFUSED_series=N`) and no longer masks the result of the series that did run. This supersedes the "64 if any series was refused" sentence above.
+Tests cover all three changes. The test that pinned the old exit code now pins D-208's.

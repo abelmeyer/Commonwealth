@@ -412,7 +412,9 @@ def test_main_does_not_abort_later_series_when_an_earlier_one_is_already_done(tm
     rc2 = B.main(["--series", "KXT15M,KXOther", "--days", "1", "--end", END, "--ledger", ledger_path],
                  client=client, writer=writer)
     out = capsys.readouterr().out
-    assert rc2 == 64, "one series in the list was refused as already-fetched"
+    # D-208: 64 only when NOTHING ran. Here KXOther ran (and its M2 failed),
+    # so the exit code reports that run; the refusal is on the summary line.
+    assert rc2 == 1, "a partial refusal must not mask the series that did run"
     assert "REFUSED" in out
     assert "backfill KXOther:" in out, "a refused earlier series must not abort the series still owed"
     assert "REFUSED_series=1" in out
@@ -446,3 +448,65 @@ def test_main_continues_past_a_series_whose_settled_markets_call_fails_outright(
     assert "backfill KXDead: FAILED to start: ValueError" in out
     assert "backfill KXT15M: markets=2" in out, "the second series still ran"
     assert rc == 1
+
+
+
+# --- D-208: resume without --force, one Arctic per URI, exit 64 only if nothing ran ---
+
+def test_main_exits_64_only_when_every_requested_series_was_refused(tmp_path, capsys):
+    routes, writer, _ = _rig()
+    client = KalshiClient("https://x.test/trade-api/v2", 5.0, fetch=routes)
+    ledger_path = str(tmp_path / "l.jsonl")
+    B.main(["--series", "KXT15M", "--days", "1", "--end", END, "--ledger", ledger_path],
+           client=client, writer=writer)
+    rc = B.main(["--series", "KXT15M", "--days", "1", "--end", END, "--ledger", ledger_path],
+                client=client, writer=writer)
+    assert rc == 64
+    assert "REFUSED_series=1" in capsys.readouterr().out
+
+
+def test_with_resume_an_overlapping_window_retries_failed_markets_without_force(tmp_path):
+    """The attempt-four state: a ledgered window whose M2 failed. With a store
+    to resume from, re-running the SAME window is allowed without --force,
+    skips M1 (history complete) and fetches only M2 (D-208)."""
+    ledger = B.BackfillLedger(tmp_path / "ledger.jsonl")
+    routes1 = Routes()
+    writer1 = FakeWriter()
+    bf1 = B.KalshiBackfiller(KalshiClient("https://x.test/trade-api/v2", 5.0, fetch=routes1),
+                             writer1, clock=lambda: RECEIPT, ledger=ledger)
+    first = bf1.backfill_series("KXT15M", _ts("2025-08-11T13:00:00Z"), _ts(END))
+    assert first.failed_markets == 1
+
+    store = MemoryStore(schemas=KB.BACKFILL_SCHEMAS)
+    for channel in (KB.CHANNEL_KALSHI_RESOLUTIONS_HIST, KB.CHANNEL_KALSHI_TRADES_HIST, KB.CHANNEL_KALSHI_CANDLES):
+        store.ingest(channel, writer1.rows(channel))
+
+    routes2 = Routes()
+    writer2 = FakeWriter()
+    bf2 = B.KalshiBackfiller(KalshiClient("https://x.test/trade-api/v2", 5.0, fetch=routes2),
+                             writer2, clock=lambda: RECEIPT, ledger=ledger, store=store)
+    second = bf2.backfill_series("KXT15M", _ts("2025-08-11T13:00:00Z"), _ts(END))  # no BackfillOverlap
+    assert second.skipped_history_already_written == 1 and second.resolutions == 0
+    assert not any("ticker=M1" in u or "/markets/M1/candlesticks" in u for u in routes2.urls)
+    assert any("M2" in u for u in routes2.urls), "the failed market is retried"
+    assert len(ledger.entries()) == 2
+
+
+def test_resume_listing_reads_through_the_writers_own_arctic_instance():
+    """D-208: resume lists feeds through the writer's arcticdb.Arctic, never a
+    second Arctic(uri) on the same LMDB path. Same decoding as ArcticReader."""
+
+    class Lib:
+        def list_symbols(self):
+            return ["KALSHI.KXT15M-25AUG11-1315", "KALSHI.M2"]
+
+    class Arctic:
+        def has_library(self, name):
+            return name == KB.CHANNEL_KALSHI_CANDLES
+
+        def __getitem__(self, name):
+            return Lib()
+
+    listing = B._ArcticFeedListing(Arctic())
+    assert listing.list_feeds(KB.CHANNEL_KALSHI_CANDLES) == [("KALSHI", "KXT15M-25AUG11-1315"), ("KALSHI", "M2")]
+    assert listing.list_feeds(KB.CHANNEL_KALSHI_TRADES_HIST) == []

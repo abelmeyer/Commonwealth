@@ -70,7 +70,7 @@ import urllib.error
 from dataclasses import dataclass, field
 from http.client import HTTPException
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
@@ -292,6 +292,29 @@ class BackfillLedger:
             fh.write(json.dumps(entry) + "\n")
 
 
+class _ArcticFeedListing:
+    """Read-only ``list_feeds(channel)`` over an already-open ``arcticdb.Arctic``.
+
+    The backfill's resume (D-200) needs only "which feeds does this channel
+    already hold". Answering it through the writer's instance keeps one
+    ``Arctic`` per URI per process (D-208). Same symbol decoding as
+    ``qc.arctic_reader.ArcticReader.list_feeds``: ``ArcticWriter`` joins
+    ``f"{venue}.{symbol}"`` and venue names carry no dot.
+    """
+
+    def __init__(self, arctic: Any) -> None:
+        self._arctic = arctic
+
+    def list_feeds(self, channel: str) -> List[Tuple[str, str]]:
+        if not self._arctic.has_library(channel):
+            return []
+        feeds = []
+        for arctic_symbol in self._arctic[channel].list_symbols():
+            venue, _, symbol = arctic_symbol.partition(".")
+            feeds.append((venue, symbol))
+        return feeds
+
+
 class KalshiBackfiller:
     """Fetch one series' settled history and write it to the backfill store."""
 
@@ -363,7 +386,13 @@ class KalshiBackfiller:
         force: bool = False,
     ) -> SeriesStats:
         stats = SeriesStats(series, start_ts=int(start_ts), end_ts=int(end_ts))
-        if self.ledger is not None and not force:
+        # With a store to resume from, every market is skipped or completed
+        # individually (candles written = history done; trades written = only
+        # candles owed; resolution written = not re-written), so re-running an
+        # overlapping window cannot double a row and is exactly how the markets
+        # a prior run FAILED get retried (D-208). The window-level refusal is
+        # kept for a run without resume, where it is the only guard.
+        if self.ledger is not None and not force and self.store is None:
             prior = self.ledger.overlap(series, start_ts, end_ts)
             if prior is not None:
                 raise BackfillOverlap(
@@ -513,11 +542,12 @@ def main(
 
         writer = ArcticWriter(args.arctic_uri, schemas=BACKFILL_SCHEMAS)
         if store is None:
-            # The read-only twin of the writer above, same URI: resume (D-200)
-            # needs no flag and no extra setup — a real run always gets it.
-            from ..loaders.store import ArcticStore
-
-            store = ArcticStore(args.arctic_uri)
+            # Resume (D-200) reads through the WRITER's own Arctic instance
+            # (D-208): LMDB does not support opening the same path twice in
+            # one process, which a second arcticdb.Arctic(uri) — e.g. an
+            # ArcticStore beside the writer — would do. A real run always
+            # gets resume; it needs no flag and no extra setup.
+            store = _ArcticFeedListing(writer._arctic)
 
     backfiller = KalshiBackfiller(client, writer, ledger=BackfillLedger(Path(args.ledger)), store=store)
     print(f"backfill window {pd.Timestamp(start_ts, unit='s', tz='UTC')} .. "
@@ -552,7 +582,12 @@ def main(
         failed += stats.failed_markets
     tail = f" REFUSED_series={len(refused_series)}" if refused_series else ""
     print(f"backfill done: series={len(series_list)} FAILED_markets={failed}{tail}")
-    return 64 if refused_series else (1 if failed else 0)
+    # 64 only when NOTHING ran (every requested series refused); a partial
+    # refusal is reported on the summary line and does not mask the result
+    # of the series that did run (D-208).
+    if series_list and len(refused_series) == len(series_list):
+        return 64
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI entry
