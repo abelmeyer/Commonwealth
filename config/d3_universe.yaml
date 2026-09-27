@@ -31,3 +31,18 @@ series:
   - KXBTC15M      # Bitcoin, 15-minute
   - KXETH15M      # Ethereum, 15-minute
   - KXSOL15M      # Solana, 15-minute
+
+# D-187: the 15-minute series' BOOKS are recorded only at T minus the entry
+# lead — one snapshot per market (two at most), the last poll at or before
+# 8 minutes before its close. At the full 2-minute cadence these books filled
+# 25 GB in two days, and T-0008's entry rule reads exactly one of them per
+# market. Trades and resolutions of these series, and every other series'
+# books, are recorded exactly as before. `lead_minutes` is T-0008's
+# pre-registered `lead_minutes` (a test pins them equal); changing it here
+# without a RULES/manifest change would record the wrong instant.
+book_at_lead:
+  lead_minutes: 8
+  series:
+    - KXBTC15M
+    - KXETH15M
+    - KXSOL15M
