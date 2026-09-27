@@ -116,6 +116,8 @@ Install and verify, on the **home node**:
 cd ~/Commonwealth
 mkdir -p data ~/Library/LaunchAgents
 sed "s|__HOME__|$HOME|g" ops/launchd/com.commonwealth.mlflow.plist > ~/Library/LaunchAgents/com.commonwealth.mlflow.plist
+pkill -f run_mlflow_server.py || true
+sleep 2
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.commonwealth.mlflow.plist
 sleep 5
 source .venv/bin/activate
@@ -126,6 +128,11 @@ Expected output: three `OK` lines ending in `global N = <count>`, then
 `REPORTED <timestamp>-mlflow-launchd.txt` from the report script (CLAUDE.md
 rule 11) — no screenshot or paste needed, the integrator reads the report
 off the `home-node-reports` branch.
+
+The `pkill` line stops an MLflow started earlier by the manual `nohup` block above,
+if one is running: otherwise the launchd copy cannot bind port 5000, crash-loops under
+`KeepAlive`, and `check_mlflow.py` still says OK because it is talking to the old process.
+It prints nothing either way.
 
 **The one line that can fail:** `launchctl bootstrap` refuses with "service
 already loaded" if this LaunchAgent was bootstrapped before (e.g. a retry
