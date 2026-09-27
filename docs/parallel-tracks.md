@@ -18,6 +18,31 @@ related: [D-048, D-050, D-037, D-046, D-113, D-116]
 > **Exception, 2026-08-10: Round 13 below is LIVE** — the operator surfaced
 > the need (visual layer, D-118) and chose the path.
 
+## Round 20 — the tape leaves the droplet (LIVE, chartered 2026-09-27, D-191)
+
+Operator instruction (2026-09-27): pull only the real data off the droplet into compressed files in
+their Cloudflare R2 bucket, automatically; delete the old store; change how recording works so the
+disk can never fill again; "this is the manager session so all this work should be delegated".
+Three workers, each based on `main` after #172, each pushing one branch; the integrator opens and
+merges the PRs, dispatches the runners, and issues the operator's delete block. Workers call no
+`mcp__` tool, never ssh, never touch `.env`, never delete tape. Decision entries go to
+`docs/decisions-inbox/w<N>.md` under the reserved number.
+
+The shared contract (D-191 §2), which every track writes and reads:
+`tape/v1/<channel>/<venue>.<symbol>/<YYYY-MM-DD>/<part>.parquet` (zstd; the channel's pandera
+columns; both timestamps, UTC; day = UTC day of `known_ts`), and beside each day `_manifest.json`
+= `{"schema": "tape/v1", "channel", "feed", "date", "files": [{"name", "rows", "min_known_ts",
+"max_known_ts", "sha256", "bytes"}]}`. Historical parts are named `hist-NNNN`; live parts are
+W13's to name.
+
+| Track | Branch | Owns | Reserved | Model |
+|---|---|---|---|---|
+| **W12 · historical export to R2** — droplet gate `tape-list` / `tape-stream` (strictly validated, streams Arrow IPC through `tools/stream_window.py`, never writes the droplet's disk, skips `book_l2`), `.github/workflows/tape-export.yml` on a hosted runner (Parquet + manifest to R2 with the `R2_*` secrets, re-read to verify, a `verify` mode comparing R2 to `tape-list`), `qc-log` gate action, runbook section, the retire-old-store block template | `claude/w12-tape-export` | `ops/actions-gate.sh` (its actions), `.github/workflows/{droplet,tape-export}.yml`, `tools/tape_export.py`, tests | D-192 | Sonnet 5 |
+| **W13 · the recording format** — `cornucopia/tape/` (layout, manifest, write-once Parquet writer as a drop-in for `ArcticWriter.write`, reader), recorder + Kalshi poller switched to it, `PITLoader`/QC/Capitol export read it, lookahead suite over the new path, nightly `tape-ship.yml` (ship verified days to R2) + gate `tape-days`/`tape-pull`/`tape-prune` (local days older than 14 days, only on a matching sha256 from a verified upload) | `claude/w13-tape-format` | `cornucopia/tape/`, `cornucopia/recorder/`, the writer line in `cornucopia/kalshi/poller.py`, `cornucopia/loaders/`, `cornucopia/qc/`, `capitol/export/` readers, `.github/workflows/tape-ship.yml`, its gate actions, tests | D-193 | Opus 5.5 |
+| **W14 · D-187 + the guards** — Kalshi 15-minute series books recorded only at T−8; Slack alerts on disk < 20% free and on a QC report missing > 26 h, stale alerts de-duplicated (state change + 6-hourly reminder); gate `install-units` for an allowlist of timers (starting with `commonwealth-dsr-recheck`), never the recorder | `claude/w14-d187-guards` | `cornucopia/kalshi/` except the writer line, `cornucopia/qc/flows.py` alerting, `flows/recorder_flow.py`, its gate action, tests | D-187 | Opus 5.5 |
+
+Merge order: W14, then W12 (so the export can start), then W13 (the recorder restarts on it).
+
 ## Round 19 — the queue with no operator dependency, on Sonnet (chartered 2026-09-22 05:42Z; DONE 07:22Z)
 
 Operator instruction (2026-09-22, going to sleep): "start a bunch of parallel runs to work on
