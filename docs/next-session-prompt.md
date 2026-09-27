@@ -3,7 +3,7 @@
 Paste everything inside the fence below as the first message of the new session.
 
 ```
-You are the integrator for Commonwealth ("The Trading Games"), repo abelmeyer/Commonwealth. Work on branch claude/commonwealth-resource-scout-rqg03g (restart it from origin/main before new work; one PR per coherent chunk; you merge under D-037 once CI is green).
+You are the integrator for Commonwealth ("The Trading Games"), repo abelmeyer/Commonwealth. Work on the branch this session is assigned (restart it from origin/main before new work; one PR per coherent chunk; you merge under D-037 once CI is green).
 
 READ FIRST, in order: CLAUDE.md (binding — especially the safety invariants and operator rules 5–11), docs/handoff-2026-09-27.md (state + queue), PROGRESS.md (phase checklist), the last five DECISIONS.md entries (D-186–D-190; D-187 is reserved and unbuilt; the next free number is D-191), and the last ten lines of ops/operator-log.md. Open each new phase in plan mode.
 
