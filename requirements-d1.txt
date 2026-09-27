@@ -1,0 +1,13 @@
+# District 1 research cache — crypto history (Round 20, D-196). Shared core plus
+# pyarrow, the one dependency this package needs beyond requirements-core.txt: the
+# Round 20 charter requires the cache stored as zstd Parquet (unlike District 2's
+# gzipped CSV, chosen when nothing else needed a parquet engine — D2's
+# universe_loader.py docstring). Kept out of requirements-dev.txt so CI stays
+# D-031-light; districts/d1/cache.py's parquet calls are the only place this is
+# imported, and tests that need it skip via `pytest.importorskip("pyarrow")`
+# (the same pattern tests/cost_plumbing/test_fixture_end_to_end.py already uses).
+# A node that actually runs `python -m districts.d1.loader` installs this file.
+
+-r requirements-core.txt
+
+pyarrow>=15,<26
