@@ -40,6 +40,7 @@ on:
           - preflight
           - count-probe
           - snapshot
+          - install-units
       lines:
         description: "Line count for the *-log actions (digits only, max 1000)"
         type: string
