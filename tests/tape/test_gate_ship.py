@@ -130,6 +130,7 @@ def shell_gate(tmp_path):
     root = tmp_path / "tape"
     text = (REPO / "ops" / "actions-gate.sh").read_text()
     text = text.replace("cd /opt/commonwealth\n", f"cd {REPO}\n", 1)
+    text = text.replace('cd "${COMMONWEALTH_REPO:-/opt/commonwealth}"\n', f"cd {REPO}\n", 1)
     text = text.replace("tape_root=/opt/commonwealth/data/tape", f"tape_root={root}")
     text = text.replace("tape_py=/opt/commonwealth/.venv/bin/python", f"tape_py={sys.executable}")
     script = tmp_path / "gate.sh"

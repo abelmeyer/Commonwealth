@@ -77,7 +77,10 @@ def test_qc_reads_the_tape(monkeypatch, tmp_path):
     from cornucopia.qc import flows
     from cornucopia.qc.config import QCConfig
 
-    monkeypatch.setattr(flows.SlackAlerter, "send", lambda self, **kw: None)
+    monkeypatch.setattr(flows.SlackAlerter, "send", lambda self, *a, **kw: True)
+    # W14's guards (D-187) keep alert state on disk: keep it inside tmp_path.
+    monkeypatch.setenv("QC_ALERT_STATE_PATH", str(tmp_path / "health" / "alert_state.json"))
+    monkeypatch.setenv("QC_REPORT_DIR", str(tmp_path / "qc"))
     cfg = QCConfig(_env_file=None, d1_universe_path=universe, report_dir=tmp_path / "qc", window_hours=1)
     now = pd.Timestamp("2026-09-01 11:00", tz="UTC")
     report = flows.run_once(cfg, now=now)
