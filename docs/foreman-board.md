@@ -1,28 +1,50 @@
 ---
 title: Foreman board — Round 20
-updated: 2026-09-27T19:20Z
+updated: 2026-09-27T19:50Z
 ---
 
 # Foreman board (Round 20) — branch `claude/foreman-board`, never merged
 
-| Session / track | Branch | PR | State | Disposition |
-|---|---|---|---|---|
-| W14 · D-187 + guards | claude/w14-d187-guards | #175 | merged `8acd620` (D-187 folded) | archived (by planner) |
-| W15 · R2 guard | claude/w15-r2-budget | #176 | merged (planner) | archived |
-| W12 · historical export | claude/w12-tape-export | — | reviewing: ported to BudgetedR2, suites running | archived; foreman owns the branch |
-| W13 · Parquet recording | claude/w13-tape-format | — | reviewing: ported to BudgetedR2, suites running | archived; foreman owns the branch |
-| W16 · options data | claude/w16-options-data | — | reviewing (agent) | archived |
-| W17 · crypto data | claude/w17-crypto-data | — | reviewing (agent) | archived |
-| W18 · objectives + 6 branches | claude/w18-* | — | reviewing (agent); `familywise-on-dsr-returns` supersedes `dsr-returns` + `familywise-hook` | archived |
+All Round 20 worker sessions are **archived** (by the planner) — nothing bills idle. The foreman
+owns the branches now and merges them in order.
 
-All worker sessions are archived — nothing is billing idle.
+| Track | Branch | PR | State | Notes |
+|---|---|---|---|---|
+| W14 · D-187 + guards | w14-d187-guards | #175 | **merged** `8acd620` | D-187 folded |
+| W15 · R2 guard | w15-r2-budget | #176 | **merged** (planner) | D-194 |
+| W12 · historical export | w12-tape-export | #178 | CI re-running after a fix | ported to BudgetedR2; D-192 folded; fixed a pyarrow-less CI failure (`9b728de`) |
+| W13 · Parquet recording | w13-tape-format | — | local suites running; merged with W12+W14 | ported to BudgetedR2; D-193 folded; opens after #178 merges |
+| W18 · objectives | w18-objectives | #179 | CI running | docs only; stale branch pointers fixed |
+| W18 · mlflow-launchd | w18-mlflow-launchd | — | reviewed ✅, queued | D-201; foreman added `pkill` of a manual MLflow before bootstrap |
+| W18 · familywise-on-dsr-returns | w18-familywise-on-dsr-returns | — | reviewed ✅, queued | D-198 + D-199; supersedes `w18-dsr-returns`, `w18-familywise-hook` (not merged) |
+| W18 · testing-dsr-row | w18-testing-dsr-row | — | reviewed ✅, queued | D-202; labels fixed to "DSR then/today" |
+| W18 · d3-sweep-runner | w18-d3-sweep-runner | — | reviewed ✅, queued | D-203 |
+| W16 · options data | w16-options-data | — | reviewed ✅, queued | D-195; inbox snippet no longer reads raw `.env` |
+| W17 · crypto data | w17-crypto-data | — | reviewed ✅, queued | D-196; no live smoke possible from the sandbox |
+| W18 · kalshi-backfill-resume | w18-kalshi-backfill-resume | — | **HELD** — defects | see NEEDS PLANNER |
 
 ## Runner results
 
-(none yet)
+(none dispatched yet — the tape export waits for W12+W13 merged and the R2 secrets confirmed)
 
 ## NEEDS PLANNER
 
-- W12/W13 workflows now queue on concurrency group `r2` (D-194 §4 requires it), so they no longer
-  share droplet.yml's `droplet` queue. The foreman will not dispatch droplet.yml `pull` while a
-  tape-export / tape-ship run is live; the 01:15Z nightly tape-ship is the one to watch.
+1. **w18-kalshi-backfill-resume held (D-200), two blocking defects:** (a) `cornucopia/kalshi/backfill.py:514/520`
+   opens the same LMDB store twice in one process (`ArcticWriter` then `ArcticStore→ArcticReader`,
+   each `arcticdb.Arctic(uri)`); arcticdb 6.26 warns this is unsupported — build the resume reader
+   from the writer's Arctic instance. (b) `:467` ledgers a window even when markets failed and `:366`
+   refuses any overlapping window without `--force`, so the 2,682 failed KXBTC15M markets cannot be
+   resumed without `--force` — contradicts D-200. Minor: exit 64 if any one series refused. This is
+   `cornucopia/` (main-thread territory) and arguably moot once W13 retires ArcticDB — planner's call
+   whether to fix, re-scope onto the tape, or drop.
+2. **D-198 licence question:** CRSP-derived strategy returns would be stored in `verdicts.stats`
+   (Supabase) — confirm against D-142 before T-0007 is judged. Not a merge blocker (no D2 verdict
+   can run before then). Also `gamemaker/verdict.py:242` / `gauntlet.py:931` add a non-statistical
+   field (`dsr_returns`) — Gamemaker plumbing, no math changed; flagging per CLAUDE.md.
+3. **T-0008 grid (D-203 note):** the ±50% grid has 27 cells of which 9 are valid prices — registering
+   as-is spends 27 trials for 9 configurations; `settled_positions_below: 500` kill criterion is not
+   enforced anywhere. Decide before T-0008 is registered.
+4. **Concurrency:** tape-export / tape-ship now queue on group `r2` (D-194 §4), not `droplet`. The
+   foreman will not dispatch droplet `pull` while one runs; watch the 01:15Z nightly tape-ship.
+5. **W17:** Bybit/Kraken reachability was never smoke-tested (sandbox blocked). A home-node or
+   runner check is needed before relying on D1 funding data.
