@@ -70,6 +70,7 @@ from prosecutor.llm import LlmClient as ProsecutorLlmClient
 from prosecutor.prosecutor import Prosecutor, utc_now_iso
 from prosecutor.record import ProsecutorFiling
 
+from funnel import dsr_returns as dsr_returns_codec
 from funnel.attribution import run_after_verdict
 from funnel.disposition import (
     CryoPolicy,
@@ -511,6 +512,21 @@ class TributeFunnel:
                 tribute_id=tribute_id,
             )
         )
+        # D-198: the exact series the DSR gate scored, kept for the RULES §2
+        # standing re-check. Filed only when there is an honest one to keep.
+        gauntlet_keys: Tuple[str, ...] = ("gamemaker.verdict", "gamemaker.verdict.memo")
+        dsr_payload = dsr_returns_codec.encode(verdict)
+        if dsr_payload is not None:
+            artifacts.append(
+                Artifact(
+                    key=dsr_returns_codec.ARTIFACT_KEY,
+                    kind="json",
+                    stage=StageName.GAUNTLET,
+                    payload=dsr_payload,
+                    tribute_id=tribute_id,
+                )
+            )
+            gauntlet_keys += (dsr_returns_codec.ARTIFACT_KEY,)
         failed = [g.gate for g in verdict.failed_gates]
         stages.append(
             StageResult(
@@ -527,7 +543,7 @@ class TributeFunnel:
                     "failed_gates": failed,
                     "holdout": verdict.holdout_status,
                 },
-                artifact_keys=("gamemaker.verdict", "gamemaker.verdict.memo"),
+                artifact_keys=gauntlet_keys,
             )
         )
         return verdict
@@ -881,6 +897,14 @@ class TributeFunnel:
         # halted before the sweep) — never backfilled.
         try:
             stats["attribution"] = record.artifact("attribution").payload
+        except KeyError:
+            pass
+        # D-198: the judged returns series rides the same free-form stats
+        # blob, so flows/dsr_recheck_flow.py can recompute DSR at today's N.
+        try:
+            stats[dsr_returns_codec.STATS_KEY] = record.artifact(
+                dsr_returns_codec.ARTIFACT_KEY
+            ).payload
         except KeyError:
             pass
         return self.config.store.file_run(

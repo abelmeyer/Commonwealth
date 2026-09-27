@@ -91,8 +91,14 @@ def test_a_failing_attribution_leaves_the_gauntlet_stage_result_identical(tmp_pa
     assert broken_gauntlet.detail == clean_gauntlet.detail
     # The one field allowed to differ: the successful run filed one more
     # artifact under this stage than the broken one did.
-    assert clean_gauntlet.artifact_keys == ("gamemaker.verdict", "gamemaker.verdict.memo", "attribution")
-    assert broken_gauntlet.artifact_keys == ("gamemaker.verdict", "gamemaker.verdict.memo")
+    # ("gamemaker.dsr_returns" is the gauntlet's own D-198 artifact, filed
+    # before attribution runs — present on both runs alike.)
+    assert clean_gauntlet.artifact_keys == (
+        "gamemaker.verdict", "gamemaker.verdict.memo", "gamemaker.dsr_returns", "attribution"
+    )
+    assert broken_gauntlet.artifact_keys == (
+        "gamemaker.verdict", "gamemaker.verdict.memo", "gamemaker.dsr_returns"
+    )
 
 
 def test_a_failing_attribution_still_completes_the_run_and_files_no_attribution_artifact(tmp_path, monkeypatch):
