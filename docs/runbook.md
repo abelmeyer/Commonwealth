@@ -87,6 +87,70 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5000/health; curl -s h
 `403` with an empty body is AirPlay. A refused connection means MLflow is
 genuinely not running. `200` with JSON is MLflow, healthy.
 
+## MLflow as a launchd service (home node)
+
+**Why this exists, in plain terms.** The block above (`nohup python
+run_mlflow_server.py &`) works from an operator terminal, but it does NOT
+work if the home-node GitHub Actions runner (`ops/home-gate.sh`, D-190) ever
+tries to start MLflow itself: when a dispatched job ends, the runner kills
+everything that job spawned, nohup or not — that is how job sandboxing
+works, not a bug. MLflow being down is a stop condition (CLAUDE.md: "if
+MLflow is down, do not run experiments"), and it must be up before trial #1
+(T-0007), so it cannot depend on a human remembering to run the block above
+after every reboot. **launchd** is the supervisor macOS itself ships (the
+same role systemd plays on Linux servers): a small XML file (a "plist")
+describing a command, and macOS starts it at login and restarts it if it
+ever exits, independent of any terminal or Actions job. `ops/launchd/
+com.commonwealth.mlflow.plist` is that file, checked into the repo so it
+travels with the code; installing it is a one-time copy into
+`~/Library/LaunchAgents` (the folder macOS scans for per-user services).
+
+The plist cannot contain your real home directory path (property lists have
+no `~` expansion), so it uses the placeholder `__HOME__`; the install block
+below substitutes your actual `$HOME` with `sed` when it copies the file —
+the checked-in copy in the repo is never edited in place.
+
+Install and verify, on the **home node**:
+
+```bash
+cd ~/Commonwealth
+mkdir -p data ~/Library/LaunchAgents
+sed "s|__HOME__|$HOME|g" ops/launchd/com.commonwealth.mlflow.plist > ~/Library/LaunchAgents/com.commonwealth.mlflow.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.commonwealth.mlflow.plist
+sleep 5
+source .venv/bin/activate
+python tools/check_mlflow.py 2>&1 | tools/report.sh mlflow-launchd
+```
+
+Expected output: three `OK` lines ending in `global N = <count>`, then
+`REPORTED <timestamp>-mlflow-launchd.txt` from the report script (CLAUDE.md
+rule 11) — no screenshot or paste needed, the integrator reads the report
+off the `home-node-reports` branch.
+
+**The one line that can fail:** `launchctl bootstrap` refuses with "service
+already loaded" if this LaunchAgent was bootstrapped before (e.g. a retry
+after a plist edit). Unload it first, then repeat the block above:
+
+```bash
+launchctl bootout gui/$(id -u)/com.commonwealth.mlflow
+```
+
+Uninstall (stop MLflow being launchd-managed entirely), on the **home node**:
+
+```bash
+launchctl bootout gui/$(id -u)/com.commonwealth.mlflow
+rm ~/Library/LaunchAgents/com.commonwealth.mlflow.plist
+```
+
+Expected output: no output on success; `Could not find specified service`
+if it was already unloaded — harmless, it means this step is already done.
+
+**Proposed follow-up, not built here:** a read-only `mlflow-status` action on
+the home-node gate (`ops/home-gate.sh`) so the integrator can check the
+service from a dispatched job without an operator block — see D-201 in
+`docs/decisions-inbox/w18-mlflow-launchd.md` for the exact command and why
+it stays a proposal.
+
 ## Kalshi poller (D3)
 
 Self-test one cycle:
