@@ -1,0 +1,4 @@
+== recorder-stop  2026-09-27T05:57:56Z  Abels-MacBook-Air.local
+failed
+/dev/vda1        48G   48G   50M 100% /
+== end
