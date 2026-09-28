@@ -146,6 +146,9 @@ class FunnelConfig:
     #: the in-sample series and the verdict says so).
     refit_fold: Union[RefitFold, None, bool] = None
     store: Any = field(default_factory=NullStore)
+    #: D-207: where a licensed district's (D2's) DSR returns series is kept on
+    #: the home node. Gitignored ``data/`` by default; tests pass a tmp dir.
+    home_returns_root: Path = dsr_returns_codec.DEFAULT_HOME_ROOT
     clock: Clock = utc_now_iso
     extra_audit_context: Mapping[str, Any] = field(default_factory=dict)
 
@@ -217,7 +220,7 @@ class TributeFunnel:
 
         if halt is None:
             sweep = self._stage_sweep(stages, artifacts, tribute_id)
-            verdict = self._stage_gauntlet(sweep, stages, artifacts, tribute_id)
+            verdict = self._stage_gauntlet(sweep, stages, artifacts, tribute_id, district)
             self._file_attribution_report(sweep, stages, artifacts, tribute_id)
             self._file_family_wise_report(sweep, stages, artifacts, tribute_id)
             filing = self._stage_prosecution(
@@ -487,6 +490,7 @@ class TributeFunnel:
         stages: List[StageResult],
         artifacts: List[Artifact],
         tribute_id: str,
+        district: str,
     ) -> Verdict:
         refit = self.config.refit_fold
         if refit is False:
@@ -521,6 +525,17 @@ class TributeFunnel:
         # standing re-check. Filed only when there is an honest one to keep.
         gauntlet_keys: Tuple[str, ...] = ("gamemaker.verdict", "gamemaker.verdict.memo")
         dsr_payload = dsr_returns_codec.encode(verdict)
+        if dsr_payload is not None and dsr_returns_codec.data_stays_home(district):
+            # D-207: a licensed district's series stays on this machine. The
+            # artifact — and so the local record, verdicts.stats and anything
+            # downstream of either — carries only the values-free stub.
+            try:
+                dsr_payload = dsr_returns_codec.keep_at_home(
+                    dsr_payload, tribute_id=tribute_id, root=self.config.home_returns_root
+                )
+            except Exception as exc:  # noqa: BLE001 - never file the values instead
+                log.error("D-207: could not keep %s's returns series at home: %r", tribute_id, exc)
+                dsr_payload = dsr_returns_codec.home_stub(dsr_payload, write_error=repr(exc))
         if dsr_payload is not None:
             artifacts.append(
                 Artifact(

@@ -126,11 +126,18 @@ log = logging.getLogger("flows.dsr_recheck")
 class DsrRecheckFlowConfig(BaseSettings):
     """Runtime configuration for ``python -m flows.dsr_recheck_flow`` — same
     pydantic-settings pattern as ``flows.bench_flow.BenchFlowConfig``.
+
+    ``home_node`` (D-207): set ``DSR_RECHECK_HOME_NODE=true`` on the machine
+    that holds District 2's returns files. There a missing file is a real
+    fault (unreadable, fail-closed); elsewhere (the droplet) it is the
+    expected "returns held on the home node" report.
     """
 
     model_config = SettingsConfigDict(env_prefix="DSR_RECHECK_", env_file=".env", extra="ignore")
 
     slack_webhook_url: Optional[str] = Field(default=None)
+    home_node: bool = Field(default=False)
+    home_returns_root: Optional[str] = Field(default=None)
 
 DSR_RECHECK_LOOP = LoopMeta(
     name="dsr-standing-recheck",
@@ -164,6 +171,10 @@ PREDICATE_METRIC = "dsr_at_current_n"
 STATUS_CLEARS = "clears"  # recomputed DSR still >= PASS_BAR
 STATUS_DECAYED = "decayed"  # recomputed DSR < PASS_BAR; moved to cryo
 STATUS_UNREADABLE = "unreadable"  # N or returns could not be read/recomputed; fail-closed
+#: D-207: a licensed district's series lives on the home node and this machine
+#: is not it. Reported, not re-scored, and NOT a failed night — the re-check
+#: for that tribute runs where the file is.
+STATUS_HELD_AT_HOME = "held_on_home_node"
 STATUS_ERROR = "error"  # genuinely unexpected; makes run_once raise
 
 
@@ -225,6 +236,10 @@ class DsrRecheckResult:
         return tuple(o.tribute_id for o in self.outcomes if o.status == STATUS_UNREADABLE)
 
     @property
+    def held_at_home(self) -> "tuple[str, ...]":
+        return tuple(o.tribute_id for o in self.outcomes if o.status == STATUS_HELD_AT_HOME)
+
+    @property
     def failed(self) -> "tuple[str, ...]":
         return tuple(o.tribute_id for o in self.outcomes if o.status == STATUS_ERROR)
 
@@ -241,6 +256,11 @@ class DsrRecheckResult:
             f"{len(self.clears)} still clear, {len(self.decayed)} decayed "
             f"({len(self.frozen)} moved to cryo), {len(self.unreadable)} unreadable, "
             f"{len(self.failed)} failed"
+            + (
+                f", {len(self.held_at_home)} held on the home node"
+                if self.held_at_home
+                else ""
+            )
         )
 
     def render(self) -> str:
@@ -266,6 +286,7 @@ class DsrRecheckResult:
             "decayed": list(self.decayed),
             "frozen": list(self.frozen),
             "unreadable": list(self.unreadable),
+            "held_on_home_node": list(self.held_at_home),
             "failed": list(self.failed),
             "rows": [o.as_record() for o in self.outcomes],
             "rendered_report": self.render(),
@@ -384,6 +405,18 @@ def _recheck_one(
     returns = row.get("returns")
     detail = row.get("dsr_detail") or {}
     sr_variance = detail.get("sr_variance")
+
+    if returns is None and row.get("returns_held_at_home"):
+        return RecheckOutcome(
+            tribute_id,
+            STATUS_HELD_AT_HOME,
+            family=family,
+            district=district,
+            n_at_judgment=int(n_then),
+            dsr_at_judgment=float(dsr_then),
+            n_today=n_today,
+            detail="returns held on the home node — re-check runs there (D-207)",
+        )
 
     if returns is None or sr_variance is None:
         return RecheckOutcome(
@@ -578,6 +611,59 @@ def run_once(
     return result
 
 
+def judged_row(
+    tribute: "Mapping[str, Any]",
+    verdict: "Mapping[str, Any]",
+    stats: "Mapping[str, Any]",
+    *,
+    home_root: Any,
+    home_node: bool = False,
+) -> "dict[str, Any]":
+    """One :class:`~flows.contracts.JudgedTributeSource` row from a stored
+    tribute + verdict (``stats`` already JSON-decoded).
+
+    D-198: the series rides ``stats["dsr_returns"]`` and
+    ``funnel.dsr_returns.decode`` hands it back only when it re-scores to the
+    verdict's own DSR at the judgment-time N. D-207: for a licensed district
+    that key holds a values-free stub; the series is read from the home
+    node's file (sha256 checked against the stub, then the same decode). No
+    file on this machine means "held on the home node" — unless this machine
+    IS the home node, where a missing file is unreadable.
+    """
+    from funnel.dsr_returns import STATS_KEY, decode, is_home_stub, read_home
+
+    tribute_id = str(tribute.get("id") or verdict.get("tribute_id") or "")
+    dsr_detail: "Mapping[str, Any]" = {}
+    for gate in stats.get("gates") or ():
+        if isinstance(gate, Mapping) and gate.get("gate") == "dsr":
+            dsr_detail = gate.get("detail") or {}
+            break
+
+    payload = stats.get(STATS_KEY)
+    held_at_home = False
+    if is_home_stub(payload):
+        returns, why_not, missing = read_home(payload, tribute_id=tribute_id, root=home_root)
+        if missing and home_node:
+            why_not = (
+                "this is the home node and the returns file for this verdict is missing "
+                f"(expected under {home_root}/{tribute_id}/) — fail-closed"
+            )
+        held_at_home = missing and not home_node
+    else:
+        returns, why_not = decode(payload)
+    return {
+        "tribute_id": tribute_id,
+        "family": tribute.get("family"),
+        "district": tribute.get("district"),
+        "n_trials": verdict.get("n_trials"),
+        "dsr": verdict.get("dsr"),
+        "dsr_detail": dsr_detail,
+        "returns": returns,
+        "returns_note": why_not or None,
+        "returns_held_at_home": held_at_home,
+    }
+
+
 def default_dependencies(config: Optional[DsrRecheckFlowConfig] = None):  # pragma: no cover - exercised only against real infra
     """Production dependency bundle.
 
@@ -597,6 +683,9 @@ def default_dependencies(config: Optional[DsrRecheckFlowConfig] = None):  # prag
     from .artifacts import ArtifactStore
 
     config = config if config is not None else DsrRecheckFlowConfig()
+    from funnel.dsr_returns import DEFAULT_HOME_ROOT
+
+    home_root = config.home_returns_root or DEFAULT_HOME_ROOT
 
     class _CapitolJudgedTributeSource:
         """Reads judged tributes + their verdicts through
@@ -604,6 +693,8 @@ def default_dependencies(config: Optional[DsrRecheckFlowConfig] = None):  # prag
         the Capitol exporter. ``returns`` is the D-198 payload decoded by
         ``funnel.dsr_returns.decode`` — ``None`` (with ``returns_note``
         saying why) whenever it is absent or does not reproduce the verdict.
+        A District 2 verdict carries a values-free stub (D-207); see
+        :func:`judged_row`.
         """
 
         def judged_tributes(self):
@@ -636,28 +727,14 @@ def default_dependencies(config: Optional[DsrRecheckFlowConfig] = None):  # prag
                         stats = _json.loads(stats)
                     except ValueError:
                         stats = {}
-                dsr_detail = {}
-                for gate in stats.get("gates") or ():
-                    if isinstance(gate, dict) and gate.get("gate") == "dsr":
-                        dsr_detail = gate.get("detail") or {}
-                        break
-                # D-198: the funnel files the judged series under
-                # stats["dsr_returns"]; decode() hands it back only when it
-                # re-scores to the verdict's own DSR at the judgment-time N.
-                from funnel.dsr_returns import STATS_KEY, decode
-
-                returns, why_not = decode(stats.get(STATS_KEY))
                 rows.append(
-                    {
-                        "tribute_id": tribute_id,
-                        "family": tribute.get("family"),
-                        "district": tribute.get("district"),
-                        "n_trials": verdict.get("n_trials"),
-                        "dsr": verdict.get("dsr"),
-                        "dsr_detail": dsr_detail,
-                        "returns": returns,
-                        "returns_note": why_not or None,
-                    }
+                    judged_row(
+                        tribute,
+                        verdict,
+                        stats,
+                        home_root=home_root,
+                        home_node=bool(config.home_node),
+                    )
                 )
             return rows
 

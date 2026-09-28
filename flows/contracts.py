@@ -226,7 +226,10 @@ class JudgedTributeSource(Protocol):
     ``verdicts.stats``). ``returns`` is the per-period returns series the DSR
     gate scored (persisted since D-198 under ``verdicts.stats.dsr_returns``),
     or ``None``; an optional ``returns_note`` says why it is ``None`` and is
-    reported verbatim, never guessed around.
+    reported verbatim, never guessed around. ``returns_held_at_home`` (D-207)
+    is True when the verdict carries only a home-node-local stub and this
+    machine does not hold the file: the tribute is reported as held on the
+    home node, not as unreadable.
     """
 
     def judged_tributes(self) -> "Iterable[Mapping[str, Any]]": ...
