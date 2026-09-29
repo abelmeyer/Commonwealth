@@ -197,6 +197,43 @@ integrator's runner) before anyone relies on it operationally.
   actually trade (Kraken) — it adds a second, coarser, less-attributable copy of
   data we can already get better. Not worth the build.
 
+### London Strategic Edge (LSE) — 1-second candles + raw tick tape, via the `lse-data` SDK
+
+* **Contents.** 1-second (through 1-month) candles and a raw top-of-book tick
+  tape for 58 crypto instruments, via the vendor's own SDK (`lse-data`,
+  imported as `lse`), key-authenticated (D-134's probe key already works).
+  Wired this track: `districts/d1/lse_source.py` (bars + optional ticks),
+  `districts/d1/lse_client.py` (the retry/backoff wrapper).
+* **History depth.** Documented back to 2017-08-17 for crypto; whether
+  1-second candles actually reach that far back or only a trailing window is
+  **UNVERIFIED THIS SESSION** (the site's own backtester page hints
+  "intraday resolutions from 1 minute" — docs/lse-site-map-2026-09-07.md).
+* **Cost.** Free tier, one key shared across REST + WebSocket + exports;
+  allowance size UNVERIFIED (D-134).
+* **Licence for research use.** Own research, trading and model training,
+  commercial use included; **no redistribution** — no LSE row anywhere in
+  this repo, loaders write through the cache only (docs/lse-site-map-
+  2026-09-07.md, "Licence, allowance, fragility").
+* **US person can TRADE here?** N/A — LSE is a data vendor, not an exchange.
+* **Venue attribution.** **FAIL** (D-134): LSE's crypto catalog carries no
+  exchange field. Every row this track writes carries `venue="lse"`, never
+  `"kraken"`; `tools/lse_venue_check.py` (C23) is the one thing that can
+  change that determination, per-symbol per-day, and only after a MATCH.
+* **Reachability from the home node.** UNVERIFIED THIS SESSION for the
+  `candles()`/`history()` call shape this track assumes (see
+  `lse_source.py`'s module docstring); the probe key itself already answers
+  other SDK calls successfully (D-134), so basic reachability is not in
+  doubt — only this exact call's keyword contract is.
+* **Size, measured.** ~1.85 GB/symbol-year of 1-second bars (zstd Parquet,
+  measured against a synthetic fixture; see D-209). The full BTC+ETH+SOL
+  2017→2026 history does not fit the research cache's 5 GB/source cap by
+  roughly 9x — pull a bounded window, not "all of it". See D-209 and
+  `docs/runbook.md`'s "London Strategic Edge's 1-second crypto candles"
+  section for the exact numbers and the smoke-test block.
+* **Wire now?** **Yes, code done — verify the SDK call shape first** (the
+  smoke test in `docs/runbook.md`), then run C23 before treating any of it
+  as Kraken-equivalent.
+
 ### WRDS — does Duke's package carry a crypto library?
 
 **Short answer: unknown, and cheap to find out.** `tools/check_wrds_access.py`
@@ -240,6 +277,7 @@ turns up, that is itself the answer, and the REST sources above stand as-is.
 | Binance (`data.binance.vision` + REST) | Yes | No (D-006) | **No** — measured 451 (D-032) | No |
 | Bybit (funding + klines REST) | Yes | No (D-006) | UNVERIFIED THIS SESSION | **Yes, code done — verify reachability first** |
 | OKX (funding + klines REST) | Yes | UNVERIFIED THIS SESSION | UNVERIFIED THIS SESSION | No |
+| London Strategic Edge (1s candles + ticks, SDK) | Yes (unattributed until C23 MATCH) | N/A — data vendor | Yes, key already works (D-134); exact call shape UNVERIFIED | **Yes, code done — verify call shape, then run C23** |
 | CoinGecko / CryptoCompare | Yes (coarse) | N/A | UNVERIFIED THIS SESSION | No |
 | WRDS crypto library | Unknown — check `data/wrds/inventory.txt` | N/A (WRDS is research-only, D-142) | N/A | No (nothing to wire until the check answers) |
 

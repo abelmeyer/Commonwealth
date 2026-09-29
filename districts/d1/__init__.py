@@ -22,6 +22,12 @@ Public surface:
 * ``funding_source`` -- Bybit perpetual funding-rate history, research-only
   (D-006); reachability from the home node is UNVERIFIED by this track, see
   ``docs/data-sources-crypto.md``.
+* ``lse_client`` / ``lse_source`` -- London Strategic Edge 1-second candles
+  (and, optionally, the raw tick tape) for crypto, via the ``lse-data`` SDK,
+  chunked by day, resumable (Round 20 charter, W20; D-134, D-191, D-209). Not
+  attributed to any venue (LSE's crypto tape carries no venue field, D-134) --
+  see ``tools/lse_venue_check.py`` for the check that decides whether it is
+  usable as a stand-in for Kraken.
 * ``loader`` -- the CLI that ties a source to the cache
   (``python -m districts.d1.loader --help``).
 
