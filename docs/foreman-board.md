@@ -1,6 +1,6 @@
 ---
 title: Foreman board — Round 20
-updated: 2026-09-27T23:30Z
+updated: 2026-09-29T22:02Z
 ---
 
 # Foreman board (Round 20) — branch `claude/foreman-board`, never merged
@@ -31,7 +31,7 @@ owns the branches now and merges them in order.
 
 - **D-207 has no implementer named.** D2 `dsr_returns` → gitignored home-node file, stripped from Supabase, must land before T-0007's verdict. `funnel/`/`gamemaker/` work — planner to charter (or assign to the foreman).
 
-00. **Hosted GitHub Actions stopped starting jobs at 20:22Z.** Every job of #183's CI failed ~2 s after
+00. **Hosted GitHub Actions stopped starting jobs at 2026-09-27 20:22Z; still failing 2026-09-29 22:02Z after the operator's billing fix. Self-hosted home runner OK (21:00Z run succeeded) → hosted-runner billing specifically.** Queue: #184 → #185 (W19 D-207) → #183 → #180 → d3-sweep → W16 → W17 → backfill → W17 venue probe. Every job of #183's CI failed ~2 s after
     start with no steps, no logs (404), empty annotation — twice (one re-run spent). #182 was green on
     hosted runners at 20:20Z. Most likely the private repo's Actions minutes / spending limit is
     exhausted (Settings → Billing → Actions) — the operator's to check. Until CI runs, nothing merges.
