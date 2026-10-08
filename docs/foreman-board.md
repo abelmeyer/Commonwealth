@@ -1,65 +1,50 @@
 ---
 title: Foreman board — Round 20
-updated: 2026-09-29T22:02Z
+updated: 2026-10-08T06:10Z
 ---
 
-# Foreman board (Round 20) — branch `claude/foreman-board`, never merged
+# Foreman board (Round 20): branch `claude/foreman-board`, never merged
 
-All Round 20 worker sessions are **archived** (by the planner) — nothing bills idle. The foreman
-owns the branches now and merges them in order.
+All Round 20 worker sessions are **archived** (by the planner), so no idle session is billing. The foreman
+owns the branches now and merges them serially. Each fold appends to the end of DECISIONS.md, so each
+branch is merged with main after the previous one lands, keeping main's block first.
+
+Hosted GitHub Actions came back at about 2026-10-08 04:37Z after the billing fix. CI takes about 15 min per PR,
+because pyarrow in core makes the tape and calibration tests run.
 
 | Track | Branch | PR | State | Notes |
 |---|---|---|---|---|
-| W14 · D-187 + guards | w14-d187-guards | #175 | **merged** `8acd620` | D-187 folded |
-| W15 · R2 guard | w15-r2-budget | #176 | **merged** (planner) | D-194 |
-| W12 · historical export | w12-tape-export | #178 | **merged** `69109d8` | ported to BudgetedR2; D-192 folded |
-| W13 · Parquet recording | w13-tape-format | #180 | D-206 implemented (`2324b4a`), waiting on hosted CI | planner chose tolerance (D-206, PR #184) |
-| W18 · objectives | w18-objectives | #179 | **merged** `11f9dc5` | docs only |
-| W18 · mlflow-launchd | w18-mlflow-launchd | #181 | **merged** `6ad7741` | D-201; foreman added `pkill` of a manual MLflow before bootstrap |
-| W18 · familywise-on-dsr-returns | w18-familywise-on-dsr-returns | #182 | **merged** `535fb51` | D-198 + D-199; supersedes `w18-dsr-returns`, `w18-familywise-hook` (not merged) |
-| W18 · testing-dsr-row | w18-testing-dsr-row | #183 | **BLOCKED — hosted CI will not start** | D-202; labels fixed to "DSR then/today" |
-| W18 · d3-sweep-runner | w18-d3-sweep-runner | — | reviewed ✅, queued | D-203 |
-| W16 · options data | w16-options-data | — | reviewed ✅, queued | D-195; inbox snippet no longer reads raw `.env` |
-| W17 · crypto data | w17-crypto-data | — | reviewed ✅, queued | D-196; no live smoke possible from the sandbox |
-| W18 · kalshi-backfill-resume | w18-kalshi-backfill-resume | — | D-208 fix pushed; PR after the queue | one Arctic per URI; resume retries failed markets w/o --force; exit 64 only if nothing ran |
+| Planner · D-206–D-208 | keen-gauss-qxi8pt | #184 | **merged** `1af6022` | decisions only |
+| W18 · testing-dsr-row | w18-testing-dsr-row | #183 | **merged** `8f7006a` | D-202 |
+| W19 · D-207 local returns | w19-d207-local-returns | #185 | **merged** `1300b8e` | D2 DSR returns stay on the home node |
+| W13 · Parquet recording | w13-tape-format | #180 | **merged** `bb76836` | D-206 tolerance implemented |
+| W18 · d3-sweep-runner | w18-d3-sweep-runner | #187 | **merged** `04737aa` | D-203 |
+| W16 · options data | w16-options-data | #188 | CI running, head `b789b17` | D-195 folded |
+| W17 · crypto data | w17-crypto-data | — | ready locally (`rv-w17`), next | D-196 folded; foreman fixed two bugs (below) |
+| W18 · kalshi-backfill-resume | w18-kalshi-backfill-resume | — | ready locally (`rv-kalshi-backfill-resume`) | D-200 + D-208 fixes; folded |
+| W20 · LSE 1-second crypto | w20-lse-1s-crypto | #186 | reviewed; merges after W17 | D-209; foreman masks the LSE key in a retry warning (`67a701d`, local) |
+| Foreman · runner probes | — | — | after the queue | home-gate `venues-check` (Kraken/Bybit reachability) + W16's `optionmetrics-check` |
+| Earlier | w12, w14, w15, objectives, mlflow-launchd, familywise | #175–#182 | **merged** | |
+
+## Foreman fixes to W17, made at merge time
+
+1. `ResearchCache.write` counted the new file twice against the 5 GB cap, because it measured the
+   cache after writing the temp file into the same folder. That made the cap refuse writes that would fit.
+   It now measures the cache first. Test: `test_cap_counts_the_new_file_once`.
+2. Kraken's OHLC endpoint serves only about 720 recent bars, whatever `since` says. So "years of 1-minute bars"
+   cannot be fetched that way, and the cache would have stepped its resume point over the gap for good.
+   `fetch_bars` now refuses with `KrakenOHLCDepthExceeded` before writing anything. Older bars must come from
+   trades or Kraken's archive files, which are not built yet.
 
 ## Runner results
 
-(none dispatched yet — the tape export waits for W12+W13 merged and the R2 secrets confirmed)
+(none dispatched yet. The tape export waits for the R2 secrets.)
 
 ## NEEDS PLANNER
 
-- **D-207 has no implementer named.** D2 `dsr_returns` → gitignored home-node file, stripped from Supabase, must land before T-0007's verdict. `funnel/`/`gamemaker/` work — planner to charter (or assign to the foreman).
-
-00. **Hosted GitHub Actions stopped starting jobs at 2026-09-27 20:22Z; still failing 2026-09-29 22:02Z after the operator's billing fix. Self-hosted home runner OK (21:00Z run succeeded) → hosted-runner billing specifically.** Queue: #184 → #185 (W19 D-207) → #183 → #180 → d3-sweep → W16 → W17 → backfill → W17 venue probe. Every job of #183's CI failed ~2 s after
-    start with no steps, no logs (404), empty annotation — twice (one re-run spent). #182 was green on
-    hosted runners at 20:20Z. Most likely the private repo's Actions minutes / spending limit is
-    exhausted (Settings → Billing → Actions) — the operator's to check. Until CI runs, nothing merges.
-    Self-hosted home-node runner is unaffected; droplet.yml / tape-* run on hosted runners and are too.
-
-0. **#180 (W13) blocked on RULES Amendment 4 reproducibility tests.** Adding pyarrow to
-   `requirements-core.txt` makes CI run `tests/calibration/` for the first time; two byte-identical
-   tests fail on CI's CPU (SOL-USD `sigma_daily` 0.05916955170080133 vs shipped …071 — FP reduction
-   order; same numpy/pandas/pyarrow versions pass locally). Options on the PR comment: (a) tolerance
-   + DECISIONS entry, (b) order-independent reduction + re-ship defaults, (c) pyarrow out of core,
-   installed only for tape/lookahead CI. Planner's call; everything else in W13 is green.
-
-1. **w18-kalshi-backfill-resume held (D-200), two blocking defects:** (a) `cornucopia/kalshi/backfill.py:514/520`
-   opens the same LMDB store twice in one process (`ArcticWriter` then `ArcticStore→ArcticReader`,
-   each `arcticdb.Arctic(uri)`); arcticdb 6.26 warns this is unsupported — build the resume reader
-   from the writer's Arctic instance. (b) `:467` ledgers a window even when markets failed and `:366`
-   refuses any overlapping window without `--force`, so the 2,682 failed KXBTC15M markets cannot be
-   resumed without `--force` — contradicts D-200. Minor: exit 64 if any one series refused. This is
-   `cornucopia/` (main-thread territory) and arguably moot once W13 retires ArcticDB — planner's call
-   whether to fix, re-scope onto the tape, or drop.
-2. **D-198 licence question:** CRSP-derived strategy returns would be stored in `verdicts.stats`
-   (Supabase) — confirm against D-142 before T-0007 is judged. Not a merge blocker (no D2 verdict
-   can run before then). Also `gamemaker/verdict.py:242` / `gauntlet.py:931` add a non-statistical
-   field (`dsr_returns`) — Gamemaker plumbing, no math changed; flagging per CLAUDE.md.
-3. **T-0008 grid (D-203 note):** the ±50% grid has 27 cells of which 9 are valid prices — registering
-   as-is spends 27 trials for 9 configurations; `settled_positions_below: 500` kill criterion is not
-   enforced anywhere. Decide before T-0008 is registered.
-4. **Concurrency:** tape-export / tape-ship now queue on group `r2` (D-194 §4), not `droplet`. The
-   foreman will not dispatch droplet `pull` while one runs; watch the 01:15Z nightly tape-ship.
-5. **W17:** Bybit/Kraken reachability was never smoke-tested (sandbox blocked). A home-node or
-   runner check is needed before relying on D1 funding data.
+- **T-0008 grid (D-203 note):** the ±50% grid has 27 cells, of which only 9 are valid prices. Registering it as-is
+  spends 27 trials on 9 configurations, and the `settled_positions_below: 500` kill criterion is reported but not
+  enforced. This waits for T-0008's registration, which is the operator's step.
+- **R2 secrets** are still missing, so the tape export stays blocked (planner/operator).
+- **W17/W20 follow-up:** Kraken 1-minute history older than about 12 hours needs a trades-to-bars builder or
+  the OHLCVT archive loader. Neither is chartered yet.
