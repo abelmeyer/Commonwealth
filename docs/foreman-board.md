@@ -1,6 +1,6 @@
 ---
 title: Foreman board — Round 20
-updated: 2026-10-08T08:02Z
+updated: 2026-10-08T10:03Z
 ---
 
 # Foreman board (Round 20): branch `claude/foreman-board`, never merged
@@ -44,7 +44,7 @@ because pyarrow in core makes the tape and calibration tests run.
   - Deribit time: OK.
   - **Bybit time and funding: FAIL, HTTP 403.** The message: "The Amazon CloudFront distribution is configured to block access from your country".
   - Bybit blocks the US home node, the same way Binance did (D-032). W17's funding-rate source cannot run from here.
-- 2026-10-08 08:00Z home `pull` (run 37746863948) dispatched to bring the home node to `7ad995d`.
+- 2026-10-08 home `pull` (run 37746863948): dispatched 08:00Z, ran 08:37Z. **OK**: the home node is now at `7ad995d`, current main.
 - The tape export waits for the R2 secrets.
 
 ## NEEDS PLANNER
