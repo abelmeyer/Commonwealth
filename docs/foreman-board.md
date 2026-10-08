@@ -1,6 +1,6 @@
 ---
 title: Foreman board — Round 20
-updated: 2026-10-08T07:30Z
+updated: 2026-10-08T08:02Z
 ---
 
 # Foreman board (Round 20): branch `claude/foreman-board`, never merged
@@ -23,7 +23,7 @@ because pyarrow in core makes the tape and calibration tests run.
 | W17 · crypto data | w17-crypto-data | #189 | **merged** `f6e1f5e` | D-196; foreman fixed two bugs (below) |
 | W18 · kalshi-backfill-resume | w18-kalshi-backfill-resume | #191 | **merged** `04249f8` | D-200 + D-208; foreman fixed a py3.9-only test collection error (`0313157`) |
 | W20 · LSE 1-second crypto | w20-lse-1s-crypto | #186 | **merged** `7ad995d` | D-209; foreman masks the LSE key in a retry warning (`67a701d`) |
-| Foreman · venues-check | foreman-venues-check | #190 | **merged** `40cde97` | read-only Kraken/Bybit/Deribit reachability; `venues-check` run 37742721826 queued |
+| Foreman · venues-check | foreman-venues-check | #190 | **merged** `40cde97` | read-only Kraken/Bybit/Deribit reachability; ran 07:38Z: Kraken OK, Deribit OK, **Bybit geo-blocked (403)** |
 | Earlier | w12, w14, w15, objectives, mlflow-launchd, familywise | #175–#182 | **merged** | |
 
 ## Foreman fixes to W17, made at merge time
@@ -39,7 +39,12 @@ because pyarrow in core makes the tape and calibration tests run.
 ## Runner results
 
 - 2026-10-08 home `pull` (run 37738447059): dispatched 06:35Z, ran 06:59Z after the runner came back. **OK**: the home node is now at `40cde97`.
-- 2026-10-08 07:20Z home `venues-check` (run 37742721826): dispatched. Still queued at 07:28Z because the runner went offline again.
+- 2026-10-08 home `venues-check` (run 37742721826): ran 07:38Z.
+  - Kraken time and OHLC: OK (HTTP 200, about 300 ms).
+  - Deribit time: OK.
+  - **Bybit time and funding: FAIL, HTTP 403.** The message: "The Amazon CloudFront distribution is configured to block access from your country".
+  - Bybit blocks the US home node, the same way Binance did (D-032). W17's funding-rate source cannot run from here.
+- 2026-10-08 08:00Z home `pull` (run 37746863948) dispatched to bring the home node to `7ad995d`.
 - The tape export waits for the R2 secrets.
 
 ## NEEDS PLANNER
@@ -51,3 +56,4 @@ because pyarrow in core makes the tape and calibration tests run.
 - **W17/W20 follow-up:** Kraken 1-minute history older than about 12 hours needs a trades-to-bars builder or
   the OHLCVT archive loader. Neither is chartered yet.
 - **Runner actions that need a key from `.env`:** W16's `optionmetrics-check` (needs `WRDS_USERNAME`) and W20's LSE one-day smoke test (needs `LSE_API_KEY`). `ops/home-gate.sh` must never read `.env` (D-190, enforced by a test). How the runner gets these is the planner's call.
+- **Funding-rate source for H1 (D-196 choice 2 falls through):** Bybit is geo-blocked from the home node (403, 2026-10-08), and Binance already was (D-032). W17's `funding_source.py` cannot pull from here. A candidate the planner could weigh: Deribit is reachable and publishes perpetual funding history. It is not built or chosen; it is research-only either way.
