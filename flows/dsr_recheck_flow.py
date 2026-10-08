@@ -24,7 +24,11 @@ line of this module: ``funnel.store.SupabaseArtifactStore`` writes
 statistics) into ``public.verdicts.stats``, and
 ``capitol.export.readers.CapitolReader.verdicts()`` (the same reader the
 Capitol exporter uses, per this track's charter) reads exactly that back.
-**Nowhere in this repository is the raw returns series persisted.** So this
+**Until D-198 nowhere in this repository was the raw returns series
+persisted.** (Since D-198 the funnel files it under ``stats["dsr_returns"]``
+through ``funnel/dsr_returns.py``, and the production source below decodes it —
+fail-closed: a payload that does not re-score to its own verdict is reported
+unreadable. Tributes judged before D-198 stay unreadable.) So this
 module's :class:`~flows.contracts.JudgedTributeSource` carries an optional
 ``returns`` field precisely so its logic is real and testable (the fixture
 tests supply a genuine returns series and this module calls the genuine
@@ -391,9 +395,8 @@ def _recheck_one(
             dsr_at_judgment=float(dsr_then),
             n_today=n_today,
             detail=(
-                "per-period returns are not persisted for this tribute (funnel/store.py "
-                "stores only the DSR gate's summary statistics — see this module's "
-                "docstring); DSR cannot be recomputed and is reported, not re-scored"
+                (row.get("returns_note") or "per-period returns are not available for this tribute")
+                + "; DSR cannot be recomputed and is reported, not re-scored"
             ),
         )
 
@@ -598,9 +601,9 @@ def default_dependencies(config: Optional[DsrRecheckFlowConfig] = None):  # prag
     class _CapitolJudgedTributeSource:
         """Reads judged tributes + their verdicts through
         ``capitol.export.readers.CapitolReader`` — one source of truth with
-        the Capitol exporter. ``returns`` is never populated: see this
-        module's docstring for why nothing in this repository persists a
-        tribute's raw per-period returns series.
+        the Capitol exporter. ``returns`` is the D-198 payload decoded by
+        ``funnel.dsr_returns.decode`` — ``None`` (with ``returns_note``
+        saying why) whenever it is absent or does not reproduce the verdict.
         """
 
         def judged_tributes(self):
@@ -638,6 +641,12 @@ def default_dependencies(config: Optional[DsrRecheckFlowConfig] = None):  # prag
                     if isinstance(gate, dict) and gate.get("gate") == "dsr":
                         dsr_detail = gate.get("detail") or {}
                         break
+                # D-198: the funnel files the judged series under
+                # stats["dsr_returns"]; decode() hands it back only when it
+                # re-scores to the verdict's own DSR at the judgment-time N.
+                from funnel.dsr_returns import STATS_KEY, decode
+
+                returns, why_not = decode(stats.get(STATS_KEY))
                 rows.append(
                     {
                         "tribute_id": tribute_id,
@@ -646,7 +655,8 @@ def default_dependencies(config: Optional[DsrRecheckFlowConfig] = None):  # prag
                         "n_trials": verdict.get("n_trials"),
                         "dsr": verdict.get("dsr"),
                         "dsr_detail": dsr_detail,
-                        "returns": None,  # not persisted anywhere readable — see module docstring
+                        "returns": returns,
+                        "returns_note": why_not or None,
                     }
                 )
             return rows

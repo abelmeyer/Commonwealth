@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LaunchAgent for the MLflow trial counter (SPEC §3, §16; CLAUDE.md hard
+  safety invariant: "if MLflow is down, do not run experiments").
+
+  The self-hosted GitHub Actions runner on the home node kills any process
+  still running under a job's cgroup when the job ends (D-190), so a gate
+  action cannot nohup a long-lived MLflow server the way an operator
+  terminal could — the process dies the moment the dispatched job returns.
+  A launchd user agent is a supervisor outside that job's process tree: it
+  starts MLflow at login (RunAtLoad) and restarts it if it ever exits
+  (KeepAlive), independent of any Actions job.
+
+  Plists cannot expand `~`, so every path below uses the literal placeholder
+  `__HOME__`, substituted with `sed` at install time (see docs/runbook.md,
+  "MLflow as a launchd service (home node)"). Do not hardcode a real home
+  directory in this file — it is checked into the repo and must stay
+  portable across machines.
+
+  Entry point: run_mlflow_server.py (repo root) — the same script the
+  runbook's manual "Start MLflow" block already runs, so the backend store
+  (sqlite at data/mlflow/mlflow.db), artifact root (data/mlflow/artifacts)
+  and default port (5000) are unchanged; nothing new is invented here.
+  MLFLOW_SERVER_HOST is pinned to 127.0.0.1 explicitly (defense in depth
+  alongside the script's own default) — OSS MLflow ships no
+  authentication, so it must never listen on a routable interface.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.commonwealth.mlflow</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>__HOME__/Commonwealth/.venv/bin/python</string>
+        <string>__HOME__/Commonwealth/run_mlflow_server.py</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>__HOME__/Commonwealth</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>MLFLOW_SERVER_HOST</key>
+        <string>127.0.0.1</string>
+        <key>MLFLOW_SERVER_PORT</key>
+        <string>5000</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>__HOME__/Commonwealth/data/mlflow.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Commonwealth/data/mlflow.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>
