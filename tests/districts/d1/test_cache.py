@@ -94,6 +94,16 @@ def test_cap_refusal_never_evicts_prior_data(tmp_path):
     assert not cache.feed_path(S.CHANNEL_D1_SPOT_BARS, "kraken", "ETH-USD").is_file()
 
 
+def test_cap_counts_the_new_file_once(tmp_path):
+    """Rewriting a feed at exactly the cap fits: the temp file is not double-counted."""
+    cache = ResearchCache(source="kraken", root=tmp_path, cap_bytes=10_000_000)
+    frame = _bars(["2023-01-01T00:01:00"])
+    path = cache.write(S.CHANNEL_D1_SPOT_BARS, "kraken", "BTC-USD", frame)
+    cache.cap_bytes = path.stat().st_size
+    cache.write(S.CHANNEL_D1_SPOT_BARS, "kraken", "BTC-USD", frame)
+    assert source_bytes("kraken", tmp_path) == cache.cap_bytes
+
+
 def test_cap_is_per_source_not_global(tmp_path):
     kraken_cache = ResearchCache(source="kraken", root=tmp_path, cap_bytes=10_000_000)
     kraken_cache.write(S.CHANNEL_D1_SPOT_BARS, "kraken", "BTC-USD", _bars(["2023-01-01T00:01:00"]))

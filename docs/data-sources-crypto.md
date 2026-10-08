@@ -54,8 +54,10 @@ integrator's runner) before anyone relies on it operationally.
   static download with its own licence page to re-check, not a stable API contract.
 * **History depth.** OHLC REST: Kraken's own documentation caps each call at
   roughly the most recent ~720 intervals regardless of `since` — a real venue
-  limit, so building years of 1-minute history means many small paginated calls,
-  which is exactly what `districts/d1/kraken_source.py` does. Trades REST: paginated
+  limit that paging cannot get around: older 1-minute history comes from the
+  Trades channel or the downloadable OHLCVT archive. `fetch_bars` refuses
+  (`KrakenOHLCDepthExceeded`) a window older than the endpoint serves, rather
+  than caching recent bars and moving the resume cursor past the gap. Trades REST: paginated
   by a nanosecond `since` cursor, no documented depth limit for spot (Kraken has
   offered spot trade history back to the pair's listing date in the past).
 * **Cost.** Free, no key, no application required.
