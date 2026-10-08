@@ -110,6 +110,33 @@ var CAPITOL_RULES = {
     "open": {"tone": "warn", "label": "OPEN"},
     "closed": {"tone": "ok", "label": "CLOSED"}
   },
+  "dsr_status": {
+    "clears": {
+      "tone": "ok",
+      "label": "CLEARS",
+      "plain": "recomputed against today's N, this tribute's DSR is still at or above the 0.80 bar"
+    },
+    "decayed": {
+      "tone": "bad",
+      "label": "DECAYED",
+      "plain": "recomputed against today's N, this tribute's DSR has fallen below the 0.80 bar"
+    },
+    "unreadable": {
+      "tone": "unavailable",
+      "label": "UNREADABLE",
+      "plain": "N or this tribute's returns could not be read, so it was not re-scored — never waved through, never frozen on a guess"
+    },
+    "error": {
+      "tone": "bad",
+      "label": "ERROR",
+      "plain": "the nightly re-check hit an unexpected error scoring this tribute"
+    },
+    "unknown": {
+      "tone": "unavailable",
+      "label": "UNKNOWN STATUS",
+      "plain": "this status is not one the site knows how to explain; treat it as unread"
+    }
+  },
   "d012_gate": {
     "threshold_usd": 100,
     "months_required": 3,
@@ -152,7 +179,8 @@ var CAPITOL_RULES = {
     "walk-forward": "at each decision point the comparison sees only what was knowable then, and is scored on the period after — never on data it has already seen.",
     "dynamic-vs-static counterfactual": "the mandatory comparison of the real, regime-aware allocator against a static equal-risk baseline that never sees a regime label. If the dynamic one adds nothing, that is the finding, and it ships.",
     "factor attribution": "how much of a tribute's return moves with known, priced exposures (market, size, momentum, carry) versus genuinely unexplained — a report filed after the verdict, never an input to it.",
-    "repackaged beta": "a return dominated by known factor exposures rather than by anything the strategy itself found — reported when R² against the named factors is high, whatever the headline return looks like."
+    "repackaged beta": "a return dominated by known factor exposures rather than by anything the strategy itself found — reported when R² against the named factors is high, whatever the headline return looks like.",
+    "standing DSR re-check": "RULES §2's DSR bar is never checked just once — the bar rises with every new trial in the same family, so a pass is re-checked nightly rather than being permanent."
   },
   "empty_frames": {
     "trading": {
