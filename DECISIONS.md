@@ -4616,3 +4616,204 @@ pandas: an hour of Kalshi books is the largest thing the 1 GB droplet holds at o
 rolls their spool, so a day still closes when nothing writes after midnight.
 
 Integrator note (foreman, 2026-09-27, at merge): W13 was written before D-194's guard existed. Before merging, `cornucopia/tape/ship.py` lost its private boto3 `R2Store`, so nothing under `cornucopia/` holds an R2 client. The runner's bucket is now `tools/tape_ship.BudgetedStore`, a thin adapter over `tools/r2_budget.BudgetedR2`, closed in a `finally` so the budget ledger is written. `tape-ship.yml` moved to concurrency group `r2` and installs `requirements-r2.txt`. It therefore no longer shares droplet.yml's `droplet` queue: droplet `pull` is not dispatched during the 01:15Z run. Merged together with W12 (D-192) and W14 (D-187): QC health runs W14's guards and de-duplicated alerts over `build_reader`.
+
+**D-195 · 2026-09-27 · Options Lab gets two new research data sources —
+OptionMetrics IvyDB US via the existing WRDS account, and Deribit's public
+trade/DVOL history — both additive, both on-demand and capped, neither able
+to trade a cent.**
+
+Context: Round 20's amendment (D-194, operator: "wire in all crypto / options
+data that we can use, for research or trading") split into three tracks; this
+one (W16) owns options. The honest inventory is `docs/data-sources-options.md`
+— summarized here: OptionMetrics rides District 2's existing Duke/WRDS
+academic licence at $0 marginal cost, US-listed equity/index options since
+1996, research-only by licence regardless of citizenship; Deribit's public API
+is $0 and needs no account, options since ~2016 plus a DVOL implied-vol index
+history since 2021-04-01, and is research-only **because the United States is
+one of Deribit's Restricted Jurisdictions** — a US person cannot trade there,
+full stop, so nothing in this track's Deribit code can place an order even in
+principle. CBOE's free VIX/VVIX/SKEW index levels and the already-adopted
+London Strategic Edge archive (D-129) are inventoried but not wired this
+round — neither is named in the charter's build list, and re-litigating
+D-129's own gate (Lane C11) is not this track's to decide.
+
+**Choice 1 — OptionMetrics' table names are unverified, and the module says
+so out loud rather than pretending otherwise.** This worker session has no
+WRDS credentials (the charter is explicit: build against fixtures). CRSP's
+`wrds_source.py` had the advantage of a live probe (`docs/wrds.md`,
+2026-09-12: `crsp.dsf` read, row count confirmed) before it was written;
+`districts/d2/optionmetrics.py` does not have that yet. Options considered:
+(a) wait for the operator to run a probe before writing any code — rejected,
+the charter explicitly asks for a build against fixtures, and a correctly-
+shaped loader with unverified table names is strictly more useful than no
+loader; (b) write the loader against OptionMetrics' standard published WRDS
+schema (`optionm.opprcd<year>`, `optionm.secprd<year>`, `optionm.secnmd`,
+`optionm.vsurfd<year>`, `optionm.stdopd<year>`) and flag the gap loudly in
+three places — the module docstring, `docs/data-sources-options.md`, and this
+entry — **chosen**. Every test in `tests/districts/test_optionmetrics.py`
+drives the whole path through a `FakeConnection`, exactly `wrds_source.py`'s
+own pattern, so the logic (holdout guard, two-timestamp construction, cache
+cap, schema validation) is genuinely proven; the SQL text itself is not, and
+should not be treated as proven until a real probe runs. **Proposed runner
+action** (below) is exactly that probe.
+
+**Choice 2 — reuse `wrds_source.D2_HOLDOUT` directly rather than build a
+second boundary object.** OptionMetrics is the same WRDS account, the same
+academic licence, the same RULES §1 row (US equities/options both sit under
+"D2 US equities — 2024-07-01 → 2026-06-30. FIXED"). A second `HoldoutBoundary`
+instance with the same dates would be two copies of one fact with a chance to
+drift; importing the existing constant cannot drift from itself.
+
+**Choice 3 — `known_ts` for OptionMetrics is the next session's 9:30am
+US/Eastern open, not "close + N hours" (`districts.d2.datasource.
+PUBLICATION_LAG`'s own pattern for CRSP).** IvyDB is updated end-of-day
+(`docs/data-sources-options.md`'s sourcing), so the earliest honest claim is
+"the next morning" — the question is which next-morning clock reading to
+use. `PUBLICATION_LAG` picks a fixed 17-hour offset, itself labelled a GUESS.
+This module instead uses the next trading session's actual 9:30am open,
+computed through `NYSECalendar.next_session` (DST-correct, unlike
+`wrds_source.py`'s own fixed `_CLOSE_UTC = pd.Timedelta(hours=21)` offset for
+CRSP bars, which is only exactly right in winter — a pre-existing
+simplification in code this track does not own and does not touch). Two
+reasons for the choice: it is an actual calendar event rather than an
+arbitrary number of hours, and it is at least as conservative on a Friday
+close (not knowable again until Monday's open, not Saturday morning, the way
+a flat "+17h" would imply).
+
+**Choice 4 — the cache is zstd Parquet, not CSV.gz, departing from D-152's
+precedent for D2's own universe/bars tables.** D-152's reasoning was
+explicit: "a parquet engine (pyarrow) is a large dependency nothing else here
+needs." That premise no longer holds this round — W13's tape writer and
+W15's R2 budget (D-194) both already require pyarrow for zstd Parquet, and
+`tools/archive_store.py` already writes exactly this format
+(`engine="pyarrow", compression="zstd"`) for the ArcticDB archive. Given that,
+Parquet's actual advantages for a *query cache* (as opposed to a full panel
+dump) win: exact per-file byte sizes for the 5 GB cap accounting, and no
+CSV round-trip of floats. `pyarrow>=14` is added to `requirements-wrds.txt`
+and `requirements-optionslab.txt`, imported lazily at the point a cache file
+is written or read — never at module import time, so nothing in the normal
+CI `tests` job (which installs neither file) needs it; both new test files
+`pytest.importorskip("pyarrow")`.
+
+**Choice 5 — the cache refuses a write that would exceed 5 GB; it does not
+evict.** Considered: LRU eviction of old cache entries — rejected, because a
+research result that silently disappears to make room for a new one means a
+re-run of yesterday's study can return different numbers (fewer cached
+inputs) than the run it is trying to reproduce, with no error to explain why.
+`CacheCapExceeded` is raised instead, naming the exact byte counts, and the
+candidate file is never left half-written (written to a `.tmp` path, checked,
+then either renamed into place or deleted). This is a *harder* stance than
+D-194's own R2 budget (which warns at 6.0 GB and refuses only at 8.0 GB) —
+appropriate here because this cache is disposable research data with a
+`data/` (gitignored) re-run path, not the one-copy tape R2 exists to protect,
+so refusing early and loudly costs nothing but an operator re-running the
+loader with a narrower query.
+
+**Choice 6 — District 1's holdout has no fixed calendar date, so the Deribit
+loader takes an *optional* injected boundary instead of a module-level
+constant.** RULES §1 fixes D2's holdout as one interval but defines D1's as a
+**forward** boundary crystallized at each tribute's own registration
+timestamp (`holdout.crystallize`) — there is no date `options_lab/data/
+deribit_history.py` could hard-code the way `wrds_source.D2_HOLDOUT` does.
+`DeribitHistorySource(..., holdout: Optional[HoldoutBoundary] = None)` mirrors
+`cornucopia.loaders.pit.PITLoader`'s own constructor exactly, unclamped by
+default for the same stated reason PITLoader's docstring gives: bare research
+exploration (this track's own tests, a notebook, a first look at DVOL) belongs
+to no tribute, and forcing one to invent a boundary would teach people to
+invent boundaries. A caller researching *for* a specific registered tribute
+passes its crystallized `HoldoutBoundary` (from `holdout.boundary_from_manifest`)
+and every read is checked against it before the cache or the network is
+touched — proven in `test_a_tributes_forward_holdout_is_refused_before_any_fetch`.
+
+**Choice 7 — `known_ts` for Deribit trades/DVOL is `event_ts + TRADE_LATENCY`,
+and every frame says so is imputed.** These are backfilled rows: this project
+never actually had a poller running on Deribit at the historical moments
+being queried, so there is no real polling latency to record, only a stated
+guess (2 seconds — small, deliberately conservative for a venue this liquid,
+labelled GUESS in the module). `attrs["known_ts_is_imputed"] = True` on every
+returned frame, so nothing downstream can mistake a backfilled column for a
+column with real measured latency — the same spirit as `wrds_source.py`'s
+`attrs["holdout_unlocked_reason"]` stamp for its own unusual path.
+
+**Choice 8 — `options_lab/data/deribit_history.py` reuses `options_lab.deribit.
+DeribitClient` by subclassing it, never edits it.** The two new endpoints
+(`get_last_trades_by_currency_and_time`, `get_volatility_index_data`, plus
+`get_historical_volatility`) reuse the base class's `_get` — the same pacing,
+429/5xx backoff, and JSON-RPC envelope handling the live vol-surface refit
+already depends on and already has tests for. `DeribitHistoryClient` is
+still structurally GET-only: `test_history_client_has_no_write_capable_method`
+pins the exact five-method public surface, extending the live client's own
+`test_get_only_two_methods_exist_and_neither_can_write`.
+
+**Choice 9 — no cross-import between `districts/d2/optionmetrics.py` and
+`options_lab/data/deribit_history.py`.** Both feed "Options Lab research"
+(SPEC §14; `docs/wrds.md` already lists `optionm` under "Options Lab (SPEC
+§14) research surface" even though the loader lives in `districts/d2`), but
+they stay two independent modules: `options_lab/` documents itself as never
+importing from `cornucopia/` and never being imported by it
+(`requirements-optionslab.txt`'s own layering note), and `districts/d2` is
+outside that boundary but there is no reason to cross it — nothing either
+loader does requires the other's output. `options_lab/data/__init__.py`'s
+docstring is the one place that names both, as the two halves of one
+research surface, without either module depending on the other.
+
+**Left open, deliberately (not this track's to decide):**
+
+1. *A real OptionMetrics probe.* Nothing in this container can run one — see
+   the proposed runner action below.
+2. *CBOE index levels and the LSE archive.* Both inventoried in
+   `docs/data-sources-options.md`, neither wired — out of this track's build
+   list, and LSE specifically already has its own gate (D-129, Lane C11) that
+   this track does not reopen.
+3. *A combined 10 GB total cap across W16's and W17's caches* (parallel-
+   tracks.md's Round 20 amendment names both a 5 GB per-source cap and a
+   10 GB total on the home node). Each of this track's two sources enforces
+   its own 5 GB cap independently; a shared accountant across both tracks'
+   caches would need a module neither track owns alone — flagged for the
+   integrator, not built here.
+4. *A historical vol-surface reconstruction from Deribit trades.* Considered
+   and deliberately not built: `options_lab/quotes.py`'s `build_slice_quotes`
+   needs bid/ask *prices* per instrument (it drops any quote missing either),
+   and trade prints carry neither — only a last trade price and its IV.
+   Synthesizing a fake bid/ask from a trade print to feed the existing
+   pipeline would misrepresent liquidity exactly where `quotes.py`'s own
+   docstring says that matters most ("an IV with no market behind it is not
+   evidence of where the smile actually sits"). `dvol_history` (implied) next
+   to `option_trades`' embedded `index_price` series (realized) is what SPEC
+   §14's "variance risk premium after fees" question actually needs, and
+   is what got built.
+
+**Proposed home-node runner action** (integrator adds to `ops/home-gate.sh`;
+this track does not edit it per Round 20's charter): a new case
+`optionmetrics-check` running the same shape as the existing `mlflow-check`
+case —
+
+```
+optionmetrics-check)
+  "$py" tools/check_wrds_access.py || true
+  "$py" -c "
+import os, wrds
+db = wrds.Connection(wrds_username=os.environ['WRDS_USERNAME'])
+tables = set(t.lower() for t in db.list_tables(library='optionm'))
+for name in ('secnmd', 'opprcd2023', 'secprd2023', 'vsurfd2023', 'stdopd2023'):
+    print(f'{name}: {\"PRESENT\" if name in tables else \"ABSENT\"}')
+db.close()
+" || true ;;
+```
+
+Read-only (`list_tables` only, no row ever selected or printed — matching
+`check_wrds_access.py`'s own no-secret, no-row discipline), and the exact
+five names this track's SQL depends on. A mismatch here is the signal to
+adjust `districts/d2/optionmetrics.py`'s table names before the first real
+`option_prices`/`volatility_surface`/etc. call, not something to discover
+from a production `FAILED (KeyError)` later.
+
+Tests: 28 new (`tests/districts/test_optionmetrics.py`: 16;
+`tests/options_lab/test_deribit_history.py`: 12), all against fakes, no
+network. `python -m pytest -q tests/lookahead`: 53 passed — neither
+`cornucopia/loaders/pit.py` nor any lookahead-audited module was touched, so
+no new lookahead case was required (Round 20's own rule for W16/W17: add a
+case only if you touch that scope). Full `python -m pytest -q` — see the
+branch's final report for the exact repo-wide counts.
+
+Integrator note (foreman, 2026-10-08, at merge): the proposed `optionmetrics-check` arm is not added in this merge; it lands with the W17 venue probe in one follow-up runner PR, so the home gate changes once and is reviewed on its own.
