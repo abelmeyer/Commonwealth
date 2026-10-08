@@ -1,12 +1,12 @@
 ---
 title: Foreman board — Round 20
-updated: 2026-10-08T07:10Z
+updated: 2026-10-08T07:30Z
 ---
 
 # Foreman board (Round 20): branch `claude/foreman-board`, never merged
 
 All Round 20 worker sessions are **archived** (by the planner), so no idle session is billing. The foreman
-owns the branches now and merges them serially. Each fold appends to the end of DECISIONS.md, so each
+owns the branches now and merges them serially. **The Round 20 merge queue is empty as of 07:20Z.** Each fold appends to the end of DECISIONS.md, so each
 branch is merged with main after the previous one lands, keeping main's block first.
 
 Hosted GitHub Actions came back at about 2026-10-08 04:37Z after the billing fix. CI takes about 15 min per PR,
@@ -22,8 +22,8 @@ because pyarrow in core makes the tape and calibration tests run.
 | W16 · options data | w16-options-data | #188 | **merged** `f74806d` | D-195 |
 | W17 · crypto data | w17-crypto-data | #189 | **merged** `f6e1f5e` | D-196; foreman fixed two bugs (below) |
 | W18 · kalshi-backfill-resume | w18-kalshi-backfill-resume | #191 | **merged** `04249f8` | D-200 + D-208; foreman fixed a py3.9-only test collection error (`0313157`) |
-| W20 · LSE 1-second crypto | w20-lse-1s-crypto | #186 | CI running, head `e87ddad` | D-209 folded; foreman masks the LSE key in a retry warning (`67a701d`) |
-| Foreman · venues-check | foreman-venues-check | #190 | **merged** `40cde97` | read-only Kraken/Bybit/Deribit reachability; home `pull` run 37738447059 queued since 06:35Z (runner offline), then `venues-check` |
+| W20 · LSE 1-second crypto | w20-lse-1s-crypto | #186 | **merged** `7ad995d` | D-209; foreman masks the LSE key in a retry warning (`67a701d`) |
+| Foreman · venues-check | foreman-venues-check | #190 | **merged** `40cde97` | read-only Kraken/Bybit/Deribit reachability; `venues-check` run 37742721826 queued |
 | Earlier | w12, w14, w15, objectives, mlflow-launchd, familywise | #175–#182 | **merged** | |
 
 ## Foreman fixes to W17, made at merge time
@@ -38,7 +38,8 @@ because pyarrow in core makes the tape and calibration tests run.
 
 ## Runner results
 
-- 2026-10-08 06:35Z home `pull` dispatched. It is still queued because the home-node runner looks offline (the last home job ran 2026-09-29). Only one queued run is kept per concurrency group, so `venues-check` waits for this run to finish.
+- 2026-10-08 home `pull` (run 37738447059): dispatched 06:35Z, ran 06:59Z after the runner came back. **OK**: the home node is now at `40cde97`.
+- 2026-10-08 07:20Z home `venues-check` (run 37742721826): dispatched. Still queued at 07:28Z because the runner went offline again.
 - The tape export waits for the R2 secrets.
 
 ## NEEDS PLANNER
