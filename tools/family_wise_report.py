@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """CLI: print the family-wise counterfactual (D-133/C20) for one sweep.
 
-``gamemaker.family_wise`` is not wired into the funnel's dossier/report yet
-(see the PR body / ``docs/decisions-inbox/w11.md`` D-186 for why — the report
-text is assembled in ``funnel/runner.py`` and ``prosecutor/dossier.py``,
-neither of which this track's charter permits touching). Until that hook
-lands, this is how a reader gets the report: point it at a pickled
-``gamemaker.gauntlet.SweepOutput`` and it prints the same block the funnel
-hook will eventually file.
+Since D-199 the funnel files this report with every verdict (artifact
+``gamemaker.family_wise`` under the GAUNTLET stage, and
+``verdicts.stats.family_wise``). This CLI remains for re-running it by hand —
+with a different seed, block size or bootstrap count — over a pickled
+``gamemaker.gauntlet.SweepOutput``; it prints the same block the funnel files.
 
 There is no existing on-disk format for a bare ``SweepOutput`` elsewhere in
 this repo (``funnel.sweeps`` builds one in memory from a live sweep run and

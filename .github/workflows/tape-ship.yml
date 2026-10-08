@@ -1,0 +1,120 @@
+# Ship the droplet's recorded tape to Cloudflare R2, nightly (D-191, D-193).
+#
+# The recorder and the Kalshi poller write write-once Parquet under
+# /opt/commonwealth/data/tape on the droplet. Every night this job:
+#   1. asks the droplet's gate to close yesterday (tape-compact: its hourly
+#      parts become one verified file per feed-day — the only rewrite, and only
+#      of a closed day);
+#   2. lists the closed days (tape-days, sha256 per file, recomputed from disk);
+#   3. uploads every file R2 does not already hold, re-reads it from R2 and
+#      re-hashes it, then merges and re-reads the day's _manifest.json;
+#   4. for days older than 14: re-reads every file from R2 once more and only
+#      then asks the gate to delete the local copy (tape-prune), with a digest
+#      computed from R2's bytes that the droplet checks against its own.
+#
+# Why a hosted runner and not the droplet: the droplet holds NO cloud
+# credential. R2's keys live only in this repository's Actions secrets
+# (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET), reach
+# only the one step that uses them, and are never echoed; a compromised droplet
+# cannot touch the archive. The droplet is reached with the same forced-command
+# key as droplet.yml, so this job can run the four tape-* actions and nothing
+# else. Nothing here restarts the recorder or the poller.
+name: Tape ship
+
+on:
+  schedule:
+    - cron: "15 1 * * *"   # 01:15 UTC — yesterday closes at 01:00 (its last spool hour ends)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "ship = upload, verify, prune; dry-run = list what would be uploaded"
+        type: choice
+        required: true
+        default: ship
+        options:
+          - ship
+          - dry-run
+
+permissions:
+  contents: read
+
+# Every workflow holding the R2 secrets queues on group "r2" (D-194 §4) so the
+# budget ledger has one writer at a time. This no longer shares droplet.yml's
+# "droplet" queue: don't dispatch droplet.yml `pull` during the 01:15 UTC run.
+concurrency:
+  group: r2
+  cancel-in-progress: false
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      MODE: ${{ inputs.mode || 'ship' }}
+      DROPLET: 64.225.31.215
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install the R2 client (used only by tools/r2_budget.py, D-194)
+        run: python -m pip install --quiet -r requirements-r2.txt
+
+      - name: Install the deploy key and the pinned host key
+        # Same checks as droplet.yml; none of them prints any part of the key.
+        run: |
+          test -s ops/droplet.known_hosts || { echo "ops/droplet.known_hosts is missing — commit the droplet's host key first"; exit 65; }
+          install -m 700 -d ~/.ssh
+          if [ -z "$DROPLET_SSH_KEY" ]; then
+            echo "DROPLET_SSH_KEY is empty or unset."
+            echo "Add it: repository Settings -> Secrets and variables -> Actions -> New repository secret,"
+            echo "name DROPLET_SSH_KEY, value = the private key (pbcopy < ~/.ssh/commonwealth-actions)."
+            exit 65
+          fi
+          printf '%s\n' "$DROPLET_SSH_KEY" > ~/.ssh/droplet
+          chmod 600 ~/.ssh/droplet
+          if ! head -1 ~/.ssh/droplet | grep -q -- "-----BEGIN .*PRIVATE KEY-----"; then
+            echo "the secret does not start with a PRIVATE KEY header ($(wc -l < ~/.ssh/droplet) lines) —"
+            echo "it was probably pasted partially; re-copy the whole file and replace the secret."
+            exit 65
+          fi
+          if ! ssh-keygen -y -f ~/.ssh/droplet > /dev/null 2>&1; then
+            echo "the secret is a key file but cannot be parsed ($(wc -l < ~/.ssh/droplet) lines) —"
+            echo "a line was probably lost in the paste; re-copy and replace the secret."
+            exit 65
+          fi
+          echo "deploy key: parses ($(wc -l < ~/.ssh/droplet) lines)"
+          cp ops/droplet.known_hosts ~/.ssh/known_hosts
+        env:
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+
+      - name: Check the R2 secrets are present (lengths only, never values)
+        run: |
+          missing=""
+          for v in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "missing repository secret(s):$missing"
+            echo "Add them: Settings -> Secrets and variables -> Actions -> New repository secret."
+            exit 65
+          fi
+          echo "R2 secrets: all four present"
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+
+      - name: Ship, verify, prune
+        run: |
+          flag=""
+          [ "$MODE" = "dry-run" ] && flag="--dry-run"
+          python tools/tape_ship.py --host "$DROPLET" --key ~/.ssh/droplet $flag
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}

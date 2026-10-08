@@ -9,19 +9,32 @@ something to silently paper over.
 """
 from __future__ import annotations
 
+import math
+
 from costs.aggregate import DEFAULT_ASSET_PARAMS
 from costs.calibration_report import build_calibration_report
+
+
+def _matches_across_machines(a, b) -> bool:
+    """D-206: shipped defaults vs a fresh calibration on another CPU. Floats agree
+    to 12 significant digits (vectorised sums differ by instruction set in the
+    last ~2 digits); everything else, including tuple length, exactly."""
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=1e-12, abs_tol=0.0)
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return len(a) == len(b) and all(_matches_across_machines(x, y) for x, y in zip(a, b))
+    return a == b
 
 
 def test_shipped_defaults_match_the_gated_report():
     report = build_calibration_report()
     for sym, r in report.items():
         shipped = DEFAULT_ASSET_PARAMS[sym]
-        assert shipped.spread_bps_median == r.applied.spread_bps_median, sym
-        assert shipped.spread_bps_std == r.applied.spread_bps_std, sym
-        assert shipped.sigma_daily == r.applied.sigma_daily, sym
-        assert shipped.adv_usd == r.applied.adv_usd, sym
-        assert shipped.tod_spread_mult == r.applied.tod_spread_mult, sym
+        assert _matches_across_machines(shipped.spread_bps_median, r.applied.spread_bps_median), sym
+        assert _matches_across_machines(shipped.spread_bps_std, r.applied.spread_bps_std), sym
+        assert _matches_across_machines(shipped.sigma_daily, r.applied.sigma_daily), sym
+        assert _matches_across_machines(shipped.adv_usd, r.applied.adv_usd), sym
+        assert _matches_across_machines(shipped.tod_spread_mult, r.applied.tod_spread_mult), sym
 
 
 def test_no_shipped_default_is_less_conservative_than_its_measurement_without_a_flag():

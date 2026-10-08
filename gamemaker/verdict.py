@@ -233,6 +233,13 @@ class Verdict:
     holdout_status: str = HOLDOUT_NOT_RUN
     graduation_blocked_by: Tuple[str, ...] = OUT_OF_SCOPE_CONDITIONS
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    #: The exact per-period series the DSR gate scored (purged OOS when the
+    #: protocol ran, else in-sample — ``metadata["dsr_returns_source"]`` says
+    #: which). Carried so the funnel can persist it for the RULES §2 standing
+    #: re-check (D-185/D-198). Deliberately NOT part of :meth:`to_dict`,
+    #: ``repr`` or equality: the serialized verdict is unchanged, and no gate
+    #: reads it back.
+    dsr_returns: Optional[Tuple[float, ...]] = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not self.gates:

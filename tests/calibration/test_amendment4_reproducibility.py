@@ -11,6 +11,7 @@ here is allowed to introduce nondeterminism (e.g. dict-ordering, hashing).
 from __future__ import annotations
 
 import dataclasses
+import math
 
 from costs.aggregate import DEFAULT_ASSET_PARAMS
 from costs.calibration_report import build_calibration_report
@@ -41,6 +42,17 @@ _EXPECTED_AMENDMENT5_RESCINDED = {
 }
 
 
+def _matches_across_machines(a, b) -> bool:
+    """D-206: shipped defaults vs a fresh calibration on another CPU. Floats agree
+    to 12 significant digits (vectorised sums differ by instruction set in the
+    last ~2 digits); everything else, including tuple length, exactly."""
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=1e-12, abs_tol=0.0)
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return len(a) == len(b) and all(_matches_across_machines(x, y) for x, y in zip(a, b))
+    return a == b
+
+
 def test_repeated_calibration_is_byte_identical():
     """Same fixture -> byte-identical params (Amendment 4's mechanical bound)."""
     first = build_calibration_report()
@@ -51,12 +63,16 @@ def test_repeated_calibration_is_byte_identical():
 
 
 def test_shipped_defaults_are_byte_identical_to_a_fresh_calibration():
-    """DEFAULT_ASSET_PARAMS is not just equal-by-value but exactly what
-    re-running the calibration against the committed fixture produces now —
-    catches hand-edits that happen to pass the looser drift check too."""
+    """DEFAULT_ASSET_PARAMS is exactly what re-running the calibration against
+    the committed fixture produces now, field for field — catches hand-edits
+    that happen to pass the looser drift check too. Across machines, floats
+    agree to 12 significant digits (D-206); a hand edit or a changed method
+    moves them by far more. Same-machine repeatability stays bit-exact
+    (test_repeated_calibration_is_byte_identical)."""
     report = build_calibration_report()
     for sym, r in report.items():
-        assert dataclasses.astuple(DEFAULT_ASSET_PARAMS[sym]) == dataclasses.astuple(r.applied), sym
+        assert _matches_across_machines(
+            dataclasses.astuple(DEFAULT_ASSET_PARAMS[sym]), dataclasses.astuple(r.applied)), sym
 
 
 def test_amendment4_promotion_matches_exactly_the_authorized_field_allowlist():
