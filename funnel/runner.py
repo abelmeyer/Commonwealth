@@ -59,6 +59,7 @@ import pandas as pd
 from audits.checklist import ChecklistReport, run_checklist
 from audits.llm_client import LlmClient as AuditLlmClient
 from cornucopia.trials import TrialRegistry
+from gamemaker.family_wise import family_wise_report, render as render_family_wise
 from gamemaker.gauntlet import GauntletConfig, RefitFold, run_gauntlet
 from gamemaker.verdict import Verdict
 from intake.manifest import ValidatedManifest, load_and_validate
@@ -70,6 +71,7 @@ from prosecutor.llm import LlmClient as ProsecutorLlmClient
 from prosecutor.prosecutor import Prosecutor, utc_now_iso
 from prosecutor.record import ProsecutorFiling
 
+from funnel import dsr_returns as dsr_returns_codec
 from funnel.attribution import run_after_verdict
 from funnel.disposition import (
     CryoPolicy,
@@ -89,6 +91,9 @@ from funnel.store import NullStore, StoreReceipt
 from funnel.sweeps import SweepOutcome, SweepRunner, select_on_train_refit
 
 log = logging.getLogger("funnel.runner")
+
+#: D-186/D-199: the family-wise counterfactual artifact, filed under GAUNTLET.
+FAMILY_WISE_ARTIFACT_KEY = "gamemaker.family_wise"
 
 Clock = Callable[[], str]
 
@@ -141,6 +146,9 @@ class FunnelConfig:
     #: the in-sample series and the verdict says so).
     refit_fold: Union[RefitFold, None, bool] = None
     store: Any = field(default_factory=NullStore)
+    #: D-207: where a licensed district's (D2's) DSR returns series is kept on
+    #: the home node. Gitignored ``data/`` by default; tests pass a tmp dir.
+    home_returns_root: Path = dsr_returns_codec.DEFAULT_HOME_ROOT
     clock: Clock = utc_now_iso
     extra_audit_context: Mapping[str, Any] = field(default_factory=dict)
 
@@ -212,8 +220,9 @@ class TributeFunnel:
 
         if halt is None:
             sweep = self._stage_sweep(stages, artifacts, tribute_id)
-            verdict = self._stage_gauntlet(sweep, stages, artifacts, tribute_id)
+            verdict = self._stage_gauntlet(sweep, stages, artifacts, tribute_id, district)
             self._file_attribution_report(sweep, stages, artifacts, tribute_id)
+            self._file_family_wise_report(sweep, stages, artifacts, tribute_id)
             filing = self._stage_prosecution(
                 tribute_id, frontmatter, verdict, sweep, audit, stages, artifacts
             )
@@ -481,6 +490,7 @@ class TributeFunnel:
         stages: List[StageResult],
         artifacts: List[Artifact],
         tribute_id: str,
+        district: str,
     ) -> Verdict:
         refit = self.config.refit_fold
         if refit is False:
@@ -511,6 +521,32 @@ class TributeFunnel:
                 tribute_id=tribute_id,
             )
         )
+        # D-198: the exact series the DSR gate scored, kept for the RULES §2
+        # standing re-check. Filed only when there is an honest one to keep.
+        gauntlet_keys: Tuple[str, ...] = ("gamemaker.verdict", "gamemaker.verdict.memo")
+        dsr_payload = dsr_returns_codec.encode(verdict)
+        if dsr_payload is not None and dsr_returns_codec.data_stays_home(district):
+            # D-207: a licensed district's series stays on this machine. The
+            # artifact — and so the local record, verdicts.stats and anything
+            # downstream of either — carries only the values-free stub.
+            try:
+                dsr_payload = dsr_returns_codec.keep_at_home(
+                    dsr_payload, tribute_id=tribute_id, root=self.config.home_returns_root
+                )
+            except Exception as exc:  # noqa: BLE001 - never file the values instead
+                log.error("D-207: could not keep %s's returns series at home: %r", tribute_id, exc)
+                dsr_payload = dsr_returns_codec.home_stub(dsr_payload, write_error=repr(exc))
+        if dsr_payload is not None:
+            artifacts.append(
+                Artifact(
+                    key=dsr_returns_codec.ARTIFACT_KEY,
+                    kind="json",
+                    stage=StageName.GAUNTLET,
+                    payload=dsr_payload,
+                    tribute_id=tribute_id,
+                )
+            )
+            gauntlet_keys += (dsr_returns_codec.ARTIFACT_KEY,)
         failed = [g.gate for g in verdict.failed_gates]
         stages.append(
             StageResult(
@@ -527,7 +563,7 @@ class TributeFunnel:
                     "failed_gates": failed,
                     "holdout": verdict.holdout_status,
                 },
-                artifact_keys=("gamemaker.verdict", "gamemaker.verdict.memo"),
+                artifact_keys=gauntlet_keys,
             )
         )
         return verdict
@@ -581,6 +617,52 @@ class TributeFunnel:
         except Exception as exc:  # noqa: BLE001 - D-010: never reaches the verdict or run()
             log.warning(
                 "factor attribution artifact for %s could not be filed: %s: %s",
+                tribute_id, type(exc).__name__, exc,
+            )
+
+    # -- D-186 family-wise counterfactual: a report, filed after the verdict --
+
+    def _file_family_wise_report(
+        self,
+        sweep: SweepOutcome,
+        stages: List[StageResult],
+        artifacts: List[Artifact],
+        tribute_id: str,
+    ) -> None:
+        """D-186/D-199: White's Reality Check, Hansen's SPA and the MCS over
+        the whole sweep — report-only, never a gate.
+
+        Same shape as :meth:`_file_attribution_report`: filed under the
+        GAUNTLET stage that already ran, extending only that stage's
+        ``artifact_keys``; its ``outcome``/``summary``/``detail`` — and the
+        verdict — are untouched. ``arch`` is optional (D-088): without it the
+        artifact says so (``available: false`` and the reason) rather than
+        being skipped, so a reader can tell "not installed" from "not run".
+        Any failure while building the artifact files nothing and is logged.
+        """
+        try:
+            result = family_wise_report(sweep.sweep_output)
+            payload = dict(result.__dict__)
+            payload["rendered"] = render_family_wise(result)
+            payload["gate"] = False  # D-133: binding use needs a RULES §2 amendment
+            artifacts.append(
+                Artifact(
+                    key=FAMILY_WISE_ARTIFACT_KEY,
+                    kind="json",
+                    stage=StageName.GAUNTLET,
+                    payload=payload,
+                    tribute_id=tribute_id,
+                )
+            )
+            for i, stage in enumerate(stages):
+                if stage.stage is StageName.GAUNTLET:
+                    stages[i] = replace(
+                        stage, artifact_keys=stage.artifact_keys + (FAMILY_WISE_ARTIFACT_KEY,)
+                    )
+                    break
+        except Exception as exc:  # noqa: BLE001 - D-186: never reaches the verdict or run()
+            log.warning(
+                "family-wise report for %s could not be filed: %s: %s",
                 tribute_id, type(exc).__name__, exc,
             )
 
@@ -881,6 +963,19 @@ class TributeFunnel:
         # halted before the sweep) — never backfilled.
         try:
             stats["attribution"] = record.artifact("attribution").payload
+        except KeyError:
+            pass
+        # D-198: the judged returns series rides the same free-form stats
+        # blob, so flows/dsr_recheck_flow.py can recompute DSR at today's N.
+        try:
+            stats[dsr_returns_codec.STATS_KEY] = record.artifact(
+                dsr_returns_codec.ARTIFACT_KEY
+            ).payload
+        except KeyError:
+            pass
+        # D-199: the family-wise report rides along the same way — report-only.
+        try:
+            stats["family_wise"] = record.artifact(FAMILY_WISE_ARTIFACT_KEY).payload
         except KeyError:
             pass
         return self.config.store.file_run(

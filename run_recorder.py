@@ -16,6 +16,7 @@ import logging
 
 from cornucopia.recorder.config import RecorderConfig
 from cornucopia.recorder.feed import RecorderEngine
+from cornucopia.tape.select import describe
 
 
 def main() -> None:
@@ -25,9 +26,9 @@ def main() -> None:
     )
     config = RecorderConfig()
     logging.getLogger("recorder").info(
-        "starting recorder node=%s arctic=%s universe=%s",
+        "starting recorder node=%s store=%s universe=%s",
         config.node_id,
-        config.arctic_uri,
+        describe(config.arctic_uri),
         config.universe_path,
     )
     RecorderEngine(config).run()

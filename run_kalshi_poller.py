@@ -17,6 +17,7 @@ import sys
 
 from cornucopia.kalshi.config import KalshiPollerConfig
 from cornucopia.kalshi.poller import KalshiPoller
+from cornucopia.tape.select import describe
 
 
 def main() -> int:
@@ -24,15 +25,18 @@ def main() -> int:
     config = KalshiPollerConfig()
     poller = KalshiPoller(config)
     logging.getLogger("kalshi").info(
-        "starting poller node=%s arctic=%s universe=%s cadence=%ss",
-        config.node_id, config.arctic_uri, config.universe_path, config.poll_seconds,
+        "starting poller node=%s store=%s universe=%s cadence=%ss",
+        config.node_id, describe(config.arctic_uri), config.universe_path, config.poll_seconds,
     )
 
     if "--once" in sys.argv[1:]:
-        from cornucopia.recorder.storage import ArcticWriter
+        from cornucopia.tape.select import build_writer
 
-        poller.writer = ArcticWriter(config.arctic_uri)
+        poller.writer = build_writer(config.arctic_uri)
         stats = poller.run_cycle()
+        close = getattr(poller.writer, "close", None)
+        if close is not None:  # seal the spool this one cycle wrote
+            close()
         print(f"\n--once result: {stats.summary()}")
         for name, exc in stats.failures:
             print(f"  FAILED {name}: {exc}")
