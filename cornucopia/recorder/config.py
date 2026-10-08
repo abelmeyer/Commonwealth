@@ -7,7 +7,7 @@ universe is loaded from a versioned YAML file so it is reviewable in git.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import yaml
 from pydantic import Field, model_validator
@@ -25,6 +25,18 @@ class RecorderConfig(BaseSettings):
     # ArcticDB storage location. LMDB path for a single home node; swap for an
     # S3/mongo URI when the VPS node and central store come online.
     arctic_uri: str = Field(default=f"lmdb://{REPO_ROOT / 'data' / 'arctic'}")
+
+    # Which store this node writes AND reads (D-193). ``tape``: write-once
+    # Parquet under ``tape_root`` in the tape/v1 layout, shipped nightly to R2
+    # (D-191) — its disk use is the data, not the number of writes, which is
+    # what filled the droplet twice under ArcticDB (D-094). ``arctic``: the old
+    # store, kept one round as an escape hatch. The Kalshi poller, QC, recorder
+    # health, the Capitol and the funnel all read this same switch
+    # (cornucopia/tape/select.py), so a node cannot write one store and audit
+    # another.
+    store_backend: Literal["tape", "arctic"] = Field(default="tape")
+    # ``<repo>/data/tape`` is ``/opt/commonwealth/data/tape`` on the droplet.
+    tape_root: Path = Field(default=REPO_ROOT / "data" / "tape")
 
     # Which node is this? Recorded into run metadata so home vs VPS feeds are
     # distinguishable when we reconcile the two for the 72h zero-gap acceptance.

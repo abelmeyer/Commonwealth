@@ -65,6 +65,16 @@ TRADE_LATENCY = pd.Timedelta(seconds=2)
 #: changing but never reaches ``end``) cannot loop forever.
 MAX_PAGES_PER_CALL = 5000
 
+#: How far past the requested ``since`` the first OHLC bar may start before the
+#: pull is refused. Kraken's OHLC endpoint serves only about the most recent 720
+#: intervals whatever ``since`` says; a first page that starts much later than
+#: asked means history was cut, not that the market was quiet.
+OHLC_DEPTH_SLACK_INTERVALS = 60
+
+
+class KrakenOHLCDepthExceeded(RuntimeError):
+    """The requested bar window is older than Kraken's OHLC endpoint serves."""
+
 
 def _pair_code(symbol: str) -> str:
     pair = PAIR_CODES.get(symbol)
@@ -156,6 +166,17 @@ def fetch_bars(
             progress(f"  {symbol} bars: page {page + 1} since={since} -> last={last} rows={len(rows)}")
         if not rows:
             break
+        if page == 0:
+            earliest = min(int(r[0]) for r in rows)
+            if earliest > since + OHLC_DEPTH_SLACK_INTERVALS * interval_minutes * 60:
+                # Caching these bars would move the resume cursor past the
+                # gap for good, so refuse before anything is written.
+                raise KrakenOHLCDepthExceeded(
+                    f"{symbol}: asked for bars from {pd.Timestamp(since, unit='s', tz='UTC')} but Kraken's "
+                    f"OHLC endpoint starts at {pd.Timestamp(earliest, unit='s', tz='UTC')} (it serves only "
+                    "~720 recent intervals). Build older bars from the trades channel or Kraken's "
+                    "downloadable OHLCVT archive."
+                )
         frame = bars_to_frame(venue, symbol, rows, interval_minutes)
         windowed = frame[(frame[S.EVENT_TS] > start) & (frame[S.EVENT_TS] <= end)]
         if not windowed.empty:
@@ -217,4 +238,4 @@ def fetch_trades(
     return out.sort_values(S.EVENT_TS, kind="stable").reset_index(drop=True)
 
 
-__all__ = ["CANDLE_LATENCY", "PAIR_CODES", "TRADE_LATENCY", "bars_to_frame", "fetch_bars", "fetch_trades", "trades_to_frame"]
+__all__ = ["CANDLE_LATENCY", "KrakenOHLCDepthExceeded", "PAIR_CODES", "TRADE_LATENCY", "bars_to_frame", "fetch_bars", "fetch_trades", "trades_to_frame"]

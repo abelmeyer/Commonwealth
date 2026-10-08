@@ -131,6 +131,18 @@ def test_fetch_bars_resumes_from_a_cursor_without_rewalking_history():
     assert len(df) == 1
 
 
+def test_fetch_bars_refuses_a_window_older_than_kraken_serves():
+    """Kraken's OHLC answers an old ``since`` with only its ~720 most recent bars."""
+    start = pd.Timestamp("2023-01-01T00:00:00", tz=UTC)
+    end = pd.Timestamp("2023-06-01T00:00:00", tz=UTC)
+    since0 = int(start.timestamp()) - 1
+    recent = int(end.timestamp()) - 720 * 60
+    row = lambda t: [t, "100", "101", "99", "100.5", "100.2", "1.5", 4]  # noqa: E731
+    client = FakeKrakenClient(ohlc_pages={since0: ([row(recent)], recent)})
+    with pytest.raises(K.KrakenOHLCDepthExceeded):
+        K.fetch_bars(client, "kraken", "BTC-USD", start, end)
+
+
 def test_fetch_trades_pages_and_dedups_by_trade_id():
     start = pd.Timestamp("2023-01-01T00:00:00", tz=UTC)
     end = pd.Timestamp("2023-01-01T00:05:00", tz=UTC)

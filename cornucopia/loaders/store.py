@@ -8,7 +8,14 @@ contract (``cornucopia/qc/report.py``), so one implementation can serve both:
   ArcticDB ``date_range`` semantics); ``None`` if the feed has never been seen.
 * ``list_feeds(channel) -> list[(venue, symbol)]`` — feeds with any stored data.
 
-Two implementations:
+Three implementations:
+
+* ``TapeStore`` — the store of record since D-193: the write-once Parquet tape
+  (tape/v1 layout) through ``cornucopia.tape.reader.TapeReader``, which the QC
+  audit and the Capitol read too. Point-in-time is enforced exactly as before,
+  because none of it ever lived in the store: ``PITLoader`` checks the holdout
+  boundary before the store is touched, then re-filters, re-validates and
+  refuses ``known_ts < event_ts`` on the way out.
 
 * ``ArcticStore`` — the real thing, a thin wrapper over the QC
   ``ArcticReader`` (same library-per-channel layout, same ``"{venue}.{symbol}"``
@@ -124,6 +131,38 @@ class ArcticStore:
         from ..qc.arctic_reader import ArcticReader  # lazy: pulls in arcticdb
 
         self._reader = ArcticReader(arctic_uri)
+
+    def list_feeds(self, channel: str) -> List[Tuple[str, str]]:
+        return self._reader.list_feeds(channel)
+
+    def read(
+        self,
+        channel: str,
+        venue: str,
+        symbol: str,
+        start: pd.Timestamp,
+        end: pd.Timestamp,
+    ) -> Optional[pd.DataFrame]:
+        return self._reader.read_window(channel, venue, symbol, start, end)
+
+
+class TapeStore:
+    """The tape/v1 layout behind the store contract (D-193).
+
+    Same shape as ``ArcticStore``: a thin wrapper over the reader the QC audit
+    uses, so there is one piece of code that knows how the tape comes off disk.
+    Opening it creates nothing; a missing root is refused, never made.
+    """
+
+    def __init__(self, root: Any) -> None:
+        from pathlib import Path
+
+        from ..tape.reader import TapeReader  # lazy: pulls in pyarrow
+
+        root = Path(root)
+        if not root.is_dir():
+            raise FileNotFoundError(f"no tape at {root}")
+        self._reader = TapeReader(root)
 
     def list_feeds(self, channel: str) -> List[Tuple[str, str]]:
         return self._reader.list_feeds(channel)

@@ -2,7 +2,7 @@
 title: Home-node runbook
 date: 2026-08-04
 status: living
-related: [D-047, D-049, D-043, D-039, D-042]
+related: [D-047, D-049, D-043, D-039, D-042, D-191, D-192]
 ---
 
 # Home-node runbook
@@ -24,6 +24,9 @@ to log files under `data/` so terminals stay clean.
 | **`activating`** | For the recorder and the Kalshi poller this never means "starting up": it is the pause between a death and the next restart attempt — a crash loop (D-150). |
 | **asset class** | How the Capitol's Data page groups feeds: prediction markets (Kalshi, D3), crypto (Kraken, D1), equities (WRDS/CRSP, D2). One bar each, opening on every feed it records (D-149). |
 | **the droplet** | The VPS at 64.225.31.215 — `commonwealth-recorder` on DigitalOcean. Runs the recorder, the Kalshi poller and the Capitol's own export. |
+| **R2** | Cloudflare's cheap cloud storage — the destination for the exported tape (D-191/D-192). Reached like Amazon S3 (same API), never like a filesystem you `ssh` into. |
+| **feed-day** | One symbol's recorded rows for one UTC calendar day — the unit the tape export ships, verifies, and can resume by (D-192). |
+| **manifest** | A small JSON receipt beside each feed-day's file in R2, recording its row count and a sha256 hash — the fact that lets a later run tell "already verified" from "still to do" without re-reading the data. |
 
 ## Is everything running?
 
@@ -87,6 +90,77 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5000/health; curl -s h
 `403` with an empty body is AirPlay. A refused connection means MLflow is
 genuinely not running. `200` with JSON is MLflow, healthy.
 
+## MLflow as a launchd service (home node)
+
+**Why this exists, in plain terms.** The block above (`nohup python
+run_mlflow_server.py &`) works from an operator terminal, but it does NOT
+work if the home-node GitHub Actions runner (`ops/home-gate.sh`, D-190) ever
+tries to start MLflow itself: when a dispatched job ends, the runner kills
+everything that job spawned, nohup or not — that is how job sandboxing
+works, not a bug. MLflow being down is a stop condition (CLAUDE.md: "if
+MLflow is down, do not run experiments"), and it must be up before trial #1
+(T-0007), so it cannot depend on a human remembering to run the block above
+after every reboot. **launchd** is the supervisor macOS itself ships (the
+same role systemd plays on Linux servers): a small XML file (a "plist")
+describing a command, and macOS starts it at login and restarts it if it
+ever exits, independent of any terminal or Actions job. `ops/launchd/
+com.commonwealth.mlflow.plist` is that file, checked into the repo so it
+travels with the code; installing it is a one-time copy into
+`~/Library/LaunchAgents` (the folder macOS scans for per-user services).
+
+The plist cannot contain your real home directory path (property lists have
+no `~` expansion), so it uses the placeholder `__HOME__`; the install block
+below substitutes your actual `$HOME` with `sed` when it copies the file —
+the checked-in copy in the repo is never edited in place.
+
+Install and verify, on the **home node**:
+
+```bash
+cd ~/Commonwealth
+mkdir -p data ~/Library/LaunchAgents
+sed "s|__HOME__|$HOME|g" ops/launchd/com.commonwealth.mlflow.plist > ~/Library/LaunchAgents/com.commonwealth.mlflow.plist
+pkill -f run_mlflow_server.py || true
+sleep 2
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.commonwealth.mlflow.plist
+sleep 5
+source .venv/bin/activate
+python tools/check_mlflow.py 2>&1 | tools/report.sh mlflow-launchd
+```
+
+Expected output: three `OK` lines ending in `global N = <count>`, then
+`REPORTED <timestamp>-mlflow-launchd.txt` from the report script (CLAUDE.md
+rule 11) — no screenshot or paste needed, the integrator reads the report
+off the `home-node-reports` branch.
+
+The `pkill` line stops an MLflow started earlier by the manual `nohup` block above,
+if one is running: otherwise the launchd copy cannot bind port 5000, crash-loops under
+`KeepAlive`, and `check_mlflow.py` still says OK because it is talking to the old process.
+It prints nothing either way.
+
+**The one line that can fail:** `launchctl bootstrap` refuses with "service
+already loaded" if this LaunchAgent was bootstrapped before (e.g. a retry
+after a plist edit). Unload it first, then repeat the block above:
+
+```bash
+launchctl bootout gui/$(id -u)/com.commonwealth.mlflow
+```
+
+Uninstall (stop MLflow being launchd-managed entirely), on the **home node**:
+
+```bash
+launchctl bootout gui/$(id -u)/com.commonwealth.mlflow
+rm ~/Library/LaunchAgents/com.commonwealth.mlflow.plist
+```
+
+Expected output: no output on success; `Could not find specified service`
+if it was already unloaded — harmless, it means this step is already done.
+
+**Proposed follow-up, not built here:** a read-only `mlflow-status` action on
+the home-node gate (`ops/home-gate.sh`) so the integrator can check the
+service from a dispatched job without an operator block — see D-201 in
+`docs/decisions-inbox/w18-mlflow-launchd.md` for the exact command and why
+it stays a proposal.
+
 ## Kalshi poller (D3)
 
 Self-test one cycle:
@@ -131,6 +205,43 @@ python -c "from dotenv import load_dotenv; load_dotenv(); import os; from cornuc
 ```
 
 Expect `True` and a message in `#qc`.
+
+### What the health alerts mean, and how often they post (D-187)
+
+Every 15 minutes the droplet checks three things and posts to Slack only when
+something *changes*: once when a problem starts, a `STILL:` reminder every 6
+hours while it lasts, and a `RECOVERED:` message when it clears. So a message
+means "look now", not background noise.
+
+* **Droplet disk low** — less than 20% of the disk is free. A full disk
+  stops every writer (it happened on 2026-09-16 and went unseen for 11 days).
+* **Nightly QC report missing** — the newest report in `data/qc/` is more
+  than 26 hours old, i.e. last night's audit did not produce one.
+* **Recorder health** — a recorded feed has gone quiet. A new message comes
+  only when the *list* of quiet feeds changes, not every time they get older.
+
+The memory of what was already posted is `data/health/alert_state.json` on
+the droplet. Deleting it is harmless: the next check simply re-posts whatever
+is still wrong.
+
+### Kalshi 15-minute books: one snapshot per market (D-187)
+
+For KXBTC15M, KXETH15M and KXSOL15M the poller keeps only the order-book
+snapshot taken just before the 8-minutes-to-close mark (the moment T-0008
+decides), instead of one every 2 minutes — about 400 times less data for
+those books. Their trades, and every other series, are recorded as before.
+Each `cycle done` line in `data/kalshi.log` now ends with
+`lead_books= lead_missed= lead_late= lead_no_close=`: `lead_books` should
+tick up by about 3–4 every quarter hour; a `lead_missed` or `lead_no_close`
+above zero means a market lost its snapshot and is worth a look.
+
+### Install the standing timers through the runner (`install-units`)
+
+The integrator can install the allowlisted timers on the droplet itself by
+dispatching `droplet.yml` with action `install-units` (after a `pull`). Today
+the list is the nightly DSR re-check (`commonwealth-dsr-recheck.timer`). It
+copies the unit files, reloads systemd, and starts only those timers; it can
+never install or start the recorder or the Kalshi poller.
 
 ## Sleep behavior — the thing that keeps killing the clock
 
@@ -978,6 +1089,10 @@ the registered manifest must reach `main` before any other machine reads it),
 then the funnel's first log lines. Paste the tail; later, `tail -20
 ~/Commonwealth/data/funnel-T-0007.log` until it ends in a verdict line.
 
+### Where District 2's day-by-day returns live (D-207)
+
+A District 2 tribute's day-by-day returns (the series its luck-adjusted score, DSR, is computed from) are kept only on the **home node**, in `data/dsr-returns/<tribute>/<sha256>.json`, and never go to Supabase, the droplet or GitHub; Supabase gets the summary numbers (Sharpe, DSR, PBO, the verdict) and a stub with a fingerprint (sha256) of the series. The reason is the WRDS academic licence: CRSP data, and what is computed from it, stays on the account holder's machine (D-142) — so the nightly re-check of a District 2 tribute can only run on the home node, and the droplet's re-check reports it as "returns held on the home node — re-check runs there" instead of failing.
+
 ## Send a block's output to the integrator (D-189) — no screenshots
 
 Every operator block can end in `2>&1 | tools/report.sh <name>`. The output still prints on your
@@ -1265,6 +1380,193 @@ If the first line fails with `Could not open requirements file` or an import
 error, the checkout is behind — `git pull --ff-only` on its own, then re-run. If
 `source .venv/bin/activate` fails, the virtualenv is elsewhere; run the three
 python lines with the interpreter you normally use.
+
+## Cloudflare R2 stays free (D-194)
+
+**What this is, in plain words.** R2 is Cloudflare's file storage; our recorded market data
+(the "tape") is archived there. Cloudflare gives every account a free allowance each month, and
+charges beyond it — but it has **no switch that stops spending at zero**; its budget alerts only
+send an email. So the stop is built into our code: one small program, `tools/r2_budget.py`, is
+the only thing in the repository allowed to talk to the bucket, and it refuses any action that
+would go past the limits below. A test in CI (`tests/tools/test_r2_single_door.py`) fails any
+change that tries to reach R2 some other way, so the limits cannot be bypassed by accident.
+
+**The limits, and how they compare to what is free.**
+
+| What Cloudflare counts | Free each month | Our hard stop | What happens at the stop |
+|---|---|---|---|
+| Storage (whole bucket) | 10 GB | **8.0 GB** (warning at 6.0 GB) | the upload is refused and that run fails |
+| "Class A" operations — writes and listings | 1,000,000 | **500,000** per month, 25,000 per run | the operation is refused and the run fails |
+| "Class B" operations — reads | 10,000,000 | **5,000,000** per month, 250,000 per run | the operation is refused and the run fails |
+| Deletes | free | not limited | — |
+
+Also fixed in code: every upload is a single file of at most 100 MB stored in the **Standard**
+class (the cheaper-looking "Infrequent Access" class has no free allowance at all), and the
+multi-part upload method is never used (half-finished multi-part uploads quietly hold storage for
+a week). The monthly operation counts are kept in the bucket itself, in `_budget/<YYYY-MM>.json`,
+and are written every 2,000 operations *with 2,000 extra reserved ahead*, so a run that crashes
+can only make the count look higher than it really was, never lower. Every workflow that holds
+the R2 secrets shares one queue (`concurrency: group: r2`), so two runs never check the limit at
+the same moment. For scale: overshooting the free storage by a full 10 GB for a month would cost
+$0.15.
+
+**Reading the report.** The workflow **R2 usage** (`.github/workflows/r2-usage.yml`) runs every
+Monday and whenever the integrator dispatches it. Its log ends in one line:
+
+* `R2 OK — 1.23 of 8.00 GB, A 1,234/500,000, B 5,678/5,000,000` — bucket size against the 8 GB
+  stop, then this month's writes (A) and reads (B) against their stops. Nothing to do.
+* `R2 WARN — 6.10 of 8.00 GB, …` — the bucket has passed 6 GB. Nothing is broken yet; the
+  integrator decides what to prune or whether the cap should be revisited (a decision entry).
+* `R2 STOP — …` — this month has hit an operation stop; the run is red on purpose. Nothing more
+  can be written until the 1st of next month (UTC). Tell the integrator.
+* `R2 not configured yet — …` — the four `R2_*` secrets are not in GitHub yet. Expected until you
+  add them; the run stays green.
+
+**Your optional second line (informational only).** In the Cloudflare dashboard: **Manage
+Account → Billing → Budget alerts → Create**, amount **$1**, your email. It cannot stop anything —
+it only emails you — but if it ever fires, something outside our code (another product on the
+same Cloudflare account, or a leaked key) is spending, and you want to know.
+
+**Keep the bucket private.** In the dashboard: **R2 → the bucket → Settings → Public access**:
+the `r2.dev` subdomain stays **Disabled** and no custom domain is connected. A public bucket would
+let strangers' downloads count against your read allowance. When you create the API token for
+the secrets, give it **Object Read & Write** on **this one bucket only** — then even a leaked key
+cannot touch anything else on the account.
+
+## Export the tape to R2 (D-192)
+
+**What this is, in plain terms.** The droplet's disk kept filling up because
+the way it recorded data (a tiny write every 5 seconds, forever) wasted far
+more space on write history than the data itself ever needed (D-094, D-191):
+24 GB on disk for roughly 0.1 GB of real trade data is the shape of the
+problem, not an unlucky one-off. Copying the store to a bigger disk, or to the
+operator's own laptop for a rebuild (D-188), only postpones the same failure.
+The fix the operator chose instead (2026-09-27): pull the actual DATA — not
+the write history around it — off the droplet into small, compressed files in
+the operator's Cloudflare **R2** bucket (see the glossary above), check every
+single one is byte-for-byte correct, and only then delete the droplet's old
+store. One feed, `book_l2`, is thrown away unread rather than exported: our
+own quality checks have said since D-114/D-128 that it reconstructs an
+impossible ("crossed") order book, and the operator said directly to delete
+it (2026-09-27, DECISIONS.md D-191).
+
+This is not an operator `ssh` block — the copying itself runs as a GitHub
+Actions workflow, `.github/workflows/tape-export.yml`, dispatched the same
+way `.github/workflows/droplet.yml` already is. It reaches the droplet over
+the same D-180 forced-command channel (`ops/actions-gate.sh`) that
+`status`/`pull`/etc. use, so the droplet never holds an R2 credential — only
+the hosted runner does, and only for the length of one dispatch.
+
+**One-time setup, alongside the existing `DROPLET_SSH_KEY`.** Four more
+repository secrets, from the operator's Cloudflare dashboard (R2 → Manage API
+Tokens → Create API Token, permission "Object Read & Write", scoped to the
+one bucket): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
+`R2_BUCKET`. Click-path: GitHub → the repository → **Settings** → **Secrets
+and variables** → **Actions** → **New repository secret**, once per name.
+None of the four is ever printed by the workflow; a dispatch with any of them
+missing refuses immediately and names which ones.
+
+**Dispatching.** Actions tab → **Tape export to R2** → **Run workflow**, or
+the integrator's `actions_run_trigger`. Two inputs:
+
+* `channel` — one of `trades`, `funding`, `open_interest`, `kalshi_book`,
+  `kalshi_trades`, `kalshi_resolutions`, or `all`. (`book_l2` is not offered —
+  see above.)
+* `mode` — `export` ships feed-days to R2; `verify` checks what is already
+  there against a fresh read of the droplet's store.
+
+**What `export` does and why re-running it is always safe.** For every
+symbol in the chosen channel(s), for every UTC calendar day it spans, the
+workflow first asks "is this feed-day already verified in R2?" (a cheap
+existence check — no data moves) and skips it if so. Otherwise it streams
+that one day off the droplet (`tape-stream`, read-only, the droplet's disk is
+never touched) straight into a Parquet file, uploads it, **downloads it back
+down and checks the hash and row count match**, and only then writes the
+small JSON receipt (the manifest) that marks the day done. Because "done" is
+never recorded until after that round-trip check passes, a run that gets cut
+off by GitHub's 6-hour job limit — expected for `kalshi_book`, which is
+300+ symbols — can simply be dispatched again: every day already verified is
+skipped, so it picks up exactly where it stopped rather than starting over.
+One matrix job runs per channel, so `all` dispatches several channels'
+exports in parallel.
+
+**What `verify` does — the one line the delete decision is issued against.**
+It re-reads the droplet's store fresh (`tape-list`) and, separately, sums up
+every manifest already sitting in R2 for each feed, then prints one line per
+feed — `OK <channel> <symbol> rows=<n>` or `MISMATCH <channel> <symbol>
+tape-list=<x> r2=<y>` — and a final line: either
+
+```
+VERIFIED ALL <n> feeds <rows> rows
+```
+
+or the count of mismatches. **Only that exact final line, from a `verify`
+dispatch run AFTER every `export` dispatch has finished, is what the
+droplet's old store gets deleted against** — never an `export` run's own
+tally, and never a partial run that timed out. `docs/decisions-inbox/w12.md`
+(folded into DECISIONS.md as D-192) carries the operator delete-block
+template; the integrator fills in the real numbers from that `VERIFIED ALL`
+line before issuing it.
+
+**Reading a stuck or failed dispatch.** The job log names the failing
+`channel`/`symbol`/`date` directly (`FAILED: <channel> <symbol> <date>`) —
+re-dispatching the same channel resumes past everything already verified, so
+there is no need to figure out exactly where it stopped. A `qc-log` action
+was added to the same droplet gate (`.github/workflows/droplet.yml`,
+`ops/actions-gate.sh`) to read `journalctl -u commonwealth-qc` — useful here
+too, since the QC job reads the same store and would be the first thing to
+notice a layout it can no longer make sense of.
+
+## How the tape is recorded and shipped (D-193)
+
+**In one paragraph.** The recorder (crypto trades) and the Kalshi poller used to write into an
+ArcticDB database on the droplet. That database grew with the *number of writes*, not with the
+amount of data — about 0.1 GB of trades took 24 GB — and filled the disk twice (D-094, D-191).
+Now both write plain compressed files ("Parquet": a columnar table file, like a very compact CSV)
+that are written once and never touched again, so the disk holds exactly the data. Every night a
+GitHub job copies finished days to the operator's Cloudflare R2 bucket, checks every copy byte for
+byte, and — only for days older than two weeks that R2 verifiably holds — deletes the droplet's
+copy.
+
+**Where things live on the droplet** (`/opt/commonwealth/data/tape/`):
+
+| Path | What it is |
+|---|---|
+| `_spool/<channel>/<YYYYMMDDTHH>-<id>.arrows` | This hour's rows, appended and flushed to disk on every write. A crash loses at most the one batch being written (a few seconds). |
+| `tape/v1/<channel>/<venue>.<symbol>/<YYYY-MM-DD>/live-<hour>-<id>.parquet` | One file per feed per hour, made when the hour ends. Never rewritten. |
+| `tape/v1/.../<YYYY-MM-DD>/live-c-<hash>.parquet` | After the day is over: that day's hourly files folded into one, checked row for row before the hourly files are removed. |
+| `tape/v1/.../<YYYY-MM-DD>/_manifest.json` | The day's list of files with row counts, time range and a sha256 fingerprint of each. Readers only read what a manifest lists. |
+
+"Day" always means the UTC day of `known_ts` — when we received the row — never the exchange's
+own timestamp (the two-timestamp rule, SPEC §5).
+
+**The switch.** `RECORDER_STORE_BACKEND` in the droplet's environment: `tape` (the default — no
+setting needed) or `arctic` (the old database, kept for one round as an escape hatch).
+`RECORDER_TAPE_ROOT` moves the tape (default `data/tape` under the repo). The recorder, the
+Kalshi poller, QC, recorder health, the Capitol and the funnel all read this one switch.
+
+**The nightly ship** (`.github/workflows/tape-ship.yml`, 01:15 UTC, or by hand from the Actions
+tab with `mode = dry-run` to see what it would do). The droplet has no R2 password; the job does.
+It calls four fixed droplet actions through the same locked-down key as the Droplet workflow:
+
+| Gate action | What it does |
+|---|---|
+| `tape-compact` | Folds each finished day's hourly files into one verified file. The only rewrite, and only of a finished day. |
+| `tape-days` | Lists finished days as JSON, with every file's sha256 recomputed from the disk. |
+| `tape-pull <channel> <feed> <date> <file>` | Sends one finished file's bytes. |
+| `tape-prune <channel> <feed> <date> <sha256>` | Deletes one local day — only if it is more than 14 days old and the fingerprint (computed by the job from R2's copy) matches the droplet's files exactly. Otherwise it refuses and deletes nothing. |
+
+A green run's last line reads `== tape-ship: days=… verified=… uploaded=… pruned=… errors=0`.
+`errors=0` is the only acceptable ending; any `ERROR` line names the day and why it was not
+shipped, and that day stays on the droplet untouched.
+
+**Needed once, before the first run:** the four repository secrets `R2_ACCOUNT_ID`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (Settings → Secrets and variables →
+Actions). The job checks they are present and never prints them.
+
+**What it does not do.** It never restarts the recorder or the poller, never deletes a day R2
+does not verifiably hold, and never touches the old ArcticDB store (`data/arctic/`) — deleting
+that is the operator's act, after the historical export (D-192) is verified.
 
 ## London Strategic Edge's 1-second crypto candles (D-134, D-191, D-209)
 

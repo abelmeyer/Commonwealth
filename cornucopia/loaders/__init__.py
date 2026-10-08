@@ -8,7 +8,7 @@ small, defensive, and fully unit-tested against synthetic data.
 
 Public surface:
 
-* ``MemoryStore`` / ``ArcticStore`` — storage backends (store.py).
+* ``MemoryStore`` / ``TapeStore`` / ``ArcticStore`` — storage backends (store.py).
 * ``PITLoader`` — window loads per channel, keyed on ``known_ts``, with a
   two-timestamp leak guard (pit.py).
 * ``PITUniverse`` / ``Listing`` — survivorship-safe ``universe(asof)`` that
@@ -16,7 +16,7 @@ Public surface:
 * ``features`` — reference PIT features, forward-return labels, IC (features.py).
 """
 from .pit import PITLoader, PITViolation, find_leaks
-from .store import ArcticStore, MemoryStore
+from .store import ArcticStore, MemoryStore, TapeStore
 from .universe import Listing, PITUniverse
 
 __all__ = [
@@ -26,5 +26,6 @@ __all__ = [
     "PITLoader",
     "PITUniverse",
     "PITViolation",
+    "TapeStore",
     "find_leaks",
 ]

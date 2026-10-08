@@ -136,11 +136,14 @@ class ResearchCache:
 
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = path.with_suffix(".tmp.parquet")
+        # Measured before the temp file lands in the same tree, so the new
+        # bytes are counted once, not twice.
+        used_bytes = self.bytes_used()
         combined.to_parquet(tmp_path, engine="pyarrow", compression="zstd", index=False)
 
         prior_bytes = path.stat().st_size if path.is_file() else 0
         new_bytes = tmp_path.stat().st_size
-        prospective_total = self.bytes_used() - prior_bytes + new_bytes
+        prospective_total = used_bytes - prior_bytes + new_bytes
         if prospective_total > self.cap_bytes:
             tmp_path.unlink(missing_ok=True)
             raise CacheCapExceeded(

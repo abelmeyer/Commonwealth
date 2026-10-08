@@ -16,6 +16,10 @@ D3 hypotheses are scored against outcomes, so without it a D3 tribute cannot
 be judged. A resolution is written once per ticker per process — re-polling a
 settled market returns the same answer, and a second row would double-count a
 single event.
+
+Books of the 15-minute series (config ``book_at_lead``) are recorded only at
+T minus the entry lead — D-187, ``lead_book.py`` has the rule and why. Their
+trades and resolutions, and every other series' books, are untouched.
 """
 from __future__ import annotations
 
@@ -25,6 +29,7 @@ from typing import Any, Optional
 
 from ..recorder.alerts import SlackAlerter
 from ..recorder import schemas as S
+from . import lead_book as L
 from . import normalize as N
 from .client import KalshiClient
 from .config import KalshiPollerConfig
@@ -48,6 +53,11 @@ class CycleStats:
         # Trades the normalizer could not read (unknown venue field shape).
         # Counted, never silent — see cornucopia/kalshi/normalize.py.
         self.dropped_unparseable = 0
+        # D-187 lead-book accounting (15-minute series only).
+        self.lead_books = 0            # snapshots recorded in the T-minus-lead window
+        self.lead_books_missed = 0     # windows that passed with no snapshot
+        self.lead_books_late = 0       # fetched in the window, returned after D: discarded
+        self.lead_books_no_close = 0   # close instant unreadable: no book recorded
         self.failures: "list[tuple[str, Exception]]" = []
 
     @property
@@ -59,7 +69,10 @@ class CycleStats:
             f"markets={self.markets_polled} book_rows={self.book_rows} "
             f"trade_rows={self.trade_rows} resolutions={self.resolution_rows} "
             f"dropped_no_id={self.dropped_no_trade_id} "
-            f"dropped_unparseable={self.dropped_unparseable} failures={len(self.failures)}"
+            f"dropped_unparseable={self.dropped_unparseable} "
+            f"lead_books={self.lead_books} lead_missed={self.lead_books_missed} "
+            f"lead_late={self.lead_books_late} lead_no_close={self.lead_books_no_close} "
+            f"failures={len(self.failures)}"
         )
 
 
@@ -90,6 +103,17 @@ class KalshiPoller:
         # would re-record the same outcome.
         self._seen_resolutions: "set[str]" = set()
         self._consecutive_failed_cycles = 0
+        lead = self.universe.get("book_at_lead")
+        self._no_close_logged: "set[str]" = set()
+        self.lead_books: Optional[L.LeadBookTracker] = None
+        if lead:
+            if config.lead_book_slack_seconds >= config.poll_seconds:
+                raise ValueError("lead_book_slack_seconds must be below poll_seconds (D-187)")
+            self.lead_books = L.LeadBookTracker(
+                series=frozenset(lead["series"]),
+                lead_seconds=float(lead["lead_minutes"]) * 60.0,
+                window_seconds=config.poll_seconds + config.lead_book_slack_seconds,
+            )
 
     # -- one cycle ------------------------------------------------------------
     def run_cycle(self) -> CycleStats:
@@ -112,7 +136,8 @@ class KalshiPoller:
                 if not ticker:
                     continue
                 try:
-                    self._poll_market(str(ticker), min_ts, stats, fresh_ids)
+                    self._poll_market(str(ticker), min_ts, stats, fresh_ids,
+                                      lead=self._lead_close(series, market, stats))
                 except Exception as exc:  # noqa: BLE001 - isolate markets
                     stats.failures.append((str(ticker), exc))
                     log.error("market %s: poll failed: %s", ticker, exc)
@@ -127,23 +152,56 @@ class KalshiPoller:
         # Ids seen this window are the dedup set for the next overlapping pull.
         self._seen_trade_ids = fresh_ids
         self._last_cycle_start = cycle_start
+        if self.lead_books is not None:
+            self.lead_books.prune(cycle_start)
         self._track_cycle_health(stats)
         log.info("cycle done: %s", stats.summary())
         return stats
 
-    def _poll_market(self, ticker: str, min_ts: Optional[int], stats: CycleStats, fresh_ids: "set[str]") -> None:
-        """Snapshot one market's book, then its trades.
+    def _lead_close(self, series: str, market: "dict[str, Any]", stats: CycleStats) -> Any:
+        """``None`` → record the book every cycle; a Timestamp → the D-187 rule
+        applies with that close; ``False`` → lead-book series, close unreadable."""
+        if self.lead_books is None or not self.lead_books.applies_to(series):
+            return None
+        close = L.close_instant(market)
+        if close is None:
+            stats.lead_books_no_close += 1
+            ticker = str(market.get("ticker") or "")
+            if ticker in self._no_close_logged:
+                return False
+            self._no_close_logged.add(ticker)
+            log.warning("market %s: close time unreadable; no book recorded (D-187)", market.get("ticker"))
+            return False
+        return close
+
+    def _poll_market(self, ticker: str, min_ts: Optional[int], stats: CycleStats, fresh_ids: "set[str]",
+                     lead: Any = None) -> None:
+        """Snapshot one market's book (subject to D-187), then its trades.
 
         The book is written BEFORE trades are touched: the two legs fail
         independently at the venue, and a trades problem must never discard a
         good book snapshot (it did on 2026-08-04 — a trade-field mismatch
         raised past the book write and cost every market's book, D-049).
         """
-        receipt = float(self.clock.time())
-        book_rows = N.normalize_book(ticker, self.client.orderbook(ticker), receipt)
-        self._write(S.CHANNEL_KALSHI_BOOK, book_rows)
+        if lead is None:
+            receipt = float(self.clock.time())
+            book_rows = N.normalize_book(ticker, self.client.orderbook(ticker), receipt)
+            self._write(S.CHANNEL_KALSHI_BOOK, book_rows)
+            stats.book_rows += len(book_rows)
+        elif self._book_due(ticker, lead, stats):
+            book = self.client.orderbook(ticker)
+            # D-187 stamps on the RECEIPT, after the fetch, so "at or before D"
+            # holds for the instant the book was actually in hand.
+            receipt = float(self.clock.time())
+            if self.lead_books.after_fetch(ticker, lead, receipt):
+                book_rows = N.normalize_book(ticker, book, receipt)
+                self._write(S.CHANNEL_KALSHI_BOOK, book_rows)
+                stats.book_rows += len(book_rows)
+                stats.lead_books += 1
+            else:
+                stats.lead_books_late += 1
+                self._note_missed(ticker, stats)
         stats.markets_polled += 1
-        stats.book_rows += len(book_rows)
 
         raw_trades = self.client.trades(ticker, min_ts=min_ts)
         receipt = float(self.clock.time())
@@ -156,6 +214,20 @@ class KalshiPoller:
 
         self._write(S.CHANNEL_KALSHI_TRADES, trade_rows)
         stats.trade_rows += len(trade_rows)
+
+    def _book_due(self, ticker: str, lead: Any, stats: CycleStats) -> bool:
+        if lead is False:
+            return False
+        where = self.lead_books.before_fetch(ticker, lead, float(self.clock.time()))
+        if where == L.LATE:
+            self._note_missed(ticker, stats)
+        return where == L.RECORD
+
+    def _note_missed(self, ticker: str, stats: CycleStats) -> None:
+        if self.lead_books.newly_missed(ticker):
+            stats.lead_books_missed += 1
+            log.warning("market %s: no book at or before T-%gmin was recorded (D-187)",
+                        ticker, self.lead_books.lead_seconds / 60.0)
 
     def _poll_resolutions(self, series: str, cycle_start: float, stats: CycleStats) -> None:
         """Record how markets in this series ended, once each.
@@ -208,10 +280,10 @@ class KalshiPoller:
 
     # -- entrypoint -----------------------------------------------------------
     def run(self) -> None:  # pragma: no cover - infinite loop + live network
-        from ..recorder.storage import ArcticWriter
+        from ..tape.select import build_writer
 
         if self.writer is None:
-            self.writer = ArcticWriter(self.config.arctic_uri)
+            self.writer = build_writer(self.config.arctic_uri, runtime=True)
         self.alerter.send("Kalshi poller started", f"node={self.config.node_id}", severity="info")
         while True:
             started = self.clock.time()

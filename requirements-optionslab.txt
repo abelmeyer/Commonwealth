@@ -15,3 +15,17 @@
 
 numpy>=1.24
 QuantLib>=1.31
+
+# options_lab/data/deribit_history.py (D-195, Round 20): the Deribit history
+# research cache needs pandas + pandera for the same two-timestamp schema
+# contract every other loader in this project already carries, and pyarrow to
+# write it as zstd Parquet (Round 20's shared cache/tape format — no longer
+# "a dependency nothing else needs": W13's tape writer and W15's R2 budget
+# already require it this round). pandas/pandera are already present whenever
+# requirements-dev.txt is installed (they live in requirements-core.txt), so
+# this line only matters for an environment that installs *only* this file;
+# pyarrow is imported lazily, at the point a cache file is actually written or
+# read, exactly like tools/archive_store.py's existing zstd-Parquet writer.
+pandas>=2.0,<2.3
+pandera>=0.20
+pyarrow>=14
