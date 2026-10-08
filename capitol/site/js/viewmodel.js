@@ -497,6 +497,59 @@
     };
   }
 
+  // ------------------------------------------------------- dsr (RULES §2)
+
+  /**
+   * One judged tribute's row from the nightly standing re-check
+   * (``flows.dsr_recheck_flow``, CONTRACT `dsr.json` v1.6, D-137 C22).
+   *
+   * CONTRACT rule 5 holds here exactly as it does everywhere else: the
+   * numeric "today" columns are OMITTED, never `null`, whenever a tribute
+   * could not be recomputed — "not recomputed" (renders `—`) and "recomputed
+   * to zero" are different facts about a tribute's bar, and this function
+   * must not blur them by inventing either a dash for a real zero or a zero
+   * for an unreadable row.
+   */
+  function dsrRow(raw) {
+    var r = isObject(raw) ? raw : {};
+    var status = typeof r.status === "string" ? r.status : "";
+    return {
+      tribute_id: text(r.tribute_id),
+      status: status,
+      chip: RULES.dsr_status[status] || RULES.dsr_status.unknown,
+      family: text(r.family),
+      district: text(r.district),
+      n_at_judgment: isNumber(r.n_at_judgment) ? count(r.n_at_judgment) : MISSING,
+      dsr_at_judgment: isNumber(r.dsr_at_judgment) ? num(r.dsr_at_judgment, 2) : MISSING,
+      n_today: isNumber(r.n_today) ? count(r.n_today) : MISSING,
+      dsr_today: isNumber(r.dsr_today) ? num(r.dsr_today, 2) : MISSING,
+      frozen: r.frozen === true,
+      detail: text(r.detail)
+    };
+  }
+
+  /**
+   * RULES §2's DSR bar is a STANDING condition, never a one-time check at
+   * judgment: every later trial anyone spends in the same family+district
+   * scope raises N and can push an already-judged tribute below 0.80 with no
+   * new evidence about it. This is the nightly sweep's own view of that,
+   * distinct from (and never folded into) `verdictsModel`'s judgment-time
+   * gates, for the same reason `factors` stays a separate file from
+   * `verdicts` (D-010): the two must be free to disagree about which
+   * tributes they carry without either file lying about the other.
+   */
+  function dsr(raw) {
+    var env = envelope(raw, "dsr");
+    var rows = Array.isArray(env.data.rows) ? env.data.rows : [];
+    return {
+      state: env.state,
+      status: statusPresentation(env.state),
+      note: env.note,
+      rows: rows.map(dsrRow),
+      stamp: stampText("dsr recheck", env)
+    };
+  }
+
   // ----------------------------------------------------------- calibration
 
   function calibration(raw) {
@@ -1491,7 +1544,7 @@
         holdout: "not run", blockers: [], judged: false};
     });
     return {
-      tributes: tr, verdicts: vd, trials: trl,
+      tributes: tr, verdicts: vd, trials: trl, dsr: dsr(files.dsr),
       n: n, n_text: n === null ? MISSING : count(n), n_state: trl.state,
       n_stamp: stampText("arena", trl),
       counter_of_record: text(trl.data.counter_of_record),
@@ -1636,6 +1689,7 @@
     trialsTile: trialsTile,
     tributes: tributes,
     factors: factors,
+    dsr: dsr,
     calibration: calibration,
     fillsim: fillsim,
     safeguards: safeguards,
