@@ -50,6 +50,7 @@ case "$action" in
   rebuild-check)   for c in $channels; do "$py" tools/rebuild_store.py --source "$raw" --dest "$out" --channel "$c" --check || true; done ;;
   rebuild)         for c in $channels; do "$py" tools/rebuild_store.py --source "$raw" --dest "$out" --channel "$c"; done; du -sh data/arctic-droplet-rebuilt ;;
   mlflow-check)    "$py" tools/check_mlflow.py || true ;;
+  venues-check)    "$py" tools/check_venues.py || true ;;
   t0007-rehearsal)
     "$py" tools/preflight_first_trial.py --tribute T-0007 --data-end 2024-06-28 --skip-tests || true
     "$py" -m intake.register tributes/reversal/T-0007-short-term-reversal.md --dry-run || true

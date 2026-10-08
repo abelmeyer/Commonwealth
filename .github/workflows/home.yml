@@ -18,6 +18,7 @@ on:
           - rebuild-check
           - rebuild
           - mlflow-check
+          - venues-check
           - t0007-rehearsal
 
 permissions:
