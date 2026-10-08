@@ -53,12 +53,12 @@ def _feeds(root, feeds):
 
 
 def test_no_store_on_this_machine_is_unavailable_never_silent(tmp_path):
-    """The home node and CI have no ``data/arctic/``. Opening one would create
-    it, so the directory is checked first and the answer is 'could not look'."""
+    """The home node and CI have no store (``data/tape/`` since D-193). The
+    directory is checked first and the answer is 'could not look'."""
     root = _root(tmp_path)
     snapshot = build_recorder(ExportContext(repo_root=root, offline=True, now=NOW))
     assert snapshot.status == "unavailable"
-    assert "data/arctic/" in snapshot.note
+    assert "data/tape/" in snapshot.note
     assert "NOT 'nothing is recording'" in snapshot.note
     assert snapshot.data == {"feeds": []}
     assert not (root / "data" / "arctic").exists()
