@@ -51,7 +51,7 @@ from funnel.bindings import UNIVERSE_PREVIEW, TributeBinding, binding_for
 from funnel.data import DataUnavailable, LoadedData, load_for_tribute, readable_window
 from funnel.errors import TrialCounterUnavailable
 from funnel.runner import FunnelConfig, TributeFunnel
-from funnel.sweeps import ArenaSweepRunner
+from funnel.sweeps import ArenaSweepRunner, SweepRunner
 
 #: What the Arena actually charges and how it actually fills, named for the
 #: record. RULES §3 fixes the admissible cost basis per district and requires
@@ -322,13 +322,33 @@ class RunPlan:
             )
         return lines
 
-    def sweep_runner(self) -> ArenaSweepRunner:
+    def sweep_runner(self) -> SweepRunner:
         """The real sweep: the declared grid, through the Arena, on this data.
 
         Every cell is registered with the trial counter before the first one
         executes — that ordering is ``sweep.SweepHarness``'s, not re-implemented
         here, and it is why this object is only ever built for a real run.
+        A hold-to-settlement District 3 binding (``sweep_kind ==
+        "d3_settlement"``) runs through ``funnel.d3_sweep`` instead, which keeps
+        the same ordering and never builds the Arena cost model (D-203).
         """
+        if self.binding.sweep_kind == "d3_settlement":
+            from funnel.d3_sweep import D3SettlementSweepRunner
+
+            return D3SettlementSweepRunner(
+                grid=self.grid,
+                strategy_factory=self.binding.strategy_factory,
+                symbols=list(self.binding.symbols),
+                frames=self.data.frames,
+                registry=self.registry,
+                tribute_id=self.tribute_id,
+                family=self.family,
+                district=self.district,
+                git_sha=self.git.sha,
+                regime_labels=None,  # see describe(): the Observatory has no labels here
+            )
+        if self.binding.sweep_kind != "arena":
+            raise ValueError(f"unknown sweep_kind {self.binding.sweep_kind!r} on the binding")
         return ArenaSweepRunner(
             grid=self.grid,
             strategy_factory=lambda params: self.binding.strategy_factory(
@@ -559,17 +579,33 @@ def plan(
     symbols = _resolve_universe(binding)
     store = _store_for(binding, store, arctic_uri)
 
+    # A settlement sweep must read its pricing channel (the resolutions it is
+    # credited from) whatever --with-book says; without it every position
+    # would be marked "unresolved" (D-203).
+    settles = binding.sweep_kind == "d3_settlement"
     data = load_for_tribute(
         store,
         frontmatter,
-        channels=binding.channels(with_book),
+        channels=binding.channels(with_book or settles),
         symbols=symbols,
         window=window,
         venue=venue,
         signal_channels=binding.signal_channels,
         schemas=binding.schemas,
     )
-    bars, note = data.horizon_in_bars(str(frontmatter["horizon"]))
+    if binding.sweep_kind == "d3_settlement":
+        # D-203: that runner's matrix is one row per UTC day, not the event
+        # clock, and a position lives inside one 15-minute market.
+        from funnel.d3_sweep import D3_LABEL_HORIZON_ROWS
+
+        bars, note = D3_LABEL_HORIZON_ROWS, (
+            f"{frontmatter['horizon']}: one row of this district's returns matrix is "
+            "one UTC day of settled P&L (funnel.d3_sweep); a position lives inside "
+            "one 15-minute market, so its label spans at most one day boundary — "
+            f"purged and embargoed by {D3_LABEL_HORIZON_ROWS} row."
+        )
+    else:
+        bars, note = data.horizon_in_bars(str(frontmatter["horizon"]))
 
     return RunPlan(
         validated=validated,
