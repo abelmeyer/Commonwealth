@@ -49,7 +49,53 @@ CHANNEL_D1_SPOT_BARS = "d1_spot_bars_1m"
 CHANNEL_D1_TRADES = R.CHANNEL_TRADES
 CHANNEL_D1_FUNDING = R.CHANNEL_FUNDING
 
+#: London Strategic Edge 1-second candles (Round 20 charter, W20; D-134,
+#: D-191, D-209; docs/lse-site-map-2026-09-07.md). Deliberately mapped to the
+#: SAME ``D1_SPOT_BARS_SCHEMA`` object as ``CHANNEL_D1_SPOT_BARS`` below — the
+#: charter's own words are "columns aligned with W17's candle schema so Arena
+#: code reads either", and the only way that stays true rather than drifting
+#: is to share the one schema, not declare a second one that merely looks the
+#: same today. A distinct CHANNEL key (not the Kraken one) because the venue
+#: differs and the row count differs by three orders of magnitude — mixing
+#: 1-second LSE rows into the 1-minute Kraken cache file would silently change
+#: what "one row" means for anything already reading that channel.
+CHANNEL_D1_LSE_BARS_1S = "d1_lse_bars_1s"
+#: LSE's raw tick tape (docs/lse-site-map-2026-09-07.md line 38: "a tick is
+#: symbol, price, bid, ask, volume, timestamp, name, replay — top of book, no
+#: depth, no trade/quote flag, no venue field"). Not the recorder's own
+#: ``trades`` schema: a print here has no side and no trade id, so forcing it
+#: into ``TRADES_SCHEMA`` would either fabricate a side or loosen that
+#: schema's own contract for every other channel that shares it.
+CHANNEL_D1_LSE_TICKS = "d1_lse_ticks"
+
+PRICE = "price"
+BID = "bid"
+ASK = "ask"
+SIZE = "size"
+
 _UTC_TS = "datetime64[ns, UTC]"
+
+LSE_TICKS_SCHEMA = pa.DataFrameSchema(
+    {
+        VENUE: pa.Column(str, pa.Check.str_length(min_value=1), nullable=False),
+        SYMBOL: pa.Column(str, pa.Check.str_length(min_value=1), nullable=False),
+        EVENT_TS: pa.Column(_UTC_TS, nullable=False),
+        KNOWN_TS: pa.Column(_UTC_TS, nullable=False),
+        # LSE's own tape always carries a timestamp on the print (it is a
+        # historical tick export, not a live feed with gaps to impute over),
+        # so this is always False here — kept as a column, not dropped,
+        # purely so a reader that already knows the recorder's shared
+        # ``_COMMON`` columns needs no special case for this one channel.
+        EVENT_TS_IMPUTED: pa.Column(bool, nullable=False),
+        PRICE: pa.Column(float, pa.Check.gt(0), nullable=False),
+        BID: pa.Column(float, pa.Check.gt(0), nullable=True),
+        ASK: pa.Column(float, pa.Check.gt(0), nullable=True),
+        SIZE: pa.Column(float, pa.Check.ge(0), nullable=False),
+    },
+    strict=True,
+    coerce=True,
+    ordered=False,
+)
 
 D1_SPOT_BARS_SCHEMA = pa.DataFrameSchema(
     {
@@ -82,6 +128,8 @@ SCHEMAS = {
     CHANNEL_D1_SPOT_BARS: D1_SPOT_BARS_SCHEMA,
     CHANNEL_D1_TRADES: R.TRADES_SCHEMA,
     CHANNEL_D1_FUNDING: R.FUNDING_SCHEMA,
+    CHANNEL_D1_LSE_BARS_1S: D1_SPOT_BARS_SCHEMA,
+    CHANNEL_D1_LSE_TICKS: LSE_TICKS_SCHEMA,
 }
 
 

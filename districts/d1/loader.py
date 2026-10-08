@@ -13,11 +13,19 @@ history is a separate, clearly research-only tap for H1 -- see
 big caveat that this worker could not verify either venue's reachability from
 inside its own sandboxed container.
 
+London Strategic Edge's 1-second candles (and, optionally, the raw tick tape)
+are a third, separate source (Round 20 charter, W20; D-134, D-191, D-209) --
+see ``lse_source.py``'s module docstring for the caveats (no venue field, no
+depth) that make this a *research* cache, unattributed to any venue, until
+``tools/lse_venue_check.py`` (C23) says otherwise.
+
 Run it on the machine you want the cache to live on (today, the home node)::
 
     python -m districts.d1.loader --channel bars --symbols BTC-USD --start 2020-01-01 --end 2024-01-01
     python -m districts.d1.loader --channel funding --symbols BTC-USD,ETH-USD --venue bybit \\
         --start 2023-01-01 --end 2024-01-01 --dry-run
+    python -m districts.d1.loader --channel d1_lse_bars_1s --symbols BTC-USD \\
+        --start 2026-09-28 --end 2026-09-29 --dry-run
 """
 from __future__ import annotations
 
@@ -31,7 +39,13 @@ import pandas as pd
 from . import schemas as S
 from .cache import CacheCapExceeded, DEFAULT_CACHE_ROOT, ResearchCache
 
-CHANNEL_CHOICES = (S.CHANNEL_D1_SPOT_BARS, S.CHANNEL_D1_TRADES, S.CHANNEL_D1_FUNDING)
+CHANNEL_CHOICES = (
+    S.CHANNEL_D1_SPOT_BARS,
+    S.CHANNEL_D1_TRADES,
+    S.CHANNEL_D1_FUNDING,
+    S.CHANNEL_D1_LSE_BARS_1S,
+    S.CHANNEL_D1_LSE_TICKS,
+)
 
 Progress = Callable[[str], None]
 
@@ -71,6 +85,48 @@ def pull_kraken(
             resume = cache.resume_cursor(channel, venue, symbol, ts_column=S.EVENT_TS)
             resume_since = str(int(resume.timestamp() * 1e9)) if resume is not None else None
             frame = K.fetch_trades(live_client, venue, symbol, start, end, resume_since=resume_since, progress=progress)
+        if frame.empty:
+            progress(f"  {symbol}: no new rows")
+            continue
+        path = cache.write(channel, venue, symbol, frame)
+        total += len(frame)
+        progress(f"  {symbol}: wrote {len(frame)} row(s) -> {path}")
+    return total
+
+
+def pull_lse(
+    cache: ResearchCache,
+    channel: str,
+    venue: str,
+    symbols: "Sequence[str]",
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    *,
+    client: "Optional[Any]" = None,
+    progress: "Optional[Progress]" = None,
+) -> int:
+    """Pull ``channel`` (LSE 1-second bars or ticks) for every symbol into ``cache``.
+
+    ``client`` is injectable (an ``lse_client.LSEClient`` or a test fake) so
+    this function -- and therefore the CLI's actual code path -- is
+    unit-testable with no network and no ``lse-data`` install, mirroring
+    :func:`pull_kraken` and :func:`pull_bybit_funding`.
+    """
+    from . import lse_source as L
+    from .lse_client import LSEClient
+
+    if channel not in (S.CHANNEL_D1_LSE_BARS_1S, S.CHANNEL_D1_LSE_TICKS):
+        raise ValueError(f"LSE source does not serve channel {channel!r}")
+    progress = progress or (lambda _msg: None)
+    live_client = client or LSEClient()
+    total = 0
+    for symbol in symbols:
+        if channel == S.CHANNEL_D1_LSE_BARS_1S:
+            resume = cache.resume_cursor(channel, venue, symbol, ts_column=S.EVENT_TS)
+            frame = L.fetch_bars_1s(live_client, venue, symbol, start, end, resume_since=resume, progress=progress)
+        else:
+            resume = cache.resume_cursor(channel, venue, symbol, ts_column=S.EVENT_TS)
+            frame = L.fetch_ticks(live_client, venue, symbol, start, end, resume_since=resume, progress=progress)
         if frame.empty:
             progress(f"  {symbol}: no new rows")
             continue
@@ -139,7 +195,12 @@ def main(argv: "Optional[Sequence[str]]" = None) -> int:
         print("refusing: --symbols resolved to an empty list", file=sys.stderr)
         return 2
 
-    default_venue = "bybit" if args.channel == S.CHANNEL_D1_FUNDING else "kraken"
+    if args.channel == S.CHANNEL_D1_FUNDING:
+        default_venue = "bybit"
+    elif args.channel in (S.CHANNEL_D1_LSE_BARS_1S, S.CHANNEL_D1_LSE_TICKS):
+        default_venue = "lse"
+    else:
+        default_venue = "kraken"
     venue = args.venue or default_venue
     cache = ResearchCache(source=venue, root=Path(args.cache_root))
 
@@ -153,6 +214,8 @@ def main(argv: "Optional[Sequence[str]]" = None) -> int:
             total = pull_kraken(cache, args.channel, venue, symbols, start, end, progress=print)
         elif venue == "bybit" and args.channel == S.CHANNEL_D1_FUNDING:
             total = pull_bybit_funding(cache, venue, symbols, start, end, progress=print)
+        elif venue == "lse" and args.channel in (S.CHANNEL_D1_LSE_BARS_1S, S.CHANNEL_D1_LSE_TICKS):
+            total = pull_lse(cache, args.channel, venue, symbols, start, end, progress=print)
         else:
             print(f"refusing: no source wired for venue={venue!r} channel={args.channel!r}", file=sys.stderr)
             return 2

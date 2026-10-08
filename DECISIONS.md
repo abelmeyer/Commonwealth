@@ -5088,3 +5088,209 @@ Integrator note (foreman, 2026-10-08, at merge, per D-208): three changes before
 (2) The ledger's window-level overlap refusal now applies only when there is no store to resume from. With resume, progress is tracked per market (candles written means the history is done, trades written means only candles are owed, a written resolution is never re-written). So re-running an overlapping window cannot double a row, and it is how the markets a prior run failed get retried without `--force`. That is the case of attempt four's 2,682 KXBTC15M failures.
 (3) The exit code is 64 only when every requested series was refused. A partial refusal is reported on the summary line (`REFUSED_series=N`) and no longer masks the result of the series that did run. This supersedes the "64 if any series was refused" sentence above.
 Tests cover all three changes. The test that pinned the old exit code now pins D-208's.
+
+**D-209 · 2026-09-29 · London Strategic Edge's 1-second crypto candles land as
+a third, separate District 1 research source (`districts/d1/lse_source.py`),
+unattributed to any venue until a new comparison tool (`tools/lse_venue_check.py`,
+"C23") checks LSE's prices against our own recorded Kraken trades — MATCH,
+NO_MATCH or INCONCLUSIVE, never a silent pass, and nothing downstream may treat
+it as Kraken's history before a MATCH.**
+
+Context: the operator (2026-09-29), asked what data to add next for the
+markets we trade — "I would hope for second by second crypto data, I think
+that would be best for the markets we will be trading." The LSE key already
+serves 1-second candles and the raw tick tape for crypto back to 2017-08-17
+(D-134's probe; docs/lse-site-map-2026-09-07.md). Two facts from that same
+document govern everything built here and neither has changed: LSE's crypto
+catalog carries no venue field (`source: ""`, D-134 VENUE: FAIL) and no
+order-book depth. This track (W20, built on `claude/w17-crypto-data`'s
+`districts/d1/` cache, D-196) answers the operator's ask without pretending
+either caveat away.
+
+**Choice 1 — a new channel, not a new district and not the Kraken channel.**
+`districts/d1/schemas.py` gains `CHANNEL_D1_LSE_BARS_1S`, mapped to the exact
+same `D1_SPOT_BARS_SCHEMA` object `CHANNEL_D1_SPOT_BARS` (Kraken's 1-minute
+bars) already uses — the charter's own words are "columns aligned with W17's
+candle schema so Arena code reads either", and sharing the one object, not a
+lookalike declared twice, is the only way that stays true rather than
+drifting the day someone edits one and not the other. A distinct channel key
+because the venue is different and the row count differs by ~60x (1-second
+vs. 1-minute buckets) — writing LSE's rows into Kraken's own cache file under
+the same channel would silently change what "one row" means for anything
+already reading `d1_spot_bars_1m`. The optional tick tape gets its own new
+schema, `CHANNEL_D1_LSE_TICKS`, because LSE's documented tick shape (`symbol,
+price, bid, ask, volume, timestamp, name, replay`) has no side and no trade
+id — forcing it into the recorder's shared `TRADES_SCHEMA` would mean either
+fabricating a side that was never observed or loosening that schema's own
+contract for every other channel built on it (Kraken and the live recorder
+both).
+
+**Choice 2 — every row this module writes carries `venue="lse"`, never
+`"kraken"`, in its own cache tree (`ResearchCache(source="lse")`,
+`data/research-cache/lse/`), separate from Kraken's.** This is the direct
+consequence of D-134's VENUE: FAIL and the site map's own instruction ("Nothing
+is stored [as Kraken-attributed] until MATCH"): nothing in `lse_source.py`
+decides LSE's tape is Kraken's price history, and nothing should — that
+decision belongs entirely to Choice 3.
+
+**Choice 3 — the venue-attribution question (C23) gets its own tool,
+`tools/lse_venue_check.py`, with the decision rule written down rather than
+left to judgment at read time.** It reads LSE's cached 1-second closes and our
+own recorded Kraken trades for the same days (both local files — no network,
+no ArcticDB, no `mcp__` tool, per the charter), searches a small window of
+constant timestamp offsets (±5s, covering a mislabeled bucket edge or a small
+clock skew) for the one that best aligns the two tapes, and reports:
+
+* **MATCH** — at the best-fit offset, at least `MIN_COVERAGE` (50%) of LSE
+  candles have a Kraken trade within 2 seconds, and the median absolute price
+  deviation there is under `MATCH_THRESHOLD_BPS` (5 basis points).
+* **NO_MATCH** — coverage is sufficient but the deviation is not.
+* **INCONCLUSIVE** — too little data (fewer than `MIN_LSE_ROWS` = 100 candles,
+  or no Kraken trades at all) or too little overlap at every offset tried to
+  judge either way. This is deliberately not folded into NO_MATCH: a data gap
+  and a real price mismatch are different findings, and grading the former as
+  the latter would eventually report an unrelated recording outage as "LSE
+  disagrees with Kraken".
+
+Both constants are named, not inlined, so this decision file and the code can
+never state two different numbers for the same rule. On a synthetic fixture
+(200 seconds of aligned/offset/mismatched prices) the rule behaves as designed:
+identical tapes score 0.00 bps and MATCH; a deliberate +3s label difference
+between the two tapes is recovered by the offset search and still scores
+MATCH; a 100 bps systematic difference scores NO_MATCH; 5 rows of either side
+scores INCONCLUSIVE with the reason stated. **Nothing downstream — no loader,
+no feature, no tribute — may treat LSE crypto data as Kraken-equivalent until
+this tool reports MATCH on the days in question**; this tool only reports,
+it never writes an attribution back into the cache.
+
+**Choice 4 — "locked holdout refused at the source" is an explicit,
+optional check inside `lse_source.fetch_bars_1s`/`fetch_ticks`, in addition to
+(never instead of) `D1CacheStore.for_tribute`'s existing clamp.** RULES §1's D1
+forward boundary is tribute-relative, so a bare loader call — no tribute in
+scope — cannot know it; the enforcement point for a *registered* read stays
+exactly where W17 put it, `D1CacheStore.for_tribute`. What this branch adds is
+defence in depth one layer up, mirroring `PITLoader.load`'s own "checked BEFORE
+the store read, deliberately" comment word for word in intent: an optional
+`holdout` argument, when a caller already has a `holdout.HoldoutBoundary`, is
+checked before any network call; and every fetch refuses a window whose end is
+in the future outright, with no tribute or manifest needed to know that much.
+Both are proven in tests to raise before the (fake) client is ever called.
+
+**Choice 5 — the loader CLI grows a mode, not a second script**, following
+D-192's own precedent for exactly this shape of change ("gained a mode beside
+its existing mode, mutually exclusive, rather than a second script"). `python
+-m districts.d1.loader --channel d1_lse_bars_1s ...` and `--channel
+d1_lse_ticks ...` default `--venue` to `lse` and dispatch to a new
+`pull_lse()`, built the same way `pull_kraken`/`pull_bybit_funding` already
+are: an injectable `client` (`lse_client.LSEClient` or a test fake), so the
+CLI's actual code path is unit-testable with no network.
+
+**Choice 6 — the LSE SDK is wrapped exactly like Kraken's and Bybit's REST
+clients, but importing the SDK itself is lazy (D-088's pattern), because
+`lse-data` is a third-party PyPI package this repo does not otherwise need.**
+`districts/d1/lse_client.py`'s `LSEClient` takes an injectable `raw` (a test
+fake, or the real `lse.LSE(...)` instance, constructed only inside
+`_raw_client()` on first real use). `lse-data` is in neither
+`requirements-core.txt` nor `requirements-dev.txt` nor `requirements-d1.txt`
+(unlike `pyarrow`, which the cache already needs regardless of source) — every
+test in this branch passes a fake and never triggers `import lse`, so CI never
+needs it installed. The API key is read from `LSE_API_KEY` only
+(`lse_client.api_key_from_env`), resolved *before* the lazy import so a missing
+key fails as `LSEKeyMissing` even on a machine with no `lse-data` install at
+all; `.env` is never read directly by this branch's own code, per the worker
+charter.
+
+**What is genuinely unverified — read `lse_source.py`'s own module docstring
+before trusting a number from this track.** The vendor's site remains blocked
+from every sandboxed session that has touched this project (docs/lse-site-map-
+2026-09-07.md's own "How this was checked" section, unchanged since D-134):
+(1) the exact SDK symbol spelling for crypto pairs (`SYMBOL_CODES` guesses
+`"BTC/USD"` etc. from the site map's prose); (2) whether
+`client.candles(symbol, "1s", start=, end=)` is the SDK's real keyword
+contract — `tools/lse_probe.py` only ever called `candles(sym, "1d", limit=5,
+order="desc")`, with no `start`/`end` observed; (3) whether 1-second candles
+reach all the way back to 2017-08-17 or only a trailing window, the exact
+question the site map itself leaves open. None of these blocked building the
+loader, the schema, or C23 — all three are exercised against fixtures — but
+all three are unverified against the real API, and the smoke-test block in
+`docs/runbook.md` ("London Strategic Edge's 1-second crypto candles") is the
+one real call that resolves them. **Foreman: this is the item to flag loudest
+— everything here is designed against a documented guess, not a tested
+contract.**
+
+**Size, measured, not guessed.** A synthetic day of 1-second OHLCV bars (86,400
+rows, realistic float precision, the exact write path `ResearchCache.write`
+uses — zstd Parquet, `pyarrow`) measures **58.7 bytes/row ≈ 5.07 MB/day ≈
+1.85 GB/symbol-year** at the cache's default zstd level; a higher zstd
+compression level (19 vs. the default 1) only recovers about 11% (≈1.65
+GB/symbol-year) because OHLCV floats from a random walk do not compress well —
+this is not a tuning problem, it is what the data actually costs. **The
+research cache's 5 GB cap is shared across all symbols under one source
+(`ResearchCache(source="lse")`)**, so one full year of BTC+ETH+SOL 1-second
+bars together already costs ≈5.55 GB — over the cap by itself. The full
+2017-08-17 → 2026-09-29 history (~9.1 years) for all three symbols would cost
+roughly **9x the cap (~46 GB)** and does not fit under any compression choice
+available here. **What does fit:** roughly 2.9 symbol-years total — e.g. a
+recent year for all three symbols (barely), or ~3 years of one symbol alone.
+The raw tick tape is not sized here (no real tick payload to measure against);
+treat it as short-window-only, sized for exactly what C23 needs (a day or two
+of overlap per symbol), never a multi-year pull. **Foreman/operator: pick a
+bounded window (a year, a quarter, one symbol) before running the loader for
+real, or raise `cap_bytes` for this source deliberately** — the cache refuses
+rather than silently trims, by design (D-196), and this is exactly the
+situation that design anticipated.
+
+**What was NOT done, flagged rather than worked around, per the branch
+charter.** No PR was opened, no `mcp__*` tool was called, no `ssh` was run,
+`.env` was never read (only `os.environ.get("LSE_API_KEY")`, and only inside
+`lse_client.api_key_from_env`, never logged), no bulk data was downloaded (every
+test runs against fixtures; nothing in this branch ever executes a real network
+call), and `ops/home-gate.sh` was only read, never edited — the smoke-test
+block above is a *proposed* runner action for the Foreman to add, not a change
+landed here. Nothing here writes to Cloudflare R2 (D-194 §6: R2 holds only tape
+we recorded ourselves; this cache is entirely re-downloadable from LSE).
+`districts/d1/kraken_source.py`, `kraken_client.py`, `funding_source.py`,
+`store.py`, `cache.py`, `cornucopia/`, `PROGRESS.md`, `SPEC.md`, `RULES.md` and
+`CLAUDE.md` were only read.
+
+**Tests, run in this container** (no `lse-data`, no `pyarrow` install beyond
+`requirements-d1.txt`, no ArcticDB — matches this project's own D-088/D-031
+practice): `tests/districts/d1/test_lse_client.py` (11: retry/backoff on
+429/5xx, no retry on a non-retryable status, pacing, the injected-fake-means-
+no-real-import proof, `LSE_API_KEY`-only key resolution, key-checked-before-
+import ordering), `tests/districts/d1/test_lse_source.py` (20: the
+event_ts/known_ts rules for both bars and ticks, `venue="lse"` always, the
+shared-schema-object proof, day-chunked pagination and its call count,
+resumability, the unknown-symbol error, both "refused at the source" guards
+proven to fire before the fake client is ever called), `tests/districts/d1/
+test_schemas.py` (+6 over W17's baseline: shared-object proof, well-formed
+rows, null bid/ask, a schema rejection, "not the recorder's TRADES_SCHEMA"),
+`tests/districts/d1/test_loader.py` (+6: `pull_lse` for both channels, the
+unwired-channel refusal, CLI default-venue resolution, the LSE/kraken-venue
+mismatch refusal), `tests/tools/test_lse_venue_check.py` (14: MATCH/NO_MATCH/
+INCONCLUSIVE on synthetic fixtures, the too-few-rows and empty-Kraken-side
+cases, the offset-recovery case, a threshold-symmetry proof, schema validation
+on the Kraken side, multi-file concatenation, day-filtering on the LSE side,
+CLI success and missing-file-refusal paths). `python3 -m pytest -q
+tests/districts/d1 tests/tools/test_lse_venue_check.py` — **110 passed** (57
+pre-existing + 53 new), no regressions. Full repo suite: **6,595 passed, 67
+skipped, 19 xfailed** (pre-existing skips/xfails only — `arcticdb`, `cvxpy`,
+`hypothesis`, `streamlit`, `QuantLib`, `empyrical`, `mlflow`, `arch`, none
+newly introduced by this branch), no failures, `python3 -m pytest`.
+`tests/lookahead` — **53 passed**, unaffected (this track never touches
+`cornucopia/`).
+
+Consequences: District 1 gains a second, clearly research-only crypto price
+source at the resolution the operator actually asked for, with its
+venue-attribution question turned into a checkable, numbered decision rather
+than an assumption, and its real-world cost measured rather than guessed. What
+is explicitly NOT started: wiring the smoke-test action into `ops/home-gate.sh`
+(out of scope, a Foreman/gate-review decision), running C23 for real against
+any live day's data (needs the home node's actual `LSE_API_KEY` and a real
+exported Kraken trades file — neither exists in this sandboxed session), and
+any decision about raising the 5 GB cap for this source. The Foreman should
+verify the licence reading carries over unchanged (D-134's original "no
+redistribution, no LSE row in the repo" — this branch adds no LSE row anywhere,
+only a local, gitignored cache) before treating this as mergeable.
+
+Integrator note (foreman, 2026-10-08, at merge): licence check done. The diff adds no LSE row anywhere: tests use synthetic in-code fixtures, and the cache lives under the gitignored `data/`. One fix before merge: `LSEClient`'s retry warning logged the raw exception text, which can quote a request URL carrying the key. It now masks both the passed and the environment key (`test_retry_warning_never_logs_the_key`). The proposed smoke-test runner action is not added. It needs `LSE_API_KEY`, which lives only in the home node's `.env`, and `ops/home-gate.sh` must never read `.env` (D-190). How a runner action gets a key without reading `.env` goes to the planner, together with W16's `optionmetrics-check`, which needs `WRDS_USERNAME` for the same reason. Note for whoever builds Kraken 1-second bars as the primary source (#186's description): Kraken's OHLC endpoint has no 1-second interval and serves only ~720 recent intervals (W17 foreman fix, `KrakenOHLCDepthExceeded`), so those bars must be built from Kraken trades.

@@ -35,6 +35,18 @@ class FakeBybitClient:
         return self.pages.get(end_ms, [])
 
 
+class FakeLSEClient:
+    def __init__(self, candle_pages=None, tick_pages=None):
+        self.candle_pages = candle_pages or {}
+        self.tick_pages = tick_pages or {}
+
+    def candles(self, symbol, resolution, start, end):
+        return self.candle_pages.get((start, end), [])
+
+    def history(self, symbol, start, end):
+        return self.tick_pages.get((start, end), [])
+
+
 def test_pull_kraken_bars_writes_to_cache(tmp_path):
     start = pd.Timestamp("2023-01-01T00:00:00", tz=UTC)
     end = pd.Timestamp("2023-01-01T00:05:00", tz=UTC)
@@ -146,6 +158,72 @@ def test_main_refuses_an_unwired_venue_channel_combination(tmp_path):
     rc = L.main(
         [
             "--channel", S.CHANNEL_D1_FUNDING, "--symbols", "BTC-USD", "--venue", "kraken",
+            "--start", "2023-01-01", "--end", "2023-01-02", "--cache-root", str(tmp_path),
+        ]
+    )
+    assert rc == 2
+
+
+# --- LSE (Round 20, W20; D-134, D-191, D-209) --------------------------------
+
+
+def test_pull_lse_bars_writes_to_cache(tmp_path):
+    start = pd.Timestamp("2026-09-15T00:00:00", tz=UTC)
+    end = pd.Timestamp("2026-09-15T00:00:05", tz=UTC)
+    day_start, day_end = pd.Timestamp("2026-09-15", tz=UTC), pd.Timestamp("2026-09-15T23:59:59.999999", tz=UTC)
+    rows = [{"time": (day_start + pd.Timedelta(seconds=s)).isoformat(), "open": 1, "high": 1, "low": 1, "close": 1, "volume": 0} for s in range(5)]
+    client = FakeLSEClient(candle_pages={(day_start.isoformat(), day_end.isoformat()): rows})
+    cache = ResearchCache(source="lse", root=tmp_path)
+
+    total = L.pull_lse(cache, S.CHANNEL_D1_LSE_BARS_1S, "lse", ["BTC-USD"], start, end, client=client)
+    assert total == 5
+    written = cache.read(S.CHANNEL_D1_LSE_BARS_1S, "lse", "BTC-USD")
+    assert len(written) == 5
+    assert (written[S.VENUE] == "lse").all()
+
+
+def test_pull_lse_ticks_writes_to_cache(tmp_path):
+    start = pd.Timestamp("2026-09-14T23:59:59", tz=UTC)  # window is (start, end] -- exclusive lower bound
+    end = pd.Timestamp("2026-09-15T00:00:02", tz=UTC)
+    day_start, day_end = pd.Timestamp("2026-09-15", tz=UTC), pd.Timestamp("2026-09-15T23:59:59.999999", tz=UTC)
+    rows = [{"timestamp": (day_start + pd.Timedelta(seconds=s)).isoformat(), "price": 60000.0, "bid": None, "ask": None, "volume": 0.1} for s in range(2)]
+    client = FakeLSEClient(tick_pages={(day_start.isoformat(), day_end.isoformat()): rows})
+    cache = ResearchCache(source="lse", root=tmp_path)
+
+    total = L.pull_lse(cache, S.CHANNEL_D1_LSE_TICKS, "lse", ["BTC-USD"], start, end, client=client)
+    assert total == 2
+
+
+def test_pull_lse_rejects_a_channel_it_does_not_serve(tmp_path):
+    cache = ResearchCache(source="lse", root=tmp_path)
+    with pytest.raises(ValueError, match="does not serve channel"):
+        L.pull_lse(
+            cache, S.CHANNEL_D1_FUNDING, "lse", ["BTC-USD"],
+            pd.Timestamp("2026-01-01", tz=UTC), pd.Timestamp("2026-01-02", tz=UTC),
+            client=FakeLSEClient(),
+        )
+
+
+def test_main_dry_run_lse_channel_defaults_venue_to_lse(tmp_path, capsys):
+    rc = L.main(
+        [
+            "--channel", S.CHANNEL_D1_LSE_BARS_1S,
+            "--symbols", "BTC-USD",
+            "--start", "2023-01-01", "--end", "2023-01-02",
+            "--cache-root", str(tmp_path),
+            "--dry-run",
+        ]
+    )
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "venue=lse" in out
+    assert not (tmp_path / "lse").exists()
+
+
+def test_main_refuses_lse_channel_with_kraken_venue(tmp_path):
+    rc = L.main(
+        [
+            "--channel", S.CHANNEL_D1_LSE_BARS_1S, "--symbols", "BTC-USD", "--venue", "kraken",
             "--start", "2023-01-01", "--end", "2023-01-02", "--cache-root", str(tmp_path),
         ]
     )

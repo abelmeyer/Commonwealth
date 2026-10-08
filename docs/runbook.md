@@ -1567,3 +1567,82 @@ Actions). The job checks they are present and never prints them.
 **What it does not do.** It never restarts the recorder or the poller, never deletes a day R2
 does not verifiably hold, and never touches the old ArcticDB store (`data/arctic/`) — deleting
 that is the operator's act, after the historical export (D-192) is verified.
+
+## London Strategic Edge's 1-second crypto candles (D-134, D-191, D-209)
+
+**In plain English.** You asked for second-by-second crypto price data. The
+London Strategic Edge (LSE) key you already have serves exactly that — a
+price every second, for BTC, ETH and SOL, back to 2017 — but with one
+catch that decides everything about how it can be used: LSE's own crypto
+listing does not say *which exchange* those prices came from (D-134 found
+this back in September). So until we check, a price from LSE is "a crypto
+price from somewhere", not "Kraken's price" — and Kraken is the one exchange
+we actually trade and have our own recorded prices for. Two new pieces
+land with this entry:
+
+* `districts/d1/lse_source.py` — pulls LSE's 1-second candles (and,
+  optionally, its raw tick-by-tick tape) into a local cache, one day at a
+  time, same as the existing Kraken puller. It refuses to fetch anything
+  from the future, and it never writes a row that claims the price came
+  from Kraken — every row it writes says `venue=lse`, honestly unattributed,
+  until the next tool below says otherwise.
+* `tools/lse_venue_check.py` — the check itself (this project calls it
+  "C23"). It lines up LSE's prices against our own recorded Kraken trades
+  for the same stretch of time and reports one of three verdicts: **MATCH**
+  (LSE's tape tracks Kraken closely enough to treat as a stand-in — median
+  price difference under half a basis point in a test run), **NO_MATCH**
+  (it doesn't track closely enough — don't use it as Kraken's history), or
+  **INCONCLUSIVE** (not enough overlapping data to say either way — this is
+  never silently treated as a pass).
+
+**The one thing this cannot tell you yet: whether the real LSE API answers
+the way this code assumes it does.** The vendor's website is blocked from
+every sandboxed session that has touched this, so the exact call shape
+(`client.candles(symbol, "1s", start=..., end=...)`) and the exact symbol
+spelling (`BTC/USD`) are both best guesses read off the site map, not
+something anyone has actually run. The smoke test below is the first real
+answer.
+
+**Size — read this before pulling more than a day or two.** A day of
+1-second candles for one symbol, written the same way this cache writes
+everything (zstd-compressed Parquet), measured at **~58 bytes/row ≈ 5 MB/day
+≈ 1.7 GB/symbol-year**. The cache's cap for this source is a hard 5 GB
+(`districts/d1/cache.py`, shared by BTC, ETH and SOL together, refused
+rather than silently trimmed). That means **one full year of all three
+symbols already uses essentially the whole cap** — the full 2017→2026
+history for all three would need roughly **9x the cap** (~46 GB) and simply
+does not fit. Pull a bounded window (a year, a quarter, or one symbol at a
+time) rather than "all of it" until you decide to raise the cap on purpose.
+The raw tick tape is not sized here — it is at least as dense as the trade
+tape and likely denser; treat it as short-window-only (the days C23 needs to
+compare, not a history to keep).
+
+**Smoke test — one real call, before trusting any of this.** This is a
+*proposed* action, not yet wired into `ops/home-gate.sh` (out of scope for
+this branch on purpose — the gate is reviewed separately). Run on the
+**home node**, where `LSE_API_KEY` is already in `.env`:
+
+```
+cd ~/Commonwealth && git pull --ff-only && source .venv/bin/activate && python3 -m pip install -q lse-data && LSE_API_KEY=$(grep '^LSE_API_KEY=' .env | cut -d= -f2-) python3 -m districts.d1.loader --channel d1_lse_bars_1s --symbols BTC-USD --start "$(date -u -d '2 days ago' +%Y-%m-%d)" --end "$(date -u -d '1 day ago' +%Y-%m-%d)"
+```
+
+Expected: `done: N row(s) written` with `N` somewhere near 86,400 (one row
+per second in the day pulled). If it instead errors on `candles()` with a
+`TypeError` about `start`/`end`, that is exactly the "unverified call shape"
+above — paste the error back and the fix is a one-function change in
+`districts/d1/lse_source.py`. Never paste back the key itself or the raw
+`.env` line.
+
+**Then run the venue check** (needs a day of our own recorded Kraken trades
+as a local Parquet file for the same day — see `tools/lse_venue_check.py`'s
+own docstring for where that comes from):
+
+```
+cd ~/Commonwealth && source .venv/bin/activate && python3 -m tools.lse_venue_check --symbol BTC-USD --date 2026-09-27 --kraken-parquet data/tape/trades/kraken.BTC-USD/2026-09-27/*.parquet
+```
+
+Expected: one of `MATCH`, `NO_MATCH` or `INCONCLUSIVE`, with the median/max
+price deviation (in basis points) and the best-fit timestamp offset it
+found. **Nothing downstream should treat LSE crypto data as Kraken's until
+this line says `MATCH`** — that is the whole point of building the check
+before building on top of the data.
