@@ -8,3 +8,12 @@
 -r requirements-core.txt
 
 wrds>=3.2,<4
+
+# districts/d2/optionmetrics.py (D-195, Round 20): the OptionMetrics research
+# cache is zstd Parquet, not CSV.gz — a deliberate departure from D-152's
+# choice for the D2 universe/bars tables (there, "a parquet engine is a large
+# dependency nothing else here needs" was the reason for CSV.gz; this round it
+# is no longer true, since W13's tape writer and W15's R2 budget both already
+# require pyarrow). Imported lazily, at the point a cache file is actually
+# written or read — see docs/decisions-inbox/w16.md (D-195) for the reasoning.
+pyarrow>=14
