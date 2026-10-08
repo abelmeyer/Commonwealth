@@ -1089,6 +1089,10 @@ the registered manifest must reach `main` before any other machine reads it),
 then the funnel's first log lines. Paste the tail; later, `tail -20
 ~/Commonwealth/data/funnel-T-0007.log` until it ends in a verdict line.
 
+### Where District 2's day-by-day returns live (D-207)
+
+A District 2 tribute's day-by-day returns (the series its luck-adjusted score, DSR, is computed from) are kept only on the **home node**, in `data/dsr-returns/<tribute>/<sha256>.json`, and never go to Supabase, the droplet or GitHub; Supabase gets the summary numbers (Sharpe, DSR, PBO, the verdict) and a stub with a fingerprint (sha256) of the series. The reason is the WRDS academic licence: CRSP data, and what is computed from it, stays on the account holder's machine (D-142) — so the nightly re-check of a District 2 tribute can only run on the home node, and the droplet's re-check reports it as "returns held on the home node — re-check runs there" instead of failing.
+
 ## Send a block's output to the integrator (D-189) — no screenshots
 
 Every operator block can end in `2>&1 | tools/report.sh <name>`. The output still prints on your
