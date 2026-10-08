@@ -4123,3 +4123,496 @@ Context: at the 2-minute cadence (D-162) every open KXBTC15M/KXETH15M/KXSOL15M m
 Tests: `tests/cornucopia/test_kalshi_lead_book.py` (22: the window's known answers on a real ticker at the boundaries, recorder/strategy agreement on T, exact-cadence → exactly one snapshot equal to the full tape's "last at or before D", jitter → two both ≤ D, cap, a book returning after D discarded, a skipped window counted once, a restart not counted, unreadable close, payload fallback, config validation); `tests/cornucopia/test_health_guards.py` (30: transition table, a 24 h replay posting 1+3+1, persistence across processes, undelivered retry, corrupt/unwritable state, disk and QC-age thresholds, the 11-day failure replayed, a broken guard, no storage import, stale-feed de-dup inside `check_health`, a broken store not hiding a full disk); `tests/ops/test_install_units_gate.py` (8). Full suite 6472 passed / 73 skipped / 18 xfailed; `tests/lookahead` 53 passed.
 
 *(Filed by worker W14, Round 20, from `docs/decisions-inbox/w14.md`; branch `claude/w14-d187-guards`. Files: `cornucopia/kalshi/{lead_book,poller,config}.py`, `config/d3_universe.yaml`, `cornucopia/qc/{alert_state,guards,flows}.py`, `ops/actions-gate.sh`, `.github/workflows/droplet.yml`, `docs/runbook.md`, tests.)*
+
+**D-192 · 2026-09-27 · The historical tape leaves the droplet through a hosted GitHub Actions
+runner, never through a droplet cloud credential: `tape-list`/`tape-stream` gate actions stream
+Arrow IPC per feed-day over the existing D-180 SSH channel, `tools/tape_export.py` writes and
+verifies Parquet + a JSON manifest in R2, and a manifest's mere existence is the "done" signal
+that makes a timed-out export resumable.**
+
+Context: D-191 (2026-09-27) chose R2 as the tape's system of record and chartered W12 (Round 20,
+`docs/parallel-tracks.md`) to build the historical export — every non-empty ArcticDB library
+except `book_l2` (15 GB, deleted unread per the operator's own words, D-191) shipped whole to
+`tape/v1/<channel>/<symbol>/<YYYY-MM-DD>/hist-NNNN.parquet` with a `_manifest.json` beside each
+day. Constraints from the charter: no `mcp__` tool, no ssh, no `.env`, no deleting tape, and the
+droplet must hold no cloud credential at all — only a hosted Actions runner may touch R2.
+
+**Choice 1 — three new droplet-gate actions, not a new SSH key.** `tape-list`, `tape-stream
+<channel> <symbol> <date>` and `qc-log [N]` were added to the existing `ops/actions-gate.sh`
+(D-180) rather than standing up a second forced-command key. `tape-stream`'s three-word argument
+is validated in three independent steps before anything reaches python: exact word count (`set -f;
+set -- $arg`, glob-disabled so a payload containing `*`/`?` cannot expand), the channel against a
+literal `case` allowlist (never `book_l2`, and never built by splicing the untrusted value into a
+glob *pattern* — see the code comment on why that distinction matters), and the date against a
+`[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]` shape. The symbol itself is deliberately NOT
+allowlisted here: it is checked for exact existence inside `tools/stream_window.py` via a Python
+set-membership test against `lib.list_symbols()`, because nothing about a Kalshi symbol's dots and
+dashes needs escaping when it only ever travels as one already-quoted argv element and is never
+interpolated into a shell string or a query. `tests/tools/test_actions_gate_tape.py` exercises this
+directly: a battery of `;`, `` ` ``, `$()`, `|`, `&&` and quote payloads reach the downstream
+program's argv byte-for-byte and never execute, and glob metacharacters in the channel position
+(`*`, `trades|kalshi_book`) are refused rather than matching everything.
+
+**Choice 2 — `ops/actions-gate.sh` gained two test-only environment overrides
+(`COMMONWEALTH_REPO`, `COMMONWEALTH_PY`), defaulting to the exact hardcoded paths it already had.**
+The script's first line was `cd /opt/commonwealth` — unconditional, so no test can run it at all
+without that exact directory existing. `ops/home-gate.sh` (D-190) already solved this for its own
+script with `COMMONWEALTH_REPO`; this track applies the identical pattern here, which is what made
+`tests/tools/test_actions_gate_tape.py` possible in the first place (mirroring
+`tests/tools/test_home_gate.py` per the charter). Production behavior is byte-identical: the
+droplet's actual SSH session never sets either variable.
+
+**Choice 3 — one file per feed-day, not multiple parts.** The manifest schema (D-191 §2) allows a
+`files` list, but nothing in the charter needs more than one Parquet file per feed-day for the
+historical export, so `tools/tape_export.py` always writes `hist-0001.parquet` with internal row
+groups capped at 250,000 rows (`ROW_GROUP_SIZE`, matching `tools/stream_window.py`'s existing
+chunk size). W13 (the live recorder) is free to pick its own part-naming scheme for the write-once
+hourly files it ships nightly — the manifest's `files` list already supports more than one entry
+whenever a future track needs it; nothing here assumes exactly one.
+
+**Choice 4 — the manifest is written LAST, only after a re-download confirms the R2 copy's sha256
+and row count match what was written locally, and this is deliberately what "done" means
+everywhere else in this track.** `tools/tape_export.py --mode check` (called by the workflow
+BEFORE it pays for an SSH+`tape-stream` round trip) and `--mode verify` both trust a manifest's
+mere presence as proof the day is correct — never proof-by-absence-of-error. A day that fails
+verification raises and leaves no manifest, so a re-dispatch retries it rather than silently
+treating a corrupted upload as done (`tests/tools/test_tape_export.py::test_export_feed_day_detects_corrupted_upload`).
+An empty feed-day (a genuine gap — `tools/stream_window.py` writes zero bytes to stdout when no
+chunk matches the requested day) still gets a manifest with `files: []`, so a gap is marked done
+once and not re-streamed on every re-dispatch forever.
+
+**Choice 5 — `tools/tape_export.py`'s R2 client is a small `ObjectStore` protocol
+(`get`/`put`/`exists`/`list` by key), with `LocalDirStore` (a plain directory) as the only
+implementation the test suite exercises.** `pyarrow` and `boto3` are imported lazily, inside the
+functions that need them (mirrors D-088's `gamemaker/family_wise.py` lazy `arch` import) — neither
+is in `requirements-core.txt`/`requirements-dev.txt`, so CI's default `tests` job never installs
+either, and the module itself, and every test that only touches key-building, day-math or the
+verify summary, import and run with neither present. `requirements-tape.txt` is new, D-088-style,
+installed only by `.github/workflows/tape-export.yml`. Verified in this container with both
+installed: `pytest -q tests/tools/test_tape_export.py` — 17 passed, none skipped. The same
+lazy-import treatment was applied to `tools/stream_window.py`'s pre-existing top-level
+`import pyarrow`/`import arcticdb` (previously untested and, it turns out, unimportable in CI's own
+environment) — its argument-parsing logic (`tests/tools/test_stream_window.py`) is now covered
+without either dependency.
+
+**Choice 6 — `tools/stream_window.py` gained a `--symbol`/`--date` mode beside its existing
+`--start`/`--end` window mode, mutually exclusive, rather than a second script.** The new mode
+outputs exactly the channel's schema columns (no `arctic_symbol`/`known_ts_index` convenience
+columns the window mode adds) because that is what goes straight into Parquet with the recorder's
+own dtypes intact — the two-timestamp rule holds through the whole pipe. The existing window mode
+is untouched in behavior; only its `pyarrow`/`arcticdb` imports moved from module level into the
+functions that use them.
+
+**Choice 7 — the export workflow (`tape-export.yml`) matrixes per channel and checks-before-
+streaming per feed-day, because `kalshi_book` alone is 300+ symbols and GitHub jobs cap at 6
+hours.** A `plan` job runs `tape-list` once, filters out `book_l2` and any channel whose only
+listing is a stale `_error` (an ArcticDB config entry outliving its directory — the same fact
+`tools/tape_list.py` is built to survive), and hands the matrix its channel list. Each channel's
+job loops its symbols and days, running `tools/tape_export.py --mode check` before ever touching
+SSH; a day already verified costs one local existence check, not a network round trip. A
+`verify`-mode dispatch is entirely separate and reads R2 fresh against a fresh `tape-list` — this
+is the ONLY thing the delete decision should ever be issued against (see the template below), not
+an `export` run's own tally, which says nothing about days a still-running or earlier-timed-out
+job hasn't reached yet.
+
+**What was NOT done, flagged rather than worked around.** No `mcp__*` tool was called, no `ssh`
+was ever run from this session, `.env` was never read, and no tape was deleted or even listed
+against a live store (there is no ArcticDB in this container — everything above was verified
+against `LocalDirStore` fakes and unit-level fakes of an Arctic handle, per the charter's own
+constraints). The real dispatch against the real droplet and real R2 bucket is the integrator's
+next act, not mine. `install-units` (W14) and the live recording format (W13) are untouched;
+`cornucopia/`, `flows/`, `PROGRESS.md`, `SPEC.md`, `RULES.md` and `CLAUDE.md` were only read.
+`ops/actions-gate.sh`'s case arms for `tape-list`/`tape-stream`/`qc-log` are written as clearly
+separated arms so W14's `install-units` addition should not conflict; W13 owns no part of this
+script.
+
+**Verification, run in this container** (no ArcticDB — matches D-088/D-031 practice: CI's own
+`tests` job never installs it either):
+```
+pip install -r requirements-dev.txt pyarrow boto3
+python3 -m pytest -q tests/tools/test_actions_gate_tape.py tests/tools/test_stream_window.py tests/tools/test_tape_list.py tests/tools/test_tape_export.py   # 15 + 9 + 7 + 17 = 48 passed
+python3 -m pytest -q                                                        # full repo suite, no regressions (pre-existing skips only: arcticdb, cvxpy, hypothesis, streamlit, QuantLib, empyrical, mlflow, arch — none newly introduced)
+python3 -m pytest -q tests/lookahead                                        # full audit suite, unaffected — this track never touches cornucopia/
+```
+Also hand-verified end to end against a `LocalDirStore` standing in for R2, with a fake
+`tape-stream` producer standing in for the droplet: export two feed-days, re-run the identical
+dispatch loop (every day reported "already verified", nothing re-uploaded), then `--mode verify`
+printed `OK trades kraken.BTC-USD rows=5` and `VERIFIED ALL 1 feeds 5 rows`.
+
+**Not touched:** `cornucopia/`, `flows/`, `funnel/`, `gamemaker/`, `PROGRESS.md`, `DECISIONS.md`,
+`SPEC.md`, `RULES.md`, `CLAUDE.md`, `ops/home-gate.sh`, `.github/workflows/home.yml`,
+`.github/workflows/ci.yml`.
+
+---
+
+### The operator delete-block template (issue only after a `verify` dispatch prints `VERIFIED ALL`)
+
+This is a template, not a ready-to-run block: the integrator reads the exact `VERIFIED ALL <n>
+feeds <rows> rows` line from the most recent `verify` dispatch's job log, states those numbers in
+the sentence introducing the block (CLAUDE.md rule 6 — never as an inline comment inside it), and
+confirms no `export` dispatch is still in flight before handing this to the operator. One `ssh`
+line, commands only (D-065); it refuses on its own if the recorder is not `inactive`, since
+deleting the store out from under an active writer is a different, unrelated failure this block
+must never cause.
+
+Run on the home node, against the droplet:
+
+```
+ssh -i ~/.ssh/commonwealth root@64.225.31.215 'st=$(systemctl is-active commonwealth-recorder); if [ "$st" != "inactive" ]; then echo "REFUSED: recorder is $st, not inactive"; else du -sh /opt/commonwealth/data/arctic; rm -rf /opt/commonwealth/data/arctic; df -h / | tail -1; echo DELETED; fi'
+```
+
+Expected output: a size line for the old store, then `DELETED`, then the freed disk in the `df`
+line. `REFUSED: recorder is <state>, not inactive` means stop first — this block intentionally
+does not stop the recorder itself, since D-191's ordering (recorder switches to the new write path
+before the old store goes away) is W13's to land, not a side effect of a delete block issued by
+whichever session happens to run it.
+
+*(Filed by worker W12, Round 20, from `docs/decisions-inbox/w12.md` — integrator: fold into
+`DECISIONS.md` at merge, per `docs/parallel-tracks.md` "FINISHING A TRACK".)*
+
+Integrator note (foreman, 2026-09-27, at merge): W12 was written before D-194's guard existed. Before merging, `tools/tape_export.py`'s `R2Store` became a thin adapter over `tools/r2_budget.BudgetedR2` (no boto3, no credential reads, no endpoint in this module; `main` always closes the store so the budget ledger is written), and `tape-export.yml` moved to concurrency group `r2` with the export matrix at `max-parallel: 1` (one ledger writer). It therefore no longer shares droplet.yml's `droplet` queue: droplet `pull` is not dispatched while an export is running.
+
+**D-201 · 2026-09-27 · MLflow on the home node moves from an operator-run `nohup` to a launchd user agent (`ops/launchd/com.commonwealth.mlflow.plist`), so the trial counter survives reboots and outlives any single GitHub Actions job.**
+
+**Plain-English context.** MLflow is "the trial counter" (SPEC §3): every backtest, sweep cell and revival has to log to it, and CLAUDE.md treats it being down as a stop condition, not an inconvenience — no experiments run until it's back. Today it's started by hand (`docs/runbook.md`, "Start MLflow"): `nohup python run_mlflow_server.py &`, which works fine in an operator's own terminal. The problem is the home-node self-hosted GitHub Actions runner (`ops/home-gate.sh`, D-190): when a dispatched job finishes, the runner kills every process that job spawned, including anything backgrounded with `nohup`. That's normal job-sandboxing behavior, not a bug to work around — it means a gate action can never be the thing that starts a long-lived server. Trial #1 (T-0007) needs MLflow up before it runs, and the operator shouldn't have to remember to restart it by hand after every reboot or crash.
+
+**Options considered.**
+1. *Keep the manual `nohup` block* — no new moving parts, but it dies with the terminal, dies when the runner's job ends if a job ever starts it, and does not survive a reboot. Rejected: exactly the gap D-190 exists to close for the recorder and the poller, unaddressed for MLflow.
+2. *A cron job (`crontab -e`) that runs a "start if not running" script every few minutes* — works, but macOS's own supervisor (launchd) already does this natively with cleaner semantics (immediate restart on exit, not a several-minute polling window), and cron on macOS is deprecated in favor of launchd for exactly this reason.
+3. **Chosen: a launchd `LaunchAgent`** (`~/Library/LaunchAgents/com.commonwealth.mlflow.plist`) with `RunAtLoad` (starts at login) and `KeepAlive` (relaunches immediately if the process ever exits) set. This is the standard macOS mechanism for "this should always be running" — the same role systemd units already play for the droplet's recorder/poller (`docs/runbook.md` unit files) — and needs no new dependency, cron entry, or polling loop.
+
+**Design.**
+- The plist's `ProgramArguments` runs the same entry point the manual block already uses, `run_mlflow_server.py`, via the repo's own venv (`.venv/bin/python`) — no new script, no reimplemented server-start logic. Backend store, artifact root and port are whatever that script already defaults to (`data/mlflow/mlflow.db`, `data/mlflow/artifacts`, port 5000); nothing new was invented.
+- `MLFLOW_SERVER_HOST=127.0.0.1` is set explicitly in the plist's `EnvironmentVariables` as defense-in-depth alongside the script's own loopback default — OSS MLflow ships no authentication, so it must never be reachable off the machine.
+- Plists cannot expand `~`, so the checked-in file uses the placeholder `__HOME__` throughout (`WorkingDirectory`, both program-argument paths, both log paths). The install step in `docs/runbook.md` substitutes the real `$HOME` with `sed` when copying the file into `~/Library/LaunchAgents` — the repo's copy is never a machine-specific file.
+- Stdout and stderr both go to `data/mlflow.log` (under the repo's already-gitignored `data/`), so `tail -f` after install shows the same server-startup line the manual block prints today.
+- Not touched: `run_mlflow_server.py`, `tools/check_mlflow.py`, `ops/home-gate.sh` (explicitly out of scope per the charter — this is a new file, not an edit to the allowlist), `cornucopia/trials.py`, any port/backend/artifact path.
+
+**Proposed follow-up (not implemented in this track): a read-only `mlflow-status` home-gate action.** Once the launchd agent exists, the integrator has no way to check it without an operator block, because `ops/home-gate.sh` is out of scope for this track. A future addition (in a session actually chartered to touch that file) would add:
+```
+mlflow-status)   launchctl print "gui/$UID/com.commonwealth.mlflow" 2>&1 | head -20; "$py" tools/check_mlflow.py || true ;;
+```
+This is read-only and reversible (it starts, stops and deletes nothing), matching the class of action `ops/home-gate.sh`'s own header reserves for the gate rather than an operator block (D-180/D-190: "anything read-only or reversible is a gated action the integrator dispatches itself"). It was not added here because the task charter for this track named `ops/home-gate.sh` as do-not-edit; recorded here so the next session that touches the gate has the exact line ready rather than re-deriving it.
+
+**Verification.** `python3 -m pytest -q tests/tools` and `python3 -m pytest -q tests/lookahead` both green in the worktree (see PR body for exact counts); `tests/tools/test_mlflow_launchd_plist.py` parses the plist with `plistlib` and pins Label, `RunAtLoad`/`KeepAlive`, the loopback host, log paths under `data/`, the `__HOME__` placeholder (and that no real path leaked in), and that `ProgramArguments` points at `run_mlflow_server.py` and that file actually exists in the repo. The plist itself was not exercised live (no macOS/launchd in this container) — installing it and confirming `tools/check_mlflow.py` reports `OK` is the operator verification step in `docs/runbook.md`.
+
+*(Drafted by worker W18.)*
+
+**D-198 · 2026-09-27 · A judged tribute's DSR returns series is kept in `verdicts.stats.dsr_returns` and read back fail-closed, so the RULES §2 standing re-check (D-185) can actually recompute.**
+
+*Plain English.* The luck-adjusted score (DSR) a strategy gets at judgment is not permanent: every new strategy tried in the same family makes luck a likelier explanation, so RULES §2 re-checks the score every night. Recomputing it needs the strategy's full day-by-day returns, and until now the pipeline threw that series away after scoring it. Without it, the nightly re-check could only ever say "unreadable". This keeps the exact series that was scored, next to the verdict, and refuses to use it unless it reproduces the original score.
+
+**Context.** D-185 shipped `flows/dsr_recheck_flow.py` with a production source that always reported `returns = None` ("nowhere in this repository is the raw returns series persisted"), so Phase 4's "standing DSR re-check" line cannot tick. The DSR gate (`gamemaker.gauntlet.gate_dsr`) scores the purged out-of-sample series when the CV protocol ran, else the selected in-sample column; that series existed only as a local inside `run_gauntlet`.
+
+**Options considered.** (a) Recompute the OOS series in the funnel by calling `gate_purged_cv` again — a second computation that could drift from the one the verdict used. (b) Put the series in `Verdict.metadata` — it would then land in every serialized verdict, the verdict memo artifact and the dossier. (c) **Chosen:** a non-serialized `Verdict.dsr_returns` field (excluded from `to_dict`, `repr` and equality — the serialized verdict is byte-identical), set by `run_gauntlet` to exactly the array `gate_dsr` scored; the funnel encodes it through one codec (`funnel/dsr_returns.py`), files it as a `gamemaker.dsr_returns` artifact under the GAUNTLET stage (no new stage), and puts it in `public.verdicts.stats["dsr_returns"]` — the same free-form JSON column D-177's attribution uses, so no migration. (d) A separate table or local file — a migration for (d1), and for (d2) the re-check runs on the droplet while D2 tributes run on the Mac, so a local file is unreachable.
+
+**Fail-closed read.** `decode()` returns the series only when the payload has the `dsr_returns/v1` schema, finite numeric values, a matching `n_obs` and sha256, **and** re-scoring it with `gamemaker.deflation.deflated_sharpe_ratio` at the judgment-time N and V[SR] reproduces the recorded DSR within 1e-9. Otherwise the tribute is reported unreadable with the reason (`returns_note`), never re-scored. Tributes judged before this lands stay unreadable ("judged before D-198"). `_recheck_one`'s logic is unchanged except that its unreadable message now carries the source's reason.
+
+**What is stored, and the licence.** Only the strategy's own per-period returns (fractions), plus N, V[SR] and the DSR at judgment — no price, bar or vendor row. For a District 2 tribute these are derived from CRSP; D-142 forbids CRSP *rows* in published artefacts, and a strategy's return series is not a CRSP row, and Supabase is the system of record, not a published page (the Capitol does not export this key). Size: ~5,000 floats for 20 years of daily returns (~100 KB JSON) — acceptable in `jsonb`. **Foreman: confirm the licence reading before T-0007 is judged.**
+
+**Gamemaker touch, stated.** `gamemaker/verdict.py` gains one field and `gamemaker/gauntlet.py` one keyword in the `Verdict(...)` call. No statistic, threshold or gate changed; `tests/gamemaker` is unchanged and green. Flagged because CLAUDE.md reserves Gamemaker *math* to the main thread: this is plumbing, and the Foreman should confirm it reads that way.
+
+**Tests.** `tests/funnel/test_dsr_returns.py` (13); `tests/funnel/test_runner.py`'s full-run artifact set gains the new key: a run with the store files the payload; it reproduces the stored DSR after a JSON round-trip; filed under GAUNTLET, no new StageName; the serialized verdict is unchanged; decode refuses a missing, wrong-schema, empty, non-numeric, miscounted, re-valued (sha) and re-hashed-but-different payload; the re-check re-scores a persisted series at today's N (DSR falls as N rises) and reports a refused one with its reason. `tests/funnel/test_attribution_never_touches_verdict.py`'s exact `artifact_keys` pin now includes `gamemaker.dsr_returns` on both the clean and broken runs (the pin is kept exact, not loosened).
+
+*(Drafted by worker W18, Round 20; branch `claude/w18-dsr-returns`.)*
+
+**D-199 · 2026-09-27 · The D-186 family-wise report (Reality Check, SPA, MCS) is filed with every funnel verdict as a GAUNTLET-stage artifact and in `verdicts.stats.family_wise` — report-only, never a gate.**
+
+*Plain English.* When a strategy is tested in many variants, the best one looks good partly by luck. The gauntlet already charges for that with DSR and PBO, which are the binding bars. D-186 built a second, independent opinion (three classic tests from the econometrics literature) but left it as a hand-run tool. Now the pipeline writes that opinion into every verdict's record automatically, so trial #1's file is complete. It can never pass or fail anything; it is there to read.
+
+**Context.** D-186 (W11) shipped `gamemaker/family_wise.py` and `tools/family_wise_report.py` but explicitly did not wire the funnel hook (charter scope). The handoff queue (§3.6) and the Round 20 W18 charter ask for it "as a GAUNTLET-stage artifact like the D-177 attribution report".
+
+**Options considered.** (a) A new funnel stage — rejected: D-010's pattern (and `tests/funnel/test_attribution_never_touches_verdict.py`) pins the stage list; a stage would cast an outcome. (b) Put it in the prosecutor's dossier so the prosecutor can cite it — rejected for now: that makes it an input to a step that shapes the disposition, which is exactly what "never a gate" forbids without a RULES amendment (D-133). (c) **Chosen:** mirror D-177 exactly — `TributeFunnel._file_family_wise_report` runs right after the attribution report, files `gamemaker.family_wise` (the `FamilyWiseResult` fields + the rendered block + `gate: false`) under GAUNTLET, extends only that stage's `artifact_keys`, and `_file` copies it into `verdicts.stats.family_wise` (free-form JSON; no migration). Any exception while building it files nothing and logs a warning.
+
+**`arch` absent.** `arch` stays optional (D-088; CI does not install it). Without it the artifact is still filed, with `available: false` and the reason, so "not installed" is distinguishable from "never ran". The home node that runs T-0007 should `pip install -r requirements-familywise.txt` for real numbers — **Foreman: add that to the T-0007 run block or the home-node setup**.
+
+**Parameters.** Library defaults: 1,000 bootstrap reps, seed 0, `arch`'s automatic block size, benchmark = zero returns. They are echoed in the artifact so it can be reproduced with `tools/family_wise_report.py`.
+
+**Tests.** `tests/funnel/test_family_wise_hook.py` (7): filed under GAUNTLET with no new StageName and JSON-storable; honest "not available" without `arch`; a raising report leaves disposition, final status, blockers, holdout status, the GAUNTLET stage's outcome/summary/detail and the verdict payload identical (honest and overfit sweeps); a maximally damning report changes nothing either; the payload rides in the stored verdict's stats; with `arch` installed the p-values are real. The exact pins in `tests/funnel/test_runner.py` (full-run artifact set) and `tests/funnel/test_attribution_never_touches_verdict.py` (GAUNTLET `artifact_keys`) now include the new key. `tools/family_wise_report.py`'s docstring no longer says the hook is missing.
+
+**Merge note.** Built stacked on `claude/w18-dsr-returns` (D-198), which edits the same pins and the same lines of `TributeFunnel._file`; merged as one branch, `claude/w18-familywise-on-dsr-returns`, carrying both D-198 and D-199.
+
+*(Drafted by worker W18, Round 20; branch `claude/w18-familywise-hook`.)*
+
+**D-206 · 2026-09-27 · The Amendment 4 "shipped defaults equal a fresh calibration" check compares floats to 12 significant digits across machines; same-machine repeatability stays bit-exact.**
+
+Context: W13 adds pyarrow to `requirements-core.txt`, so CI runs `tests/calibration/` for the first time. Two checks that compare the shipped `DEFAULT_ASSET_PARAMS` with a fresh `costs.calibration_report` run failed on CI's CPU. SOL-USD `sigma_daily` came out 0.05916955170080133 there against the shipped 0.05916955170080071, a relative difference near 1e-15, while the same numpy/pandas/pyarrow versions pass bit-exact in the worker's and planner's containers. That is floating-point reduction order: vectorised sums differ by instruction set. Options (the Foreman's, board item 0): (a) a stated tolerance on the cross-machine comparison; (b) an order-independent reduction plus re-shipping the adopted constants in their last digits; (c) keep pyarrow out of core CI so the checks never run. **Chosen: (a).** RULES Amendment 4 authorizes adopting the values measured from the D-096 fixture; it requires that they come from that measurement, not that every CPU reproduce the 17th significant digit. The byte-identical wording lives in a test docstring, not in RULES. (b) would edit adopted cost parameters for no economic reason. (c) would hide a real portability fact. Implementation: `test_shipped_defaults_are_byte_identical_to_a_fresh_calibration`, and any sibling that compares shipped defaults with a fresh run, compare float fields with `math.isclose(rel_tol=1e-12, abs_tol=0.0)` and non-float fields exactly. `test_repeated_calibration_is_byte_identical` (same process, same machine) stays bit-exact. A hand edit or a changed method moves values by far more than 1e-12. The shipped constants in `costs/aggregate.py` are unchanged, and this is not a RULES change.
+
+**D-207 · 2026-09-27 · Returns series of District 2 (CRSP-derived) tributes stay on the home node; only summary statistics go to Supabase.**
+
+Context: D-198 (W18, merged in #182) keeps each judged tribute's DSR-scored daily returns in `verdicts.stats` so the standing DSR re-check (D-185) can recompute. The Foreman flagged (board item 2) that for District 2 those returns are derived from CRSP, and D-142 made the WRDS academic licence a code rule: CRSP data stays with the account holder, on the home node. A strategy's daily returns are derived output, not CRSP rows, and academic papers publish such series. Keeping them off the cloud database is nonetheless strictly inside the licence under any reading, and it costs little. **Chosen:** for any tribute whose district's data source is licensed (District 2 today), `dsr_returns` is written to a gitignored file under the home node's `data/` (keyed by tribute and verdict) and stripped from what goes to Supabase. The summary statistics (Sharpe, DSR, PBO, verdict) still go to Supabase as today, and the D2 re-check reads the local file on the home node. This must land before T-0007's verdict is filed. It is a restriction, never a relaxation, of D-142.
+
+**D-208 · 2026-09-27 · Kalshi backfill resume (D-200) is fixed on ArcticDB now, not re-scoped onto the tape format.**
+
+Context: the Foreman held `claude/w18-kalshi-backfill-resume` (board item 1). (a) `cornucopia/kalshi/backfill.py` opens the same LMDB store twice in one process (`ArcticWriter` then an `ArcticReader`), which arcticdb 6.26 warns is unsupported. (b) A window is ledgered even when markets failed, and an overlapping window is refused without `--force`, so the 2,682 failed KXBTC15M markets could not be resumed without `--force`, which contradicts D-200. Options: fix it; re-scope it onto W13's Parquet tape; drop it. **Chosen: fix it on ArcticDB.** The backfill is a batch job on the home node, and batch writes do not have the recorder's many-tiny-appends bloat that D-191 retired on the droplet. T-0008 needs this history, and the move to the tape format can follow the D3 path later. Fix: build the resume reader from the writer's `Arctic` instance (one `Arctic` per URI per process); ledger per market so failed markets are retried on the next run without `--force` and markets already written are skipped; exit non-zero only when every requested series was refused. Lookahead suite first (`cornucopia/`). The Foreman makes the fix on the branch.
+
+**D-202 · 2026-09-27 · The Testing page wires `dsr.json` into the existing per-tribute barline (D-137's stub) rather than building a second, parallel table of judged tributes**
+
+Context: the exporter (D-185/D-137 C22) already builds `dsr.json` — one row per
+currently judged/ALIVE tribute, carrying its N and DSR at judgment vs. today,
+a `clears|decayed|unreadable|error` status, and (for anything but a clean
+`clears`) a `detail` reason. `capitol/site/js/render.js`'s `strategyCard`
+already carried a `.barline` with hard-coded MISSING placeholders for exactly
+this ("bar then", "bar today", "still clears") and a comment naming it "D-137's
+'N at judgment · bar then · bar today'" — this track's job was to make that
+line real.
+
+Two shapes were open: (a) a wholly separate table/section under Testing,
+keyed by `dsr.json`'s own rows, independent of the strategy cards built from
+`tributes.json`/`verdicts.json`; or (b) wire `dsr.json` into the existing
+barline via a `tribute_id`-keyed lookup, the same `byTribute` pattern
+`factors.json` already uses on the Tributes page (D-010's precedent: a
+report keyed by tribute id, joined onto the card that already exists for that
+tribute, never replacing or duplicating its judgment-time facts).
+
+**Chosen: (b).** Reasoning:
+- The barline already existed for exactly this fact and was the one piece of
+  the Testing page visibly unfinished (fixed dashes regardless of input) —
+  finishing it is smaller and less confusing to a reviewer than adding a
+  second per-tribute list that would show almost the same rows a second time.
+- `dsr.json`'s rows are already exactly "the judged tributes the nightly
+  sweep covers", so no separate honest-empty logic was needed at the row
+  level — only one section-level fact needs to be said once: whether the
+  re-check has ever run at all, or has run and found nothing to re-score
+  (both render as the same one sentence per CONTRACT rule 3 — the exporter's
+  `status` does not distinguish them, so the page must not invent a
+  distinction it does not carry).
+- A judged tribute the sweep has **not yet covered** (no row for its id) gets
+  its own honest phrase, "not yet re-checked" — distinct from "not judged"
+  (the tribute has no verdict) and from a fabricated status — because
+  "no evidence yet" and "no trial yet" are different facts.
+
+What shipped: `capitol/site/js/viewmodel.js` gained `dsr(raw)`/`dsrRow(raw)`
+(mirroring `factors()`'s shape and CONTRACT rule 5 — omitted numeric fields
+render `—`, never `0`); `testing(files)` now carries `dsr: dsr(files.dsr)`.
+`boot.js` added `"dsr"` to `SNAPSHOTS` and to `PAGE_NEEDS.testing` (it was
+missing entirely — the page could not have fetched the file at all before
+this). `render.js` added `dsrRunNote()` (the section-level honest-empty /
+could-not-read block, with the run's own timestamp) and `dsrBarBits()` (the
+per-card row: N and DSR at judgment → today, the status chip, `frozen`, and
+the `detail` reason whenever one is carried), wired into `strategyCard()` and
+into a new "The standing DSR re-check" sub-section on the Testing page.
+`rules.js` gained a `dsr_status` chip table (`clears|decayed|unreadable|
+error|unknown`) and a `standing DSR re-check` glossary entry carrying the
+plain-English line the task specified verbatim: "the bar rises with every new
+trial in the same family, so a pass is re-checked nightly."
+
+Not touched: `capitol/export/snapshots.py` (`build_dsr`/`_dsr_row`) and
+`flows/dsr_recheck_flow.py` — already built by a prior track; this one is
+read-only site wiring. `verdictsModel`/the eight-gate rail are unchanged;
+the DSR gate's judgment-time value (`verdicts.json`) and the standing
+re-check's value (`dsr.json`) stay two files that are free to disagree, for
+the same reason D-010 keeps `factors.json` separate from `verdicts.json`.
+
+Tests: `tests/capitol_site/test_dsr_render.py` (5 cases: honest-empty,
+unavailable-distinct-from-empty, live clears/decayed/unreadable with the
+reason and the N/DSR transition visible, "not yet re-checked" for an
+uncovered judged tribute, and the glossary line reaching the page). Full
+`tests/capitol_site/` suite (684 cases total, up from 679, all green).
+
+**D-207 addendum · 2026-09-28 · Implementation notes (W19, Round 20; branch `claude/w19-d207-local-returns`). No new decision number.**
+
+*Plain English.* A District 2 strategy's day-by-day returns now stay on the home node. The cloud database gets the headline numbers and a fingerprint of the series, never the series. The nightly re-check reads the series from the home node's disk and refuses it if the fingerprint does not match. On the droplet, where the file is absent, the re-check says so instead of failing the night.
+
+**The licensed set is one constant.** `funnel.dsr_returns.LICENSED_DISTRICTS = frozenset({"D2"})`, read through `data_stays_home(district)`. The district code is the manifest's `district:` field, the same string the funnel already passes to the trial counter and the store. `tests/funnel/test_dsr_returns_home.py` pins D2 in the set and D1/D3 out of it. It is a constant rather than an attribute on `D2District` because the funnel only has the manifest's district code and never builds a district object, so an attribute would have meant a second source of truth.
+
+**Where the file goes.** `data/dsr-returns/<tribute_id>/<sha256>.json` (`DEFAULT_HOME_ROOT`, gitignored `data/`; `FunnelConfig.home_returns_root` overrides it). The file holds the full `dsr_returns/v1` payload `encode()` produces. The name is content-addressed by the series' sha256 rather than a verdict id, because the Supabase verdict id does not exist until after the insert. With this naming the stub alone locates the file, and re-filing an identical series rewrites identical bytes. The write is tmp-file-plus-`os.replace`, and it goes through `districts.d2.universe_loader._guard_path`, the CRSP loaders' guard (D-152): a root inside the checkout but outside `data/` raises `LicenceViolation`. A tribute id or sha that could leave the root is refused.
+
+**The stub.** It has `schema`, `storage: "home-node-local"`, `source`, `n_obs`, `n_trials_at_judgment`, `sr_variance`, `dsr_at_judgment`, `sha256` and `note` (the D-142 reason), and no `values`. The three judgment numbers are summary statistics already on the verdict row (`n_trials`, `dsr`, and the DSR gate's `sr_variance` in `stats.gates`). They are in the stub so that the re-check can require the local file to agree with them, because the sha256 covers the values only. If the home write fails, the stub carries `write_error` and the values are still not filed: the re-check then reports the tribute unreadable ("the home node never wrote this series"). The run is not aborted over it, because the trials are already spent and the record must still be filed.
+
+**Where the substitution happens.** The substitution happens in `TributeFunnel._stage_gauntlet`, which now receives `district`, at the moment the `gamemaker.dsr_returns` artifact is built. Every downstream copy of that artifact is therefore the stub by construction: `verdicts.stats.dsr_returns`, the `--out` run directory (`funnel.run.write_artifacts`) and `record.json`. There is no second stripping step that could be forgotten.
+
+**The re-check.** The per-verdict row building moved out of `default_dependencies` into `flows.dsr_recheck_flow.judged_row` so that it can be tested. It works as follows:
+- A non-stub payload goes to `decode()` as before.
+- A stub goes to `funnel.dsr_returns.read_home`. That function checks that the file parses, that its sha256 and all four judgment fields equal the stub's, and then runs the full `decode()` (values against the file's own sha, then a re-score reproducing `dsr_at_judgment` within 1e-9). Any failure is fail-closed.
+- A missing file gives the new status `held_on_home_node` with the detail "returns held on the home node — re-check runs there (D-207)". It is not in `unreadable`, so `ok` stays true and the run exits 0. It is listed under `held_on_home_node` in the artifact and counted in the summary line.
+- On the home node, a missing file is a real fault. `DSR_RECHECK_HOME_NODE=true` turns it into `unreadable`, which fails the night as D-185 intends. `DSR_RECHECK_HOME_RETURNS_ROOT` overrides the directory.
+- `decode()` given a stub refuses it and names `read_home`.
+
+**Sinks traced.**
+1. `verdicts.stats` (Supabase): stub.
+2. `funnel.run --out` directory and `record.json`: stub. The record lists artifact refs only.
+3. MLflow: trials log params and metrics only (`cornucopia/trials.py`), never a series.
+4. Capitol export: `capitol/export/snapshots.py` projects named verdict fields and `stats.attribution`'s numbers only. It never exports `stats` wholesale, so nothing reaches the droplet or the published page. The D2 home stub would not either.
+5. Attribution and family-wise payloads: scalars and indices only.
+6. The Prosecutor dossier and LLM prompts: `funnel/dossier.py` reads gate `detail` scalars and sweep scalars only, and never reads `Verdict.dsr_returns`.
+7. `data/flows/dsr_recheck` artifact and alerts: DSR numbers only.
+8. R2 archive (`tools/archive_store.py`): ArcticDB tape only, never `data/dsr-returns`.
+9. Report channel: `funnel.run` prints `record.render()`, which contains no values.
+10. Chronicle and ledger: the funnel writes LLM spend only.
+
+**Tests.** `tests/funnel/test_dsr_returns_home.py`, 18 tests. They cover:
+- the licensed set;
+- a D2 run: Supabase row carries the exact stub key set and no value's text, the local file decodes, summary statistics are unchanged, and the artifact and `--out` directory hold the stub;
+- `decode()` refusing a stub;
+- the home node re-scoring identically (`dsr_today == dsr` at the same N, abs 1e-12) and falling as N rises;
+- a missing file giving `held_on_home_node`, `ok`, and `run_once` not raising;
+- a missing file on the home node being unreadable, with `run_once` raising;
+- four tamper cases (value edit, re-hashed values, `dsr_at_judgment`, `n_trials_at_judgment`) and an unparseable file, all refused;
+- an in-repo non-`data/` root raising `LicenceViolation`;
+- a failed home write filing a `write_error` stub with no values;
+- path traversal refused;
+- D1 and D3 byte-identical to `encode()` of the judged verdict, with nothing written at home;
+- D1 and D2 runs over the same sweep differing only in the returns key and `metadata.district`.
+
+**For the Foreman.**
+- (a) D2's standing re-check only runs where the file is. The droplet timer now reports D2 tributes as held. A home-node run of `python -m flows.dsr_recheck_flow` with `DSR_RECHECK_HOME_NODE=true` needs Supabase read and write for `lifecycle_events` and MLflow's trial count on that machine. Scheduling it is a follow-up. As built, a home-node run would also re-check D1 and D3 tributes, the same work the droplet does, so a D2-only filter may be wanted then.
+- (b) `_guard_path` is a private helper imported across modules, as `bars_loader` already does.
+- (c) No Supabase schema change. `stats` stays free-form JSON.
+
+**D-193 · 2026-09-27 · The recording format: every writer appends to a write-ahead spool that is fsync'd on each batch and sealed hourly into write-once Parquet parts; a closed day is compacted once into one file; the droplet ships complete days to R2 through four gated actions and prunes only what R2 verifiably holds (W13, Round 20, under D-191).**
+
+*Worker W13's entry for the integrator to fold into DECISIONS.md. Written before the code (step 0);
+the "as built" notes at the end were added when the branch was finished.*
+
+**Context.** D-191 moved the tape of record to the operator's Cloudflare R2 bucket and fixed the
+shared layout: `tape/v1/<channel>/<venue>.<symbol>/<YYYY-MM-DD>/<part>.parquet` (zstd, exactly the
+channel's pandera columns, both timestamps as UTC nanoseconds, day = UTC day of `known_ts`) with
+`_manifest.json` per day = `{"schema":"tape/v1","channel","feed","date","files":[{"name","rows",
+"min_known_ts","max_known_ts","sha256","bytes"}]}`. W12 writes historical parts (`hist-NNNN`) into
+the same layout in R2. This entry decides how the *live* recorder and Kalshi poller write that
+layout on the droplet, how readers see it, and how days leave the box. The failure it must make
+impossible: the recorder hands the store a tiny batch every 5 s, and any format whose disk use grows
+with write count rather than data will fill any disk (D-094, D-191).
+
+**The constraint that shapes everything.** Three requirements pull against each other:
+(a) a file, once closed, is never rewritten, so disk use equals data; (b) a crash loses at most
+~5 minutes of rows; (c) few files per feed-day. Parquet cannot be appended to — a file without its
+footer is unreadable — so the only way to write Parquet often is to write *many* files. At a
+5-minute seal that is 288 files per feed-day, and the Kalshi poller records ~250 markets, each its
+own feed: ~70,000 small files a day per channel, each with a few KB of fixed overhead. That is the
+D-094 disease in a different organ.
+
+**Options considered.**
+1. *Seal a Parquet part every 5 minutes, compact nightly.* Meets (a) and (b); fails (c) badly
+   intraday for Kalshi (above). Rejected.
+2. *Hold rows in memory, seal hourly.* Meets (a) and (c); a crash or a `systemctl restart` loses up
+   to an hour. Fails (b). Rejected.
+3. *Keep one Parquet writer open per feed-hour and add a row group per batch.* A crash leaves a file
+   with no footer — the whole hour is lost. Fails (b). Rejected.
+4. **Chosen: a write-ahead spool plus hourly write-once parts.** Each `write(channel, df)` appends
+   the validated batch as one record batch to an Arrow IPC *stream* file — one per channel per
+   writer-process per wall-clock hour, under `<root>/_spool/<channel>/` — and fsyncs it before
+   returning. Appending never rewrites a byte already written, and an IPC stream is readable up to
+   its last complete batch, so a crash loses only the torn final batch: **seconds, not minutes**,
+   comfortably inside (b). Once the hour has passed, the spool is *sealed*: split per feed and per
+   UTC day of `known_ts`, each piece written as one Parquet part `live-<YYYYMMDDTHH>-<nonce>.parquet`
+   in the D-191 layout, the day's manifest updated, and only then is the spool deleted. That is
+   ≤ 24 parts per feed-day, and a Kalshi market that lives 15 minutes produces one.
+5. *Keep ArcticDB and just batch harder.* The operator ruled ArcticDB off the write path (D-191 §4),
+   and LMDB never returns pages (D-094). Not considered further.
+
+**How each requirement is met.**
+
+1. *Layout, manifest, write-once writer, reader* — `cornucopia/tape/`:
+   * `layout.py` — path grammar and validation (channel, feed, date, file-name patterns), the
+     channel's Arrow schema derived from its pandera schema (column order = schema order; UTC-ns
+     timestamps), day = `known_ts` UTC date. One regex set, shared by the writer, the reader and
+     the gate, so what can be written is exactly what can be named.
+   * `manifest.py` — pure Python (no pyarrow; the ship runner imports it): read/write/merge
+     manifests, the per-day **digest** (sha256 over the sorted `name sha256` lines), atomic
+     replace. `min_known_ts`/`max_known_ts` are written as integer UTC nanoseconds, the contract's
+     unit; the parser also accepts ISO-8601 strings so a W12 manifest reads whichever it chose.
+   * `writer.py` — `TapeWriter.write(channel, df) -> int` (the spool path above). **Write-once is
+     enforced, not promised:** a part is written to a temp name, fsync'd, then *hard-linked* to its
+     final name, which fails if the name exists — the writer cannot overwrite a closed file even by
+     mistake. Sealing is idempotent: part names derive from the spool's name, so re-sealing a spool
+     after a crash mid-seal finds the parts already on disk and adopts them instead of duplicating.
+     A spool left by a dead process is sealed by the next writer that starts on that channel.
+     An idle spool (a channel nobody wrote this hour) is rolled by a daemon ticker every 60 s.
+   * `compact.py` — **the one rewrite, and only on a closed day.** A day is *closed* for a channel
+     when the UTC day has ended, its hour 00 of the next day has ended, and no spool that could
+     still hold its rows remains. Compaction of a closed feed-day: write a `_compacting.json`
+     marker listing the parts and their sha256; read the parts (each re-hashed against the
+     manifest first — a corrupt part is refused, never folded in), concatenate, stable-sort on
+     `known_ts`, write `live-c-<sha12>.parquet` write-once, re-read it and require the same rows
+     (row count, min/max `known_ts`, and frame equality), replace the manifest with the single
+     file, delete the parts, delete the marker. A crash at any step recovers from the marker
+     (manifest already switched → finish deleting parts; not switched → drop the half-written
+     output, parts untouched). A day already holding a compacted file is never compacted again,
+     so nothing ever shipped is later rewritten into a different file — the property that keeps
+     R2 free of duplicates.
+   * `reader.py` — `TapeReader` implements the reader contract the QC package and Capitol already
+     use (`list_feeds`, `read_window`, `last_known_ts`, `first_known_ts`, `row_count`). It reads
+     **only files a manifest lists** (an unlisted file is in flight or orphaned) **plus the open
+     spools**, so recorder health sees rows seconds after they land rather than an hour later.
+     A spool whose part is already listed in the manifest is skipped for that feed-day, so the
+     instant between "part written" and "spool deleted" never double-counts a row.
+2. *Drop-in writer, selected by recorder config* — `RecorderConfig.store_backend` (`tape` default,
+   `arctic` the escape hatch) and `RecorderConfig.tape_root` (default `<repo>/data/tape`, which is
+   `/opt/commonwealth/data/tape` on the droplet). `cornucopia.tape.select.build_writer()` returns a
+   `TapeWriter` or the old `ArcticWriter`; same validation (the channel's pandera schema, lazy),
+   same return (rows accepted). The recorder's `run()` and the poller's writer construction call
+   it — in `cornucopia/kalshi/poller.py` that one line and nothing else (W14 owns the rest), plus
+   the same line in `run_kalshi_poller.py --once`. `cornucopia/kalshi/backfill.py` stays on
+   ArcticDB this round, as chartered.
+3. *Readers* — `cornucopia.loaders.TapeStore` (the store contract, wrapping `TapeReader` exactly as
+   `ArcticStore` wraps `ArcticReader`); QC's `run_once`/`check_health` and the Capitol's
+   `recorder.json` open the tape reader through the same selector; `funnel.assembly.build_store`
+   follows the selector too (one line — without it the funnel would keep opening the ArcticDB
+   store the operator is about to delete). **Point-in-time is unchanged because nothing about it
+   lived in the store:** `PITLoader` still checks the holdout boundary (D-120) *before* the store
+   is touched, re-filters `start ≤ known_ts ≤ end`, re-validates the schema and refuses
+   `known_ts < event_ts`. The tape reader additionally windows on `known_ts` itself (day
+   directories by `known_ts` date, then a row filter), so it never hands back a later row even to
+   a caller that forgot the loader. The lookahead suite gains a tape-path module proving: no row
+   after the as-of is returned (including rows sitting in the same day file and in an open spool),
+   a planted `known_ts < event_ts` leak written through the tape is refused, the holdout guard
+   refuses before the tape store is read, and a day file's rows are exactly its known_ts day.
+4. *Shipping* — `.github/workflows/tape-ship.yml` (01:15 UTC nightly + `workflow_dispatch`,
+   ubuntu-latest, the droplet key installed exactly as `droplet.yml` does, `R2_*` secrets passed
+   only as env to the one step that needs them, never echoed; presence is checked by length) runs
+   `tools/tape_ship.py`. Gate actions, each its own case arm, strictly validated, no free-form text:
+   * `tape-compact` — compact every closed, uncompacted feed-day (the rewrite above). Its own
+     action rather than a side effect of a listing, so no read-looking command changes the disk.
+   * `tape-days` — JSON of every closed, compacted local feed-day, each file with sha256
+     **recomputed from the bytes on disk** (a mismatch against the manifest is reported and the
+     runner refuses to ship that day), plus the day digest and age. *Why "not yet shipped" is
+     decided by the runner:* the droplet holds no cloud credential (D-191 §1), so it cannot know
+     what R2 holds, and a local "shipped" flag would be a claim nobody verified. The runner
+     compares the listing to the R2 manifest and skips files R2 already holds with the same hash.
+   * `tape-pull <channel> <feed> <date> <file>` — raw bytes of one listed, closed `live-*` file of a
+     closed day, to stdout. Nothing else is written to stdout.
+   * `tape-prune <channel> <feed> <date> <sha256>` — deletes that local day only if it is closed,
+     older than 14 days, and the argument equals the digest recomputed *now* from the local files'
+     actual bytes; otherwise it refuses and deletes nothing. The runner computes that digest only
+     from sha256 values it has just re-read out of R2, over exactly the local file names — so a
+     prune happens only when every local file exists in R2 byte-for-byte.
+   The runner, per day: pull each file R2 lacks, check its sha256 against `tape-days`, upload,
+   re-read from R2 and re-hash, merge the R2 manifest (union by name; the same name with a
+   different hash is a refusal, never an overwrite — which also protects W12's `hist-*` entries on
+   the cutover day), write it, re-read it, and only for a day older than 14 days re-read every
+   file from R2 before calling `tape-prune`. `--dry-run` reports the plan without writing.
+5. *Units* — no unit renamed; `ExecStart` unchanged (the backend is config, not a flag). Nothing
+   in this branch restarts anything.
+6. *Tests* — `tests/tape/` (layout, manifest, writer: write-once, crash window with a torn spool,
+   seal idempotence, compaction and its crash recovery, reader, the gate's validation and prune
+   refusals, the ship/prune logic against a directory standing in for R2 and an in-process
+   stand-in for the droplet), `tests/lookahead/test_tape_pit.py`, and the recorder/QC/Capitol
+   selector paths.
+
+**Consequences.** Disk use on the droplet is the data (zstd Parquet) plus at most one hour of spool
+per channel plus ≤ 14 days of shipped history; it no longer depends on how often anything writes.
+`pyarrow` joins `requirements-core.txt` (CI and the droplet both need it; it is a wheel on every
+supported interpreter). The ArcticDB store stays readable by the old tools (`tools/*store*.py`)
+until the operator deletes it after W12's verification; nothing in this branch touches it.
+
+**Open, for the integrator.** (i) The manifest's `min/max_known_ts` encoding must match W12's —
+this branch writes integer ns and reads both; if W12 chose ISO strings, pick one before the first
+merge into R2 (the merge compares names and hashes, not timestamps, so a mixed manifest is still
+correct, only untidy). (ii) Readers see only the local root; history before the cutover is in R2
+and is not readable by `PITLoader` until someone mirrors R2 locally (out of scope, D-191).
+
+**As built (2026-09-27, branch `claude/w13-tape-format`).** The design held; four notes.
+(1) *Outside the charter's file list, on purpose:* `funnel/assembly.py` (`build_store` follows the
+selector; `--arctic-uri` still selects ArcticDB), `run_recorder.py`/`run_qc.py` (log line names the
+store), `requirements-core.txt` (`pyarrow>=14`), two existing tests whose monkeypatch target or
+expected note named the old store (`tests/cornucopia/test_qc_json_sidecar.py`,
+`tests/capitol/test_recorder_snapshot.py` — same assertions, new names; nothing weakened), and a
+`data/tape` line in the gate's existing `disk` action. (2) The hourly seal groups in Arrow, not
+pandas: an hour of Kalshi books is the largest thing the 1 GB droplet holds at once. (3)
+`TapeReader` caches an open spool by (size, mtime), since QC asks about ~250 Kalshi feeds per pass.
+(4) `kalshi_resolutions` rows are events written rarely; the writer's 60-second idle ticker is what
+rolls their spool, so a day still closes when nothing writes after midnight.
+
+Integrator note (foreman, 2026-09-27, at merge): W13 was written before D-194's guard existed. Before merging, `cornucopia/tape/ship.py` lost its private boto3 `R2Store`, so nothing under `cornucopia/` holds an R2 client. The runner's bucket is now `tools/tape_ship.BudgetedStore`, a thin adapter over `tools/r2_budget.BudgetedR2`, closed in a `finally` so the budget ledger is written. `tape-ship.yml` moved to concurrency group `r2` and installs `requirements-r2.txt`. It therefore no longer shares droplet.yml's `droplet` queue: droplet `pull` is not dispatched during the 01:15Z run. Merged together with W12 (D-192) and W14 (D-187): QC health runs W14's guards and de-duplicated alerts over `build_reader`.

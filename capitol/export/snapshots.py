@@ -362,7 +362,7 @@ def build_recorder(ctx: ExportContext) -> Snapshot:
     to know (CONTRACT rule 5). A channel paused in the universe file reads
     ``off``: a decision, never an outage (C25, D-144).
     """
-    source = "ArcticDB store: data/arctic, newest row per feed"
+    source = f"recorded store: {recorder_source.store_dir()}, newest row per feed (D-193)"
     empty_data = {"feeds": []}
     try:
         universe = recorder_source.load_universe(ctx.repo_root)

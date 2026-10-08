@@ -43,6 +43,7 @@
     "tributes",
     "verdicts",
     "factors",
+    "dsr",
     "calibration",
     "fillsim",
     "safeguards",
@@ -56,7 +57,7 @@
   var PAGE_NEEDS = {
     index: ["alerts", "meta", "cornucopia", "tributes", "verdicts", "spend", "trials"],
     trading: ["alerts", "meta", "tributes"],
-    testing: ["alerts", "meta", "tributes", "verdicts", "trials"],
+    testing: ["alerts", "meta", "tributes", "verdicts", "trials", "dsr"],
     research: ["alerts", "meta", "tributes", "verdicts", "registry"],
     graveyard: ["alerts", "meta", "tributes", "verdicts", "registry"],
     data: ["alerts", "meta", "cornucopia", "recorder", "datasets", "calibration", "fillsim", "safeguards", "spend", "trials"],

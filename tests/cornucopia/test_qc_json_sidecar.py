@@ -401,14 +401,14 @@ def test_the_nightly_run_emits_both_files(tmp_path, monkeypatch):
     ``run_once`` is what Prefect calls and what ``run_qc.py --once`` calls, so
     this stubs the store and the audit and asserts the pair lands. Without it,
     the sidecar could pass every test above and still never be written in
-    production. No arcticdb: ``ArcticReader`` is replaced before it is built.
+    production. No store: the reader (``build_reader``, D-193) is replaced before it is built.
     """
     from cornucopia.qc import flows
     from cornucopia.qc.config import QCConfig
 
     report = rich_report()
     sent = []
-    monkeypatch.setattr(flows, "ArcticReader", lambda uri: object())
+    monkeypatch.setattr(flows, "build_reader", lambda uri: object())
     monkeypatch.setattr(flows, "_expected", lambda config: [])
     monkeypatch.setattr(flows, "qc_report", lambda *a, **k: report)
     monkeypatch.setattr(flows.SlackAlerter, "send",

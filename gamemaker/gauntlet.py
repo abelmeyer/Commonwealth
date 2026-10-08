@@ -928,6 +928,7 @@ def run_gauntlet(
         tribute_id=sweep.tribute_id,
         gates=gates,
         n_trials=n_trials,
+        dsr_returns=tuple(float(x) for x in np.asarray(dsr_returns, dtype=float)),
         metadata={
             "family": sweep.family,
             "district": sweep.district,

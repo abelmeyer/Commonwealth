@@ -745,6 +745,17 @@ def _open_store(uri: str) -> Any:
     """
     from funnel.data import DataUnavailable
 
+    if uri.startswith("tape://"):
+        root = Path(uri[len("tape://"):])
+        if not root.is_dir():
+            raise DataUnavailable(
+                f"there is no recorded tape at {root} on this machine, so there is no tape to "
+                "run a gauntlet over. The recorder writes on the droplet (D-193); run this "
+                "where the tape is. Nothing was created."
+            )
+        from cornucopia.loaders.store import TapeStore
+
+        return TapeStore(root)
     path = _lmdb_path(uri)
     if path is not None and not path.is_dir():
         raise DataUnavailable(
@@ -789,7 +800,11 @@ def build_store(arctic_uri: Optional[str] = None) -> "LazyStore":
     """
     from cornucopia.recorder.config import RecorderConfig
 
-    return LazyStore(arctic_uri or RecorderConfig().arctic_uri)
+    config = RecorderConfig()
+    if arctic_uri is None and config.store_backend == "tape":
+        # The recorder's store since D-193; --arctic-uri still selects ArcticDB.
+        return LazyStore(f"tape://{config.tape_root}")
+    return LazyStore(arctic_uri or config.arctic_uri)
 
 
 __all__ = [

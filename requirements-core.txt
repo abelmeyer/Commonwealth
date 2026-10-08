@@ -7,6 +7,10 @@
 pandas>=2.0,<2.3
 pandera>=0.20
 
+# The tape (D-193): write-once Parquet + the Arrow IPC write-ahead spool. A wheel
+# on every supported interpreter, so CI stays fast and native-dep-free in spirit.
+pyarrow>=14
+
 # Config / settings
 pydantic>=2.6
 pydantic-settings>=2.2

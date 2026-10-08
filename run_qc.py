@@ -20,14 +20,15 @@ import sys
 
 from cornucopia.qc.config import QCConfig
 from cornucopia.qc.flows import run_once, serve_flows
+from cornucopia.tape.select import describe
 
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = QCConfig()
     logging.getLogger("qc").info(
-        "qc node arctic=%s window=%sh report_dir=%s",
-        config.arctic_uri, config.window_hours, config.report_dir,
+        "qc node store=%s window=%sh report_dir=%s",
+        describe(config.arctic_uri), config.window_hours, config.report_dir,
     )
 
     if "--once" in sys.argv[1:]:
