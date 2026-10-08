@@ -4617,6 +4617,328 @@ rolls their spool, so a day still closes when nothing writes after midnight.
 
 Integrator note (foreman, 2026-09-27, at merge): W13 was written before D-194's guard existed. Before merging, `cornucopia/tape/ship.py` lost its private boto3 `R2Store`, so nothing under `cornucopia/` holds an R2 client. The runner's bucket is now `tools/tape_ship.BudgetedStore`, a thin adapter over `tools/r2_budget.BudgetedR2`, closed in a `finally` so the budget ledger is written. `tape-ship.yml` moved to concurrency group `r2` and installs `requirements-r2.txt`. It therefore no longer shares droplet.yml's `droplet` queue: droplet `pull` is not dispatched during the 01:15Z run. Merged together with W12 (D-192) and W14 (D-187): QC health runs W14's guards and de-duplicated alerts over `build_reader`.
 
+**D-203 · 2026-09-27 · T-0008 gets its District 3 sweep runner: the strategy replays `kalshi_candles` only, every order is priced by Amendment 7's `settle_order`, every cell is a registered trial first, and one row of the returns matrix is one UTC day of settled P&L over capital at risk.**
+
+*Plain English.* T-0008 buys the likely winner of a 15-minute Kalshi crypto market eight minutes before it closes and holds it until it pays 100 or 0 cents. The general backtester prices trades that cross a spread and are marked every tick; this trade has one entry and a payout the exchange decides, so it could not be tested at all. This adds the small runner D-183 said was missing: it walks the recorded one-minute quotes through the same strategy code, prices each entry exactly as RULES Amendment 7 allows (ask + 1¢, one contract, Kalshi's fee), credits the settlement, and hands the statistics a table of daily returns. It counts every variant as a trial before it computes anything.
+
+**Context.** D-183 choice 3 built `costs/d3_settlement.py` standalone and left "a small D3-specific sweep runner" unbuilt, warning that trial registration and the holdout clamp were the risky parts.
+
+**Choices.**
+1. **Where it plugs in.** `TributeBinding.sweep_kind` (`"arena"` default, `"d3_settlement"` for T-0008); `RunPlan.sweep_runner()` builds `funnel.d3_sweep.D3SettlementSweepRunner` for the latter and never calls `cost_model()` (which would refuse: no `AssetCostParams` exist for Kalshi markets). Alternative — detect D3 from the district — rejected: a future D3 tribute that is not hold-to-settlement must not be routed here silently.
+2. **The counter first.** All declared cells are registered (`kind="sweep_cell"`, cell index and planned count in the params) before the first candle is replayed — the `MatrixSweepRunner`/`sweep.harness` ordering. A cell whose strategy cannot be built is still a trial, reported `status="failed"` with its error, and excluded from the matrix. Refusals that can be known without results (no candles; fewer than two UTC days) fire in `__init__`, before anything is registered.
+3. **What the strategy sees.** Only `kalshi_candles`, merged on `known_ts` by `arena.events.build_event_stream`, through the binding's own factory (the shared strategy package). Resolutions are read only by `settle_order`, after the order exists; a resolution whose `known_ts` is not strictly after the entry bucket is refused and counted (`refused_settled_before_entry`), never credited.
+4. **The row.** One UTC day by the settlement's `known_ts`; a cell's return is that day's settled P&L ÷ the capital its settled positions put at risk (entry price + fee); a day with no settled position returns 0 (held cash). Every cell shares the clock of every UTC day the candles cover. Unresolved positions (no resolution inside the window) and voids are counted per cell and never enter the returns (manifest exit rule; D-183 choice 4's wash). Alternatives: one row per 15-minute slot (≈96/day, overwhelmingly zeros, and a purge measured in slots), or one row per trade (no shared clock across cells) — both rejected.
+5. **Label horizon = 1 row.** A position lives inside one 15-minute market and is booked on its settlement day, so its label crosses at most one day boundary. `plan()` sets this for a settlement sweep instead of converting `horizon: to_settlement` on the event clock.
+6. **A real bug fixed on the way.** `plan()` loaded a binding's pricing channels only under `--with-book`, so a real T-0008 run would have loaded **no resolutions** and marked every position "unresolved". A settlement sweep now always loads its pricing channel. Caught by `test_the_plan_builds_the_settlement_runner_and_never_the_arena_cost_model`.
+
+**Flagged for the Foreman / operator — NOT changed here, because each is a methodological choice that spends trials:**
+* **T-0008's registered ±50% grid has 27 cells, of which only 9 can exist.** `band_lo` ∈ {42, 85, 127} and `band_hi` ∈ {46, 93, 140}: any cell with `band_hi` 140 or `band_lo` > `band_hi` is rejected by the strategy (prices live in 1–99). Registering T-0008 as bound today spends **27 trials for 9 real configurations**. The fix (clip the band axes to 1–99, or perturb the band as a centre/width pair) must be decided and recorded before T-0008 is registered.
+* **The manifest's `settled_positions_below: 500` kill criterion** is reported (`selected_cell.settled`, and `n_trades`) but not enforced by the runner; whether the funnel's kill-criteria evaluation reads it should be checked before the first real run.
+* D-183 choice 4 (void = full refund) is still unverified against Kalshi's rules.
+
+**Tests.** `tests/funnel/test_d3_sweep.py` (15): known answers for a winning YES favourite (P&L and return-on-risk to the cent), a losing NO favourite, out-of-band silence, unresolved and void counted but never returned, a pre-entry resolution refused; one row per UTC day booked on the settlement day (including an entry at 23:52 that settles after midnight); every cell registered before any order is priced (a spy on `settle_order` reads the counter); the real grid's unbuildable cells counted and reported; the strategy offered candles only; a sweep runs once; no candles or one day refused before any registration; only T-0008 is a settlement sweep; the whole funnel judges a D3 sweep with the holdout "not run"; and `funnel.assembly.plan` over a crystallized T-0008 manifest builds this runner, loads the resolutions and registers exactly the planned cells when run.
+
+*(Drafted by worker W18, Round 20; branch `claude/w18-d3-sweep-runner`.)*
+
+**D-195 · 2026-09-27 · Options Lab gets two new research data sources —
+OptionMetrics IvyDB US via the existing WRDS account, and Deribit's public
+trade/DVOL history — both additive, both on-demand and capped, neither able
+to trade a cent.**
+
+Context: Round 20's amendment (D-194, operator: "wire in all crypto / options
+data that we can use, for research or trading") split into three tracks; this
+one (W16) owns options. The honest inventory is `docs/data-sources-options.md`
+— summarized here: OptionMetrics rides District 2's existing Duke/WRDS
+academic licence at $0 marginal cost, US-listed equity/index options since
+1996, research-only by licence regardless of citizenship; Deribit's public API
+is $0 and needs no account, options since ~2016 plus a DVOL implied-vol index
+history since 2021-04-01, and is research-only **because the United States is
+one of Deribit's Restricted Jurisdictions** — a US person cannot trade there,
+full stop, so nothing in this track's Deribit code can place an order even in
+principle. CBOE's free VIX/VVIX/SKEW index levels and the already-adopted
+London Strategic Edge archive (D-129) are inventoried but not wired this
+round — neither is named in the charter's build list, and re-litigating
+D-129's own gate (Lane C11) is not this track's to decide.
+
+**Choice 1 — OptionMetrics' table names are unverified, and the module says
+so out loud rather than pretending otherwise.** This worker session has no
+WRDS credentials (the charter is explicit: build against fixtures). CRSP's
+`wrds_source.py` had the advantage of a live probe (`docs/wrds.md`,
+2026-09-12: `crsp.dsf` read, row count confirmed) before it was written;
+`districts/d2/optionmetrics.py` does not have that yet. Options considered:
+(a) wait for the operator to run a probe before writing any code — rejected,
+the charter explicitly asks for a build against fixtures, and a correctly-
+shaped loader with unverified table names is strictly more useful than no
+loader; (b) write the loader against OptionMetrics' standard published WRDS
+schema (`optionm.opprcd<year>`, `optionm.secprd<year>`, `optionm.secnmd`,
+`optionm.vsurfd<year>`, `optionm.stdopd<year>`) and flag the gap loudly in
+three places — the module docstring, `docs/data-sources-options.md`, and this
+entry — **chosen**. Every test in `tests/districts/test_optionmetrics.py`
+drives the whole path through a `FakeConnection`, exactly `wrds_source.py`'s
+own pattern, so the logic (holdout guard, two-timestamp construction, cache
+cap, schema validation) is genuinely proven; the SQL text itself is not, and
+should not be treated as proven until a real probe runs. **Proposed runner
+action** (below) is exactly that probe.
+
+**Choice 2 — reuse `wrds_source.D2_HOLDOUT` directly rather than build a
+second boundary object.** OptionMetrics is the same WRDS account, the same
+academic licence, the same RULES §1 row (US equities/options both sit under
+"D2 US equities — 2024-07-01 → 2026-06-30. FIXED"). A second `HoldoutBoundary`
+instance with the same dates would be two copies of one fact with a chance to
+drift; importing the existing constant cannot drift from itself.
+
+**Choice 3 — `known_ts` for OptionMetrics is the next session's 9:30am
+US/Eastern open, not "close + N hours" (`districts.d2.datasource.
+PUBLICATION_LAG`'s own pattern for CRSP).** IvyDB is updated end-of-day
+(`docs/data-sources-options.md`'s sourcing), so the earliest honest claim is
+"the next morning" — the question is which next-morning clock reading to
+use. `PUBLICATION_LAG` picks a fixed 17-hour offset, itself labelled a GUESS.
+This module instead uses the next trading session's actual 9:30am open,
+computed through `NYSECalendar.next_session` (DST-correct, unlike
+`wrds_source.py`'s own fixed `_CLOSE_UTC = pd.Timedelta(hours=21)` offset for
+CRSP bars, which is only exactly right in winter — a pre-existing
+simplification in code this track does not own and does not touch). Two
+reasons for the choice: it is an actual calendar event rather than an
+arbitrary number of hours, and it is at least as conservative on a Friday
+close (not knowable again until Monday's open, not Saturday morning, the way
+a flat "+17h" would imply).
+
+**Choice 4 — the cache is zstd Parquet, not CSV.gz, departing from D-152's
+precedent for D2's own universe/bars tables.** D-152's reasoning was
+explicit: "a parquet engine (pyarrow) is a large dependency nothing else here
+needs." That premise no longer holds this round — W13's tape writer and
+W15's R2 budget (D-194) both already require pyarrow for zstd Parquet, and
+`tools/archive_store.py` already writes exactly this format
+(`engine="pyarrow", compression="zstd"`) for the ArcticDB archive. Given that,
+Parquet's actual advantages for a *query cache* (as opposed to a full panel
+dump) win: exact per-file byte sizes for the 5 GB cap accounting, and no
+CSV round-trip of floats. `pyarrow>=14` is added to `requirements-wrds.txt`
+and `requirements-optionslab.txt`, imported lazily at the point a cache file
+is written or read — never at module import time, so nothing in the normal
+CI `tests` job (which installs neither file) needs it; both new test files
+`pytest.importorskip("pyarrow")`.
+
+**Choice 5 — the cache refuses a write that would exceed 5 GB; it does not
+evict.** Considered: LRU eviction of old cache entries — rejected, because a
+research result that silently disappears to make room for a new one means a
+re-run of yesterday's study can return different numbers (fewer cached
+inputs) than the run it is trying to reproduce, with no error to explain why.
+`CacheCapExceeded` is raised instead, naming the exact byte counts, and the
+candidate file is never left half-written (written to a `.tmp` path, checked,
+then either renamed into place or deleted). This is a *harder* stance than
+D-194's own R2 budget (which warns at 6.0 GB and refuses only at 8.0 GB) —
+appropriate here because this cache is disposable research data with a
+`data/` (gitignored) re-run path, not the one-copy tape R2 exists to protect,
+so refusing early and loudly costs nothing but an operator re-running the
+loader with a narrower query.
+
+**Choice 6 — District 1's holdout has no fixed calendar date, so the Deribit
+loader takes an *optional* injected boundary instead of a module-level
+constant.** RULES §1 fixes D2's holdout as one interval but defines D1's as a
+**forward** boundary crystallized at each tribute's own registration
+timestamp (`holdout.crystallize`) — there is no date `options_lab/data/
+deribit_history.py` could hard-code the way `wrds_source.D2_HOLDOUT` does.
+`DeribitHistorySource(..., holdout: Optional[HoldoutBoundary] = None)` mirrors
+`cornucopia.loaders.pit.PITLoader`'s own constructor exactly, unclamped by
+default for the same stated reason PITLoader's docstring gives: bare research
+exploration (this track's own tests, a notebook, a first look at DVOL) belongs
+to no tribute, and forcing one to invent a boundary would teach people to
+invent boundaries. A caller researching *for* a specific registered tribute
+passes its crystallized `HoldoutBoundary` (from `holdout.boundary_from_manifest`)
+and every read is checked against it before the cache or the network is
+touched — proven in `test_a_tributes_forward_holdout_is_refused_before_any_fetch`.
+
+**Choice 7 — `known_ts` for Deribit trades/DVOL is `event_ts + TRADE_LATENCY`,
+and every frame says so is imputed.** These are backfilled rows: this project
+never actually had a poller running on Deribit at the historical moments
+being queried, so there is no real polling latency to record, only a stated
+guess (2 seconds — small, deliberately conservative for a venue this liquid,
+labelled GUESS in the module). `attrs["known_ts_is_imputed"] = True` on every
+returned frame, so nothing downstream can mistake a backfilled column for a
+column with real measured latency — the same spirit as `wrds_source.py`'s
+`attrs["holdout_unlocked_reason"]` stamp for its own unusual path.
+
+**Choice 8 — `options_lab/data/deribit_history.py` reuses `options_lab.deribit.
+DeribitClient` by subclassing it, never edits it.** The two new endpoints
+(`get_last_trades_by_currency_and_time`, `get_volatility_index_data`, plus
+`get_historical_volatility`) reuse the base class's `_get` — the same pacing,
+429/5xx backoff, and JSON-RPC envelope handling the live vol-surface refit
+already depends on and already has tests for. `DeribitHistoryClient` is
+still structurally GET-only: `test_history_client_has_no_write_capable_method`
+pins the exact five-method public surface, extending the live client's own
+`test_get_only_two_methods_exist_and_neither_can_write`.
+
+**Choice 9 — no cross-import between `districts/d2/optionmetrics.py` and
+`options_lab/data/deribit_history.py`.** Both feed "Options Lab research"
+(SPEC §14; `docs/wrds.md` already lists `optionm` under "Options Lab (SPEC
+§14) research surface" even though the loader lives in `districts/d2`), but
+they stay two independent modules: `options_lab/` documents itself as never
+importing from `cornucopia/` and never being imported by it
+(`requirements-optionslab.txt`'s own layering note), and `districts/d2` is
+outside that boundary but there is no reason to cross it — nothing either
+loader does requires the other's output. `options_lab/data/__init__.py`'s
+docstring is the one place that names both, as the two halves of one
+research surface, without either module depending on the other.
+
+**Left open, deliberately (not this track's to decide):**
+
+1. *A real OptionMetrics probe.* Nothing in this container can run one — see
+   the proposed runner action below.
+2. *CBOE index levels and the LSE archive.* Both inventoried in
+   `docs/data-sources-options.md`, neither wired — out of this track's build
+   list, and LSE specifically already has its own gate (D-129, Lane C11) that
+   this track does not reopen.
+3. *A combined 10 GB total cap across W16's and W17's caches* (parallel-
+   tracks.md's Round 20 amendment names both a 5 GB per-source cap and a
+   10 GB total on the home node). Each of this track's two sources enforces
+   its own 5 GB cap independently; a shared accountant across both tracks'
+   caches would need a module neither track owns alone — flagged for the
+   integrator, not built here.
+4. *A historical vol-surface reconstruction from Deribit trades.* Considered
+   and deliberately not built: `options_lab/quotes.py`'s `build_slice_quotes`
+   needs bid/ask *prices* per instrument (it drops any quote missing either),
+   and trade prints carry neither — only a last trade price and its IV.
+   Synthesizing a fake bid/ask from a trade print to feed the existing
+   pipeline would misrepresent liquidity exactly where `quotes.py`'s own
+   docstring says that matters most ("an IV with no market behind it is not
+   evidence of where the smile actually sits"). `dvol_history` (implied) next
+   to `option_trades`' embedded `index_price` series (realized) is what SPEC
+   §14's "variance risk premium after fees" question actually needs, and
+   is what got built.
+
+**Proposed home-node runner action** (integrator adds to `ops/home-gate.sh`;
+this track does not edit it per Round 20's charter): a new case
+`optionmetrics-check` running the same shape as the existing `mlflow-check`
+case —
+
+```
+optionmetrics-check)
+  "$py" tools/check_wrds_access.py || true
+  "$py" -c "
+import os, wrds
+db = wrds.Connection(wrds_username=os.environ['WRDS_USERNAME'])
+tables = set(t.lower() for t in db.list_tables(library='optionm'))
+for name in ('secnmd', 'opprcd2023', 'secprd2023', 'vsurfd2023', 'stdopd2023'):
+    print(f'{name}: {\"PRESENT\" if name in tables else \"ABSENT\"}')
+db.close()
+" || true ;;
+```
+
+Read-only (`list_tables` only, no row ever selected or printed — matching
+`check_wrds_access.py`'s own no-secret, no-row discipline), and the exact
+five names this track's SQL depends on. A mismatch here is the signal to
+adjust `districts/d2/optionmetrics.py`'s table names before the first real
+`option_prices`/`volatility_surface`/etc. call, not something to discover
+from a production `FAILED (KeyError)` later.
+
+Tests: 28 new (`tests/districts/test_optionmetrics.py`: 16;
+`tests/options_lab/test_deribit_history.py`: 12), all against fakes, no
+network. `python -m pytest -q tests/lookahead`: 53 passed — neither
+`cornucopia/loaders/pit.py` nor any lookahead-audited module was touched, so
+no new lookahead case was required (Round 20's own rule for W16/W17: add a
+case only if you touch that scope). Full `python -m pytest -q` — see the
+branch's final report for the exact repo-wide counts.
+
+Integrator note (foreman, 2026-10-08, at merge): the proposed `optionmetrics-check` arm is not added in this merge; it lands with the W17 venue probe in one follow-up runner PR, so the home gate changes once and is reviewed on its own.
+
+**D-196 · 2026-09-27 · District 1 gets a capped, resumable research cache for
+pre-recording crypto history — Kraken spot bars/trades (the recording and
+trading venue, D-036) plus a research-only Bybit perpetual-funding tap (H1) —
+wired in `districts/d1/`, nothing sent to Cloudflare R2, no new recording
+daemon, and the D1 holdout enforced at the read layer via the existing
+`holdout.HoldoutBoundary` rather than reinvented.**
+
+Context: the operator's Round 20 amendment instruction — "wire in all crypto /
+options data that we can use (for research or trading)" — chartered this track
+alongside W16 (options). District 1 already has a live venue decision (D-035/
+D-036: Kraken spot, recorded `trades`-only per D-144) and a pre-registered
+hypothesis slate that needs history the live recorder does not carry: bars and
+trades from before recording started, and perpetual funding-rate history that
+spot recording never carries at all (RULES §4, H1).
+
+Facts checked this session, and one important gap: this worker runs inside a
+sandboxed container whose network policy denied every exchange host tried
+(Kraken, Coinbase, Binance, Bybit, OKX, CoinGecko all returned
+`connect_rejected` at the egress gateway). **No live smoke call was possible.**
+`docs/data-sources-crypto.md` is built from each venue's published API
+reference plus this project's own prior measurements (D-025, D-032, D-034–
+D-036, D-144) and flags every unverified claim explicitly rather than
+presenting it as checked.
+
+Choices:
+
+1. **Kraken spot REST (OHLC + Trades) is the primary source, built this
+   track.** D-036 already made Kraken the venue District 1 trades and records
+   live; `docs/D-006-venue-analysis.md`'s governing rule — "calibrate the cost
+   model on the venue you trade" — applies identically to history. Building a
+   second spot venue (Coinbase, also US-tradable per D-006) was considered and
+   rejected for this round: no hypothesis on the current slate asks for a
+   second US-tradable spot venue, and Kraken alone satisfies the charter's
+   "at least one US-tradable venue" requirement. Flagged as an easy follow-up
+   if H4 (cross-venue lead-lag) ever wants it.
+2. **Bybit is the funding-rate history source, not Binance.** Binance's own
+   API was already measured geo-blocked from the operator's US home node (D-032,
+   HTTP 451 on `fapi.binance.com`) — building against a host already known to
+   reject the one machine that would run it is the wrong order of operations.
+   Bybit's reachability is UNVERIFIED (this session could not test it either),
+   but it has no prior negative measurement against it, so it is the better bet
+   pending one smoke call. Both venues are research-only for a US person
+   regardless of reachability (D-006), which is exactly the use this is built
+   for (H1).
+3. **The historical-window clause of RULES §1's D1 holdout cannot be enforced
+   as a fixed calendar date, unlike District 2's.** D2's holdout is a fixed
+   interval (`WRDSEquityDataSource`'s `_guard`); D1's is tribute-relative on
+   both halves — the forward boundary is a tribute's own registration
+   timestamp, and the historical clause locks the most-recent 20% of whichever
+   pre-recording window a tribute actually names. A district-level research
+   cache cannot know either of those in advance of a tribute existing. The
+   resolution taken here mirrors `cornucopia.loaders.pit.PITLoader` exactly (my
+   read-only reference for this track): the cache and its research-facing
+   store (`districts/d1/store.py::D1CacheStore`) are UNCLAMPED by default — a
+   legitimate, named choice for pre-registration research, per `pit.py`'s own
+   documented doctrine ("a guard that forced them to invent a boundary would
+   teach people to invent boundaries") — and `D1CacheStore.for_tribute(cache,
+   frontmatter)` is the only sanctioned way to read it FOR a registered
+   tribute, built on the existing `holdout.crystallize` / `HoldoutBoundary` /
+   `boundary_from_manifest` machinery with nothing about the D1 rule
+   reimplemented. Tested against both halves of RULES §1's D1 clause
+   (`tests/districts/d1/test_store.py`).
+4. **Storage is zstd Parquet, a new dependency (`requirements-d1.txt`,
+   `pyarrow`), not District 2's gzipped CSV.** D2 deliberately avoided pyarrow
+   ("a large dependency nothing else here needs" — `districts/d2/
+   universe_loader.py`); the Round 20 charter explicitly requires Parquet for
+   this cache, and minute-bar history across three symbols over years is
+   large enough that CSV's cost (size, write/read speed) is no longer
+   hypothetical. Kept out of `requirements-dev.txt` per D-031's "CI stays
+   light" convention; tests that need real Parquet I/O skip via
+   `pytest.importorskip("pyarrow")`, the same pattern already used in
+   `tests/cost_plumbing/test_fixture_end_to_end.py`.
+5. **The cache refuses over its cap; it never evicts.** D-144 is the direct
+   precedent this avoids repeating one layer up: a droplet that died of
+   disk-full twice because bookkeeping nobody chose filled it silently. A
+   write that would cross 5 GB for one source raises `CacheCapExceeded` before
+   anything is written, leaving whatever was already cached untouched
+   (`tests/districts/d1/test_cache.py::test_cap_refusal_never_evicts_prior_data`).
+6. **Nothing here touches `cornucopia/loaders/pit.py`, the recorder's schema
+   registry, or `config/d1_universe.yaml`.** Per the Round 20 rules for W16/W17
+   (new modules only), `districts/d1/schemas.py` re-exports (not copies)
+   `cornucopia.recorder.schemas.TRADES_SCHEMA` / `FUNDING_SCHEMA` so a strategy
+   reading through either path gets an identical column contract, and adds one
+   genuinely new schema (`d1_spot_bars_1m`) for the one channel the recorder
+   never streams (a 1-minute candle).
+
+Consequences: District 1 research can now pull years of Kraken 1-minute bars
+and trades, and Bybit funding history once reachability is confirmed, into a
+capped local cache with no operator credential, no live-trading surface, and no
+change to the recorder's live path. Two follow-ups are explicitly NOT started:
+a Coinbase spot adapter (flagged, not needed by the current slate) and OKX
+funding history (flagged, redundant with Bybit pending its own reachability
+check). The integrator must run the Bybit smoke call and the WRDS
+crypto-library grep in `docs/data-sources-crypto.md` before either is relied
+on operationally. FINAL.
+
+Integrator note (foreman, 2026-10-08, at merge): two fixes before merging. (1) `ResearchCache.write` measured the cache after writing its temp file into the same tree, so the new file was counted twice and the cap refused writes that would fit; it now measures first (`test_cap_counts_the_new_file_once`). (2) Kraken's OHLC endpoint serves only ~720 recent intervals whatever `since` says, so "years of Kraken 1-minute bars" is not reachable through `fetch_bars`; a window older than that would have cached recent bars and moved the resume cursor past the gap for good. `fetch_bars` now refuses with `KrakenOHLCDepthExceeded` before anything is written; older bars come from the trades channel or Kraken's OHLCVT archive (not built here).
+
 **D-200 · 2026-09-27 · The Kalshi backfill retries network hiccups and resumes from where it stopped, instead of counting a DNS blip as a permanent failure.**
 
 Plain-language summary: the Mac's fourth attempt at pulling Kalshi's market

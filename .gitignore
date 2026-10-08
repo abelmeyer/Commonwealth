@@ -229,6 +229,12 @@ __marimo__/
 # Recorded market data (ArcticDB / DuckDB / Parquet) — never in git (volume; wrong tool)
 data/
 *.lmdb
+# ...except options_lab/data/, a SOURCE package (D-195, Round 20) that only
+# happens to share the name "data" with the ignored tree above — the
+# unanchored `data/` pattern would otherwise silently swallow real code.
+!options_lab/data/
+!options_lab/data/**
+options_lab/data/__pycache__/
 
 # Subagent worktrees (transient; never committed)
 .claude/worktrees/
