@@ -186,6 +186,11 @@ class TributeBinding:
     #: what was actually run rather than only what was declared.
     sizing: str = ""
     notes: Tuple[str, ...] = ()
+    #: Which sweep runner prices this tribute: ``"arena"`` (the Arena's
+    #: continuous cost stack, ``funnel.sweeps.ArenaSweepRunner``) or
+    #: ``"d3_settlement"`` (one entry held to a venue settlement, RULES
+    #: Amendment 7 — ``funnel.d3_sweep.D3SettlementSweepRunner``, D-203).
+    sweep_kind: str = "arena"
 
     def __post_init__(self) -> None:
         if bool(self.declared_symbols) == (self.symbol_resolver is not None):
@@ -595,9 +600,9 @@ def _t0008() -> TributeBinding:
     ``cost_params``: there is no ``AssetCostParams``-shaped object to hand
     ``sweep.adapter.arena_cost_model`` that would not misrepresent Amendment
     7's flat surcharge-and-cap fill as a spread/impact curve. ``cost_basis``
-    below is the one sentence RULES §3 requires recorded per run; a real sweep
-    execution for this district still needs its own runner (not built by this
-    track — see the PR body).
+    below is the one sentence RULES §3 requires recorded per run; the sweep
+    itself runs through ``funnel.d3_sweep.D3SettlementSweepRunner`` (D-203),
+    selected by ``sweep_kind="d3_settlement"``.
 
     **The universe is resolved, not declared** (this is why T-0008 sat in
     ``UNBOUND``): unlike D1's three named symbols, the tradeable set is every
@@ -659,13 +664,12 @@ def _t0008() -> TributeBinding:
             "The universe is every market ticker kalshi_resolutions_hist holds under "
             "KXBTC15M/KXETH15M/KXSOL15M (T0008_SERIES), resolved at run time from the "
             "store (t0008_symbols) — never frozen into this file.",
-            "No sweep runner is wired for this district yet: RunPlan.cost_model()/"
-            "sweep_runner() still assume arena_cost_model's AssetCostParams shape, "
-            "which Amendment 7's fill model does not fit. A real run needs a D3-"
-            "specific runner over costs.d3_settlement.settle_order; --dry-run works "
-            "today because it stops at the holdout refusal before that runner would "
-            "ever be built.",
+            "The sweep runs through funnel.d3_sweep.D3SettlementSweepRunner (D-203), "
+            "not the Arena engine: the strategy replays kalshi_candles only, each "
+            "order is priced by costs.d3_settlement.settle_order, and one row of the "
+            "returns matrix is one UTC day of settled P&L over capital at risk.",
         ),
+        sweep_kind="d3_settlement",
     )
 
 
