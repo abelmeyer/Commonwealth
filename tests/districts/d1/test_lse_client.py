@@ -63,6 +63,26 @@ def test_retries_a_429_and_then_succeeds():
     assert len(raw.calls) == 3  # 2 failures + 1 success
 
 
+def test_retry_warning_never_logs_the_key(monkeypatch, caplog):
+    monkeypatch.setenv(C.API_KEY_ENV, "env-secret-123")
+
+    class LeakyRaw(FakeRaw):
+        def candles(self, symbol, resolution, start=None, end=None):
+            self.calls.append((symbol, resolution, start, end))
+            if len(self.calls) == 1:
+                err = FakeHTTPError(429)
+                err.args = ("429 for https://lse.example/candles?api_key=env-secret-123&k=arg-secret-456",)
+                raise err
+            return []
+
+    client = _client(LeakyRaw(), api_key="arg-secret-456", max_retries=2, retry_backoff_seconds=0.0)
+    with caplog.at_level("WARNING", logger="districts.d1.lse"):
+        client.candles("BTC/USD", "1s", "s", "e")
+    assert "backing off" in caplog.text
+    assert "env-secret-123" not in caplog.text
+    assert "arg-secret-456" not in caplog.text
+
+
 def test_retries_a_5xx():
     raw = FakeRaw(candles_pages={("s", "e"): [{"time": 1}]}, fail_times=1, fail_status=503)
     client = _client(raw, max_retries=5, retry_backoff_seconds=0.0)

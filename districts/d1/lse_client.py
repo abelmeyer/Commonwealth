@@ -132,6 +132,14 @@ class LSEClient:
         if remaining > 0:
             self._sleep(remaining)
 
+    def _redacted(self, exc: Exception) -> str:
+        """``exc`` as text with the key masked: an SDK error may quote its request URL."""
+        text = str(exc)
+        for key in (self._api_key, os.environ.get(API_KEY_ENV)):
+            if key:
+                text = text.replace(key, "***")
+        return text
+
     def _call(self, fn: Callable[[], Any]) -> Any:
         attempt = 0
         while True:
@@ -147,7 +155,7 @@ class LSEClient:
                 delay = self.retry_backoff_seconds * (2 ** attempt)
                 log.warning(
                     "LSE call failed: %s -- backing off %.1fs (retry %d/%d)",
-                    exc, delay, attempt + 1, self.max_retries,
+                    self._redacted(exc), delay, attempt + 1, self.max_retries,
                 )
                 self._sleep(delay)
                 attempt += 1
