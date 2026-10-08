@@ -1,6 +1,6 @@
 ---
 title: Foreman board — Round 20
-updated: 2026-10-08T06:10Z
+updated: 2026-10-08T07:10Z
 ---
 
 # Foreman board (Round 20): branch `claude/foreman-board`, never merged
@@ -19,11 +19,11 @@ because pyarrow in core makes the tape and calibration tests run.
 | W19 · D-207 local returns | w19-d207-local-returns | #185 | **merged** `1300b8e` | D2 DSR returns stay on the home node |
 | W13 · Parquet recording | w13-tape-format | #180 | **merged** `bb76836` | D-206 tolerance implemented |
 | W18 · d3-sweep-runner | w18-d3-sweep-runner | #187 | **merged** `04737aa` | D-203 |
-| W16 · options data | w16-options-data | #188 | CI running, head `b789b17` | D-195 folded |
-| W17 · crypto data | w17-crypto-data | — | ready locally (`rv-w17`), next | D-196 folded; foreman fixed two bugs (below) |
-| W18 · kalshi-backfill-resume | w18-kalshi-backfill-resume | — | ready locally (`rv-kalshi-backfill-resume`) | D-200 + D-208 fixes; folded |
-| W20 · LSE 1-second crypto | w20-lse-1s-crypto | #186 | reviewed; merges after W17 | D-209; foreman masks the LSE key in a retry warning (`67a701d`, local) |
-| Foreman · runner probes | — | — | after the queue | home-gate `venues-check` (Kraken/Bybit reachability) + W16's `optionmetrics-check` |
+| W16 · options data | w16-options-data | #188 | **merged** `f74806d` | D-195 |
+| W17 · crypto data | w17-crypto-data | #189 | **merged** `f6e1f5e` | D-196; foreman fixed two bugs (below) |
+| W18 · kalshi-backfill-resume | w18-kalshi-backfill-resume | #191 | **merged** `04249f8` | D-200 + D-208; foreman fixed a py3.9-only test collection error (`0313157`) |
+| W20 · LSE 1-second crypto | w20-lse-1s-crypto | #186 | CI running, head `e87ddad` | D-209 folded; foreman masks the LSE key in a retry warning (`67a701d`) |
+| Foreman · venues-check | foreman-venues-check | #190 | **merged** `40cde97` | read-only Kraken/Bybit/Deribit reachability; home `pull` run 37738447059 queued since 06:35Z (runner offline), then `venues-check` |
 | Earlier | w12, w14, w15, objectives, mlflow-launchd, familywise | #175–#182 | **merged** | |
 
 ## Foreman fixes to W17, made at merge time
@@ -38,7 +38,8 @@ because pyarrow in core makes the tape and calibration tests run.
 
 ## Runner results
 
-(none dispatched yet. The tape export waits for the R2 secrets.)
+- 2026-10-08 06:35Z home `pull` dispatched. It is still queued because the home-node runner looks offline (the last home job ran 2026-09-29). Only one queued run is kept per concurrency group, so `venues-check` waits for this run to finish.
+- The tape export waits for the R2 secrets.
 
 ## NEEDS PLANNER
 
@@ -48,3 +49,4 @@ because pyarrow in core makes the tape and calibration tests run.
 - **R2 secrets** are still missing, so the tape export stays blocked (planner/operator).
 - **W17/W20 follow-up:** Kraken 1-minute history older than about 12 hours needs a trades-to-bars builder or
   the OHLCVT archive loader. Neither is chartered yet.
+- **Runner actions that need a key from `.env`:** W16's `optionmetrics-check` (needs `WRDS_USERNAME`) and W20's LSE one-day smoke test (needs `LSE_API_KEY`). `ops/home-gate.sh` must never read `.env` (D-190, enforced by a test). How the runner gets these is the planner's call.
