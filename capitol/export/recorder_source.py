@@ -4,19 +4,20 @@
 parsed from the reports the QC job wrote. It cannot say whether the recorder
 is alive this minute, and on a machine that is not the recorder node it says
 nothing at all. ``recorder.json`` is the other half: the newest row per feed
-in the ArcticDB store, aged against the same per-channel tolerances the QC
+in the recorded store (the tape, D-193), aged against the same per-channel tolerances the QC
 audit uses, so the Capitol can show "recording" / "late" / "silent" per feed
 without waiting for a nightly report (D-149).
 
 Everything here is read-only and reuses the QC package's own instruments —
-:class:`cornucopia.qc.arctic_reader.ArcticReader` for the store and
+:class:`cornucopia.tape.reader.TapeReader` (or, with
+``RECORDER_STORE_BACKEND=arctic``, ``ArcticReader``) for the store and
 :class:`cornucopia.qc.config.QCConfig` for the tolerances — so the two
 snapshots can never disagree about what "late" means.
 
 Two honest absences, kept apart:
 
-* **no store on this machine** (the home node, a CI runner) — ``arcticdb`` is
-  not importable or ``data/arctic/`` does not exist. That is
+* **no store on this machine** (the home node, a CI runner) — ``data/tape/``
+  (or, on the ArcticDB backend, ``data/arctic/``) does not exist. That is
   :class:`SourceUnavailable`: "we could not look", never "nothing is recorded".
   The store directory is checked *before* the library is opened, because
   ``arcticdb.Arctic("lmdb://…")`` would otherwise create an empty store on a
@@ -37,8 +38,10 @@ import yaml
 
 from capitol.export.local_sources import SourceUnavailable
 
-#: Relative to the repo root; the recorder's and the QC's default store.
-STORE_DIR = "data/arctic"
+#: Relative to the repo root; the recorder's and the QC's default store (D-193).
+TAPE_DIR = "data/tape"
+#: The ArcticDB store, read only when RECORDER_STORE_BACKEND=arctic.
+ARCTIC_DIR = "data/arctic"
 D1_UNIVERSE = "config/d1_universe.yaml"
 
 STATE_LIVE = "live"        # newest row within one tolerance of now
@@ -98,15 +101,34 @@ def load_universe(repo_root: "Path", path: str = D1_UNIVERSE) -> Universe:
     return Universe(expected=expected, paused_channels=tuple(sorted(set(paused))))
 
 
+def store_dir() -> str:
+    """The store this node records into, relative to the repo root."""
+    from cornucopia.tape.select import backend
+
+    return ARCTIC_DIR if backend() == "arctic" else TAPE_DIR
+
+
 def open_reader(repo_root: "Path", arctic_uri: "Optional[str]" = None) -> Any:
-    """The QC package's ``ArcticReader`` over this machine's store, or raise.
+    """The QC reader over this machine's store — the tape by default — or raise.
 
     Raises :class:`SourceUnavailable` when the store directory is absent
-    (checked first — opening would create one) or ``arcticdb`` is not
-    installed. Both notes say the same thing in different words: this machine
-    is not the recorder node.
+    (checked first — opening an ArcticDB one would create it) or its reader
+    cannot be imported. Both notes say the same thing in different words: this
+    machine is not the recorder node.
     """
+    STORE_DIR = store_dir()
     store = repo_root / STORE_DIR
+    if STORE_DIR == TAPE_DIR:
+        if not store.is_dir():
+            raise SourceUnavailable(
+                f"no {STORE_DIR}/ store on this machine — the recorder writes on the droplet, "
+                "and this snapshot is only truthful where the store is"
+            )
+        try:
+            from cornucopia.tape.reader import TapeReader
+        except ImportError as exc:  # pragma: no cover - depends on the environment
+            raise SourceUnavailable(f"the tape reader could not be imported ({type(exc).__name__})")
+        return TapeReader(store)
     if arctic_uri is None:
         if not store.is_dir():
             raise SourceUnavailable(

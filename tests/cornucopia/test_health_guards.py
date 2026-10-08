@@ -202,7 +202,7 @@ def test_check_health_dedupes_the_stale_feed_alert_and_runs_guards_first(tmp_pat
         order.append("store")
         return object()
 
-    monkeypatch.setattr(flows, "ArcticReader", reader)
+    monkeypatch.setattr(flows, "build_reader", reader)
     monkeypatch.setattr(flows, "recorder_health", lambda *a: stale_now[0])
     real_run_guards = G.run_guards
     monkeypatch.setattr(flows.G, "run_guards",
@@ -235,7 +235,7 @@ def test_a_broken_store_cannot_hide_a_full_disk(tmp_path, monkeypatch):
     def dead_store(uri):
         raise OSError("mdb_txn_commit: No space left on device")
 
-    monkeypatch.setattr(flows, "ArcticReader", dead_store)
+    monkeypatch.setattr(flows, "build_reader", dead_store)
     real_run_guards = G.run_guards
     monkeypatch.setattr(flows.G, "run_guards", lambda *a, **k: real_run_guards(
         *a, usage=lambda p: Usage(100, 100, 0), **k))

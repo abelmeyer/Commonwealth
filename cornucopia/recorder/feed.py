@@ -328,7 +328,7 @@ class RecorderEngine:
         from cryptofeed import FeedHandler
         from cryptofeed.defines import FUNDING, L2_BOOK, OPEN_INTEREST, TRADES
 
-        from .storage import ArcticWriter
+        from ..tape.select import build_writer
 
         exchange_classes = exchange_class_map()
         define_by_key = {"l2_book": L2_BOOK, "trades": TRADES, "funding": FUNDING, "open_interest": OPEN_INTEREST}
@@ -337,7 +337,8 @@ class RecorderEngine:
         lock = SingleInstanceLock(self.config.lock_path)
         lock.acquire()
 
-        self._writer = ArcticWriter(self.config.arctic_uri)
+        # The tape writer by default (D-193); RECORDER_STORE_BACKEND=arctic for the old store.
+        self._writer = build_writer(self.config.arctic_uri, runtime=True)
         fh = FeedHandler()
 
         feeds, failures = self.build_feeds(exchange_classes, define_by_key)
@@ -377,4 +378,7 @@ class RecorderEngine:
                 df = buf.drain()
                 if df is not None and self._writer is not None:
                     self._writer.write(buf.channel, df)
+            close = getattr(self._writer, "close", None)
+            if close is not None:  # the tape writer seals its open spools
+                close()
             lock.release()
