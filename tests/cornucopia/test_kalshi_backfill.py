@@ -1,6 +1,7 @@
 """cornucopia/kalshi/backfill — history on the venue's clock, into its own registry (D-174)."""
 from __future__ import annotations
 
+import io
 import socket
 import ssl
 import urllib.error
@@ -199,6 +200,13 @@ def test_main_refuses_to_point_the_backfill_at_the_recorders_live_store(tmp_path
 
 # --- retry-with-backoff on transient network errors (backfill attempt four, D-200) ---
 
+
+def _http_error(code, msg):
+    # A real HTTPError always carries its response body. With fp=None,
+    # Python 3.9 raises KeyError on any missing attribute, which breaks
+    # pytest's parametrize id generation.
+    return urllib.error.HTTPError("https://x.test", code, msg, {}, io.BytesIO(b""))
+
 @pytest.mark.parametrize("exc", [
     urllib.error.URLError(socket.gaierror("nodename nor servname provided")),
     urllib.error.URLError(TimeoutError("timed out")),
@@ -213,8 +221,8 @@ def test_transient_network_errors_are_classified_as_transient(exc):
 
 
 @pytest.mark.parametrize("exc", [
-    urllib.error.HTTPError("https://x.test", 404, "Not Found", {}, None),
-    urllib.error.HTTPError("https://x.test", 400, "Bad Request", {}, None),
+    _http_error(404, "Not Found"),
+    _http_error(400, "Bad Request"),
     ValueError("could not parse settlement_timestamp"),
     KeyError("yes_price"),
 ])
@@ -223,8 +231,8 @@ def test_non_transient_errors_are_not_retried(exc):
 
 
 def test_a_429_or_5xx_http_error_is_classified_as_transient():
-    assert B._is_transient(urllib.error.HTTPError("https://x.test", 429, "Too Many Requests", {}, None))
-    assert B._is_transient(urllib.error.HTTPError("https://x.test", 503, "Service Unavailable", {}, None))
+    assert B._is_transient(_http_error(429, "Too Many Requests"))
+    assert B._is_transient(_http_error(503, "Service Unavailable"))
 
 
 def test_transient_errors_are_retried_with_exponential_backoff_and_jitter_then_succeed():
