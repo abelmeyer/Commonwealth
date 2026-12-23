@@ -40,7 +40,7 @@ case "$action" in
     # D-188 step 1: copy the droplet's store home. Read-only on the droplet, and
     # refused while the recorder runs (a store copied mid-append is inconsistent).
     # Stopping the recorder stays an operator block.
-    key="$HOME/.ssh/commonwealth"; host=root@64.225.31.215
+    key="$HOME/.ssh/commonwealth"; host=root@droplet
     st=$(ssh -i "$key" -o BatchMode=yes "$host" 'systemctl is-active commonwealth-recorder' 2>&1 || true)
     [ "$st" = "inactive" ] || { echo "refused: droplet recorder is '$st', not inactive — the operator stops it first"; exit 65; }
     mkdir -p data/arctic-droplet-raw

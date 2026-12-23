@@ -65,7 +65,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DROPLET: 64.225.31.215
+  DROPLET: droplet
 
 jobs:
   plan:
@@ -91,8 +91,12 @@ jobs:
           chmod 600 ~/.ssh/droplet
           ssh-keygen -y -f ~/.ssh/droplet > /dev/null 2>&1 || { echo "DROPLET_SSH_KEY does not parse as a private key"; exit 65; }
           cp ops/droplet.known_hosts ~/.ssh/known_hosts
+          [ -n "$DROPLET_HOST" ] || { echo "DROPLET_HOST is empty or unset (repository Settings -> Secrets and variables -> Actions)."; exit 65; }
+          printf 'Host droplet\n  HostName %s\n  HostKeyAlias droplet\n' "$DROPLET_HOST" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
         env:
           DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
 
       - name: tape-list, then pick this run's channels
         id: plan
@@ -162,8 +166,12 @@ jobs:
           chmod 600 ~/.ssh/droplet
           ssh-keygen -y -f ~/.ssh/droplet > /dev/null 2>&1 || { echo "DROPLET_SSH_KEY does not parse as a private key"; exit 65; }
           cp ops/droplet.known_hosts ~/.ssh/known_hosts
+          [ -n "$DROPLET_HOST" ] || { echo "DROPLET_HOST is empty or unset (repository Settings -> Secrets and variables -> Actions)."; exit 65; }
+          printf 'Host droplet\n  HostName %s\n  HostKeyAlias droplet\n' "$DROPLET_HOST" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
         env:
           DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -241,8 +249,12 @@ jobs:
           chmod 600 ~/.ssh/droplet
           ssh-keygen -y -f ~/.ssh/droplet > /dev/null 2>&1 || { echo "DROPLET_SSH_KEY does not parse as a private key"; exit 65; }
           cp ops/droplet.known_hosts ~/.ssh/known_hosts
+          [ -n "$DROPLET_HOST" ] || { echo "DROPLET_HOST is empty or unset (repository Settings -> Secrets and variables -> Actions)."; exit 65; }
+          printf 'Host droplet\n  HostName %s\n  HostKeyAlias droplet\n' "$DROPLET_HOST" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
         env:
           DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
 
       - name: tape-list, then verify R2 against it
         run: |

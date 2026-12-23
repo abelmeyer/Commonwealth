@@ -818,7 +818,7 @@ both operator procedures (this is the durable copy; chat blocks reference it). F
 Operator asked whether the "this session has no ssh" limitation is permanently fixable.
 
 **The finding, measured rather than assumed.** The obvious diagnosis — the container lacks the
-`ssh` binary — is wrong. From inside the container: `64.225.31.215:22` → TimeoutError;
+`ssh` binary — is wrong. From inside the container: `droplet:22` → TimeoutError;
 `github.com:443` → OK; `HTTPS_PROXY` set to a loopback port. **Raw TCP on port 22 does not leave
 the container at all.** Installing an ssh client produces the same timeout with a nicer error.
 Two consequences: any fix must speak HTTPS, and the direction must be VPS-pushes-out, because
@@ -1108,7 +1108,7 @@ rather than assumed, and the measurement changes the design.
 container, so the fix must speak HTTPS". True but incomplete: raw TCP to the droplet on 443 and 80
 *connects*, which suggested a status endpoint on the VPS might work. It does not. The agent proxy
 answers **403 to CONNECT for any host not on its allowlist** — verified against `example.com:443`
-(403) and `64.225.31.215:443` (403), with `curl` returning 000 for both and the proxy's own status
+(403) and `droplet:443` (403), with `curl` returning 000 for both and the proxy's own status
 endpoint naming the denials. So the real constraint is **host allowlisting, not port filtering**:
 GitHub is reachable because it is allowlisted; the droplet never will be, on any port, by any
 protocol. A status service on the VPS is therefore unbuildable, and the push-to-GitHub channel is
@@ -1144,7 +1144,7 @@ not a continuous live broadcast during construction. Nothing about the thesis re
 to watch the scaffolding go up.
 
 **What public currently costs, concretely:** `docs/runbook.md` publishes the droplet's IP
-(64.225.31.215), its systemd unit definitions, file layout and service names; PROGRESS.md carries
+(droplet), its systemd unit definitions, file layout and service names; PROGRESS.md carries
 the Supabase project ref. That is free reconnaissance for anyone scanning. Worse in the near
 term: the D-065/D-073 status branch is about to publish **live operational telemetry** — service
 states, disk, and log tails — and log tails are precisely the artifact that eventually contains
@@ -4258,7 +4258,7 @@ must never cause.
 Run on the home node, against the droplet:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'st=$(systemctl is-active commonwealth-recorder); if [ "$st" != "inactive" ]; then echo "REFUSED: recorder is $st, not inactive"; else du -sh /opt/commonwealth/data/arctic; rm -rf /opt/commonwealth/data/arctic; df -h / | tail -1; echo DELETED; fi'
+ssh -i ~/.ssh/commonwealth root@droplet 'st=$(systemctl is-active commonwealth-recorder); if [ "$st" != "inactive" ]; then echo "REFUSED: recorder is $st, not inactive"; else du -sh /opt/commonwealth/data/arctic; rm -rf /opt/commonwealth/data/arctic; df -h / | tail -1; echo DELETED; fi'
 ```
 
 Expected output: a size line for the old store, then `DELETED`, then the freed disk in the `df`
@@ -5294,3 +5294,9 @@ redistribution, no LSE row in the repo" — this branch adds no LSE row anywhere
 only a local, gitignored cache) before treating this as mergeable.
 
 Integrator note (foreman, 2026-10-08, at merge): licence check done. The diff adds no LSE row anywhere: tests use synthetic in-code fixtures, and the cache lives under the gitignored `data/`. One fix before merge: `LSEClient`'s retry warning logged the raw exception text, which can quote a request URL carrying the key. It now masks both the passed and the environment key (`test_retry_warning_never_logs_the_key`). The proposed smoke-test runner action is not added. It needs `LSE_API_KEY`, which lives only in the home node's `.env`, and `ops/home-gate.sh` must never read `.env` (D-190). How a runner action gets a key without reading `.env` goes to the planner, together with W16's `optionmetrics-check`, which needs `WRDS_USERNAME` for the same reason. Note for whoever builds Kraken 1-second bars as the primary source (#186's description): Kraken's OHLC endpoint has no 1-second interval and serves only ~720 recent intervals (W17 foreman fix, `KrakenOHLCDepthExceeded`), so those bars must be built from Kraken trades.
+
+**D-210 · 2026-12-23 · The server's address leaves the repo.** Files now say `droplet`; the
+workflows read the address from the `DROPLET_HOST` secret and the home node from `~/.ssh/config`
+(runbook § "The `droplet` SSH alias"). The host key stays pinned under that alias. This edits
+past lines in append-only logs, for the address only. Git history still holds the old address,
+so it must be treated as known: the server is restricted or replaced, not hidden.

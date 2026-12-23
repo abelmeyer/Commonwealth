@@ -21,7 +21,7 @@ binary and installing it would fix things. It would not. Measured from inside
 the container on 2026-08-06:
 
 ```
-64.225.31.215:22  ->  TimeoutError (timed out)
+droplet:22  ->  TimeoutError (timed out)
 github.com:443    ->  OK
 ```
 
@@ -79,7 +79,7 @@ both `example.com:443` and the droplet itself:
 
 ```
 connect_rejected  gateway answered 403 to CONNECT   example.com:443
-connect_rejected  gateway answered 403 to CONNECT   64.225.31.215:443
+connect_rejected  gateway answered 403 to CONNECT   droplet:443
 ```
 
 So a status endpoint served from the VPS would be unreachable no matter how it

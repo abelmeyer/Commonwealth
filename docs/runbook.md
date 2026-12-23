@@ -11,6 +11,18 @@ Every command block here is **commands only** (macOS zsh parses `#` as
 arguments, not comments — CLAUDE.md operator rule). Long-running processes go
 to log files under `data/` so terminals stay clean.
 
+## The `droplet` SSH alias
+
+Every block below says `root@droplet`. The address itself is kept out of the repo (D-210):
+GitHub Actions reads it from the `DROPLET_HOST` repository secret, and the home node reads it
+from `~/.ssh/config`:
+
+```
+Host droplet
+  HostName <address, from the DigitalOcean console>
+  HostKeyAlias droplet
+```
+
 ## Glossary — what the words mean
 
 | Term | What it actually is |
@@ -23,7 +35,7 @@ to log files under `data/` so terminals stay clean.
 | **the store** | ArcticDB at `data/arctic` — the irreplaceable tape. |
 | **`activating`** | For the recorder and the Kalshi poller this never means "starting up": it is the pause between a death and the next restart attempt — a crash loop (D-150). |
 | **asset class** | How the Capitol's Data page groups feeds: prediction markets (Kalshi, D3), crypto (Kraken, D1), equities (WRDS/CRSP, D2). One bar each, opening on every feed it records (D-149). |
-| **the droplet** | The VPS at 64.225.31.215 — `commonwealth-recorder` on DigitalOcean. Runs the recorder, the Kalshi poller and the Capitol's own export. |
+| **the droplet** | The VPS `commonwealth-recorder` on DigitalOcean. Runs the recorder, the Kalshi poller and the Capitol's own export. |
 | **R2** | Cloudflare's cheap cloud storage — the destination for the exported tape (D-191/D-192). Reached like Amazon S3 (same API), never like a filesystem you `ssh` into. |
 | **feed-day** | One symbol's recorded rows for one UTC calendar day — the unit the tape export ships, verifies, and can resume by (D-192). |
 | **manifest** | A small JSON receipt beside each feed-day's file in R2, recording its row count and a sha256 hash — the fact that lets a later run tell "already verified" from "still to do" without re-reading the data. |
@@ -376,7 +388,7 @@ Replaces the three separate ask-blocks. Read-only — it inspects units, disk,
 logs and the latest QC report and starts/stops nothing. Run on the home node.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && bash tools/vps_status.sh'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && git pull --quiet && bash tools/vps_status.sh'
 ```
 
 Paste the whole markdown block back. To make this automatic (no operator in the
@@ -391,7 +403,7 @@ so it is safe to run any time, including mid-clock. Exit code 0 means the
 audit found nothing; the report lands in `data/qc/YYYY-MM-DD.md` either way.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && .venv/bin/python run_qc.py --once; echo "exit=$?"; cat "data/qc/$(ls -t data/qc | head -1)"'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && git pull --quiet && .venv/bin/python run_qc.py --once; echo "exit=$?"; cat "data/qc/$(ls -t data/qc | head -1)"'
 ```
 
 Paste back the `exit=` line and the report. This is how the 72h acceptance is
@@ -413,7 +425,7 @@ its own systemd unit, so starting it never touches the recorder process or
 the 72h clock. All deps are already in the VPS venv (`requirements.txt`).
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && { grep -q KALSHI_NODE_ID .env || echo "KALSHI_NODE_ID=vps-nyc3" >> .env; } && .venv/bin/python run_kalshi_poller.py --once'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && git pull --quiet && { grep -q KALSHI_NODE_ID .env || echo "KALSHI_NODE_ID=vps-nyc3" >> .env; } && .venv/bin/python run_kalshi_poller.py --once'
 ```
 
 Expect the summary line: `markets=` (~347), `book_rows=` and `trade_rows=`
@@ -459,7 +471,7 @@ zero-gap window. Use this after any code update that touches `cornucopia/kalshi`
 Run on the home node.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && systemctl restart commonwealth-kalshi && sleep 150 && systemctl is-active commonwealth-kalshi && grep -E "cycle done|trade-size|unparseable" data/kalshi.log | tail -5'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && git pull --quiet && systemctl restart commonwealth-kalshi && sleep 150 && systemctl is-active commonwealth-kalshi && grep -E "cycle done|trade-size|unparseable" data/kalshi.log | tail -5'
 ```
 
 Expect `active`, one `cycle done:` line, and — the point of the D-066 build —
@@ -475,7 +487,7 @@ but the poller's failure alerts are not reaching the phone. Run on the home
 node, substituting the `#qc` webhook URL already in the Mac's `.env`.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'grep -q KALSHI_SLACK_WEBHOOK_URL /opt/commonwealth/.env || echo "KALSHI_SLACK_WEBHOOK_URL=PASTE_URL_HERE" >> /opt/commonwealth/.env; systemctl restart commonwealth-kalshi; sleep 5; systemctl is-active commonwealth-kalshi'
+ssh -i ~/.ssh/commonwealth root@droplet 'grep -q KALSHI_SLACK_WEBHOOK_URL /opt/commonwealth/.env || echo "KALSHI_SLACK_WEBHOOK_URL=PASTE_URL_HERE" >> /opt/commonwealth/.env; systemctl restart commonwealth-kalshi; sleep 5; systemctl is-active commonwealth-kalshi'
 ```
 
 ## Publish VPS status automatically (D-065)
@@ -493,13 +505,13 @@ to the droplet, and it never enters a Claude session. Rationale in
 Run on the home node, substituting the generated token:
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'echo "GITHUB_STATUS_TOKEN=PASTE_TOKEN_HERE" >> /opt/commonwealth/.env && cd /opt/commonwealth && set -a && . ./.env && set +a && bash tools/vps_status.sh --publish'
+ssh -i ~/.ssh/commonwealth root@droplet 'echo "GITHUB_STATUS_TOKEN=PASTE_TOKEN_HERE" >> /opt/commonwealth/.env && cd /opt/commonwealth && set -a && . ./.env && set +a && bash tools/vps_status.sh --publish'
 ```
 
 Expect `published to ops/vps-status`. Then install the 15-minute timer:
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cat > /etc/systemd/system/commonwealth-status.service <<UNITEOF
+ssh -i ~/.ssh/commonwealth root@droplet 'cat > /etc/systemd/system/commonwealth-status.service <<UNITEOF
 [Unit]
 Description=Publish Commonwealth VPS status
 
@@ -539,7 +551,7 @@ same to a reader.
 To force a publish now, ignoring the fingerprint:
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && set -a && . ./.env && set +a && bash tools/vps_status.sh --publish --force'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && set -a && . ./.env && set +a && bash tools/vps_status.sh --publish --force'
 ```
 
 ## `activating` means a crash loop, not a slow start (D-150)
@@ -557,7 +569,7 @@ prints the two `RECORDER_BOOK*` lines from `.env` — depth numbers, nothing
 secret — because those decide the most likely cause. Run on the **home node**:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl show commonwealth-recorder -p ActiveState -p SubState -p NRestarts -p ExecMainStatus -p ExecMainCode; systemctl is-active commonwealth-kalshi; journalctl -u commonwealth-recorder -n 12 --no-pager; tail -25 data/recorder.log; grep -E "^RECORDER_BOOK" .env; grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels; git log --oneline -1; free -m | head -2; df -h / | tail -1'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth; systemctl show commonwealth-recorder -p ActiveState -p SubState -p NRestarts -p ExecMainStatus -p ExecMainCode; systemctl is-active commonwealth-kalshi; journalctl -u commonwealth-recorder -n 12 --no-pager; tail -25 data/recorder.log; grep -E "^RECORDER_BOOK" .env; grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels; git log --oneline -1; free -m | head -2; df -h / | tail -1'
 ```
 
 How to read it:
@@ -586,7 +598,7 @@ cleanup actually bought. `.env` is copied to `.env.bak` first. Run on the
 **home node**:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && df -h / | tail -1 && cp .env .env.bak && journalctl --vacuum-size=100M > /dev/null 2>&1 && apt-get -qq clean && sed -i "/^RECORDER_BOOK_MAX_DEPTH=/d" .env && systemctl restart commonwealth-recorder && systemctl enable --now commonwealth-kalshi && sleep 15; df -h / | tail -1; systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; systemctl show commonwealth-recorder -p NRestarts --value; tail -8 data/recorder.log; tail -4 data/kalshi.log'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && df -h / | tail -1 && cp .env .env.bak && journalctl --vacuum-size=100M > /dev/null 2>&1 && apt-get -qq clean && sed -i "/^RECORDER_BOOK_MAX_DEPTH=/d" .env && systemctl restart commonwealth-recorder && systemctl enable --now commonwealth-kalshi && sleep 15; df -h / | tail -1; systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; systemctl show commonwealth-recorder -p NRestarts --value; tail -8 data/recorder.log; tail -4 data/kalshi.log'
 ```
 
 Expected: two `df` lines with the second one freer, then `active`, `active`,
@@ -617,7 +629,7 @@ off, and an LMDB store should not be mid-write when that happens. On the
 **home node**:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'systemctl stop commonwealth-recorder commonwealth-kalshi && sync && systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; shutdown -h now'
+ssh -i ~/.ssh/commonwealth root@droplet 'systemctl stop commonwealth-recorder commonwealth-kalshi && sync && systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; shutdown -h now'
 ```
 
 The ssh session drops as the box goes down; `inactive` twice before that is
@@ -626,7 +638,7 @@ failure.
 
 **Step 2 — resize, in the browser.** <https://cloud.digitalocean.com/droplets>
 
-1. Click **commonwealth-recorder** (the one at 64.225.31.215).
+1. Click **commonwealth-recorder** (the only droplet).
 2. Left-hand menu: **Resize**.
 3. The page offers two kinds of resize. Choose **Disk, CPU and RAM** — the
    other one ("CPU and RAM only") leaves the disk at 25 GB and is the whole
@@ -643,7 +655,7 @@ failure.
 on:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; df -h / | tail -1; free -m | head -2; systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; tail -4 data/recorder.log'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth; df -h / | tail -1; free -m | head -2; systemctl is-active commonwealth-recorder; systemctl is-active commonwealth-kalshi; tail -4 data/recorder.log'
 ```
 
 Expect a 49G filesystem with ~26 GB available, ~2 GB of memory, `active`
@@ -660,22 +672,22 @@ whatever lands during the copy. Cheap channel first, exactly as
 `tools/rebuild_store.py`'s own header sets out:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && systemctl stop commonwealth-recorder commonwealth-kalshi && .venv/bin/python tools/rebuild_store.py --channel trades --check; df -h / | tail -1'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && systemctl stop commonwealth-recorder commonwealth-kalshi && .venv/bin/python tools/rebuild_store.py --channel trades --check; df -h / | tail -1'
 ```
 
 That one is read-only (`--check`). The copies themselves, one channel per
 block, each verified before the next:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && .venv/bin/python tools/rebuild_store.py --channel trades; df -h / | tail -1'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && .venv/bin/python tools/rebuild_store.py --channel trades; df -h / | tail -1'
 ```
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && .venv/bin/python tools/rebuild_store.py --channel kalshi_trades && .venv/bin/python tools/rebuild_store.py --channel kalshi_book; df -h / | tail -1'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && .venv/bin/python tools/rebuild_store.py --channel kalshi_trades && .venv/bin/python tools/rebuild_store.py --channel kalshi_book; df -h / | tail -1'
 ```
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && .venv/bin/python tools/rebuild_store.py --channel book_l2; df -h / | tail -1'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && .venv/bin/python tools/rebuild_store.py --channel book_l2; df -h / | tail -1'
 ```
 
 The old store comes out only after every channel reports a verified copy, and
@@ -730,7 +742,7 @@ verification line in hand.
 Measure again any time, read-only, on the **home node**:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; df -h / | tail -1; du -sh data/* 2>/dev/null | sort -h | tail -8; .venv/bin/python tools/store_stats.py'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth; df -h / | tail -1; du -sh data/* 2>/dev/null | sort -h | tail -8; .venv/bin/python tools/store_stats.py'
 ```
 
 ## ⚠️ Did the OOM kill the recorder? (D-071)
@@ -742,7 +754,7 @@ time**. The `journalctl` line names which process the kernel actually killed.
 Run on the home node.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'systemctl show commonwealth-recorder -p ActiveEnterTimestamp -p NRestarts --value; journalctl -k --since "-6h" | grep -i "killed process" | tail -5; free -m'
+ssh -i ~/.ssh/commonwealth root@droplet 'systemctl show commonwealth-recorder -p ActiveEnterTimestamp -p NRestarts --value; journalctl -k --since "-6h" | grep -i "killed process" | tail -5; free -m'
 ```
 
 `NRestarts=0` and an `ActiveEnterTimestamp` of 2026-08-05 20:15 UTC means the
@@ -756,7 +768,7 @@ and the recorder never notices. Do this before re-running the QC audit. Run on
 the home node.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && grep -q "/swapfile" /etc/fstab || echo "/swapfile none swap sw 0 0" >> /etc/fstab; free -m'
+ssh -i ~/.ssh/commonwealth root@droplet 'fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && grep -q "/swapfile" /etc/fstab || echo "/swapfile none swap sw 0 0" >> /etc/fstab; free -m'
 ```
 
 Expect a non-zero `Swap:` row. **Do not resize the droplet instead** — a resize
@@ -774,7 +786,7 @@ minutes is still too much. Run on the home node.
 A 2h window is also a real gap check — it just covers less ground.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && QC_WINDOW_HOURS=2 .venv/bin/python run_qc.py --once; echo "exit=$?"; ls -t data/qc | head -1'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && git pull --quiet && QC_WINDOW_HOURS=2 .venv/bin/python run_qc.py --once; echo "exit=$?"; ls -t data/qc | head -1'
 ```
 
 It now prints progress as it goes (`auditing expected feed …`, `auditing N
@@ -782,7 +794,7 @@ observed-only kalshi_book feeds`, then every 50). **Silence means a problem;
 output means it is working.** Once a 2h run completes, the full window is:
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && nohup .venv/bin/python run_qc.py --once > data/qc_run.log 2>&1 & sleep 120; tail -5 data/qc_run.log'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && nohup .venv/bin/python run_qc.py --once > data/qc_run.log 2>&1 & sleep 120; tail -5 data/qc_run.log'
 ```
 
 That one backgrounds the run so a long audit does not hold your terminal; check
@@ -792,7 +804,7 @@ back with `tail -20 /opt/commonwealth/data/qc_run.log`.
 them. Then print the report:
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cat "/opt/commonwealth/data/qc/$(ls -t /opt/commonwealth/data/qc | head -1)"'
+ssh -i ~/.ssh/commonwealth root@droplet 'cat "/opt/commonwealth/data/qc/$(ls -t /opt/commonwealth/data/qc | head -1)"'
 ```
 
 ## What restarted the recorder? (D-075)
@@ -803,7 +815,7 @@ distinguishes them: if boot time is close to the recorder's start time, it was a
 reboot. Run on the home node.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'uptime -s; systemctl show commonwealth-recorder -p ActiveEnterTimestamp --value; journalctl -u commonwealth-recorder --since "2026-08-06 05:30" --until "2026-08-06 06:30" --no-pager | head -20'
+ssh -i ~/.ssh/commonwealth root@droplet 'uptime -s; systemctl show commonwealth-recorder -p ActiveEnterTimestamp --value; journalctl -u commonwealth-recorder --since "2026-08-06 05:30" --until "2026-08-06 06:30" --no-pager | head -20'
 ```
 
 ## Settle what Kalshi's `count_fp` means (D-072)
@@ -813,7 +825,7 @@ trade size is 100× too small. Read-only — GETs public market data, writes
 nothing. Run on the home node.
 
 ```bash
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --quiet && .venv/bin/python tools/kalshi_count_probe.py'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && git pull --quiet && .venv/bin/python tools/kalshi_count_probe.py'
 ```
 
 Paste the whole output. It ends with a READING line naming (A), (B), or
@@ -863,20 +875,20 @@ Run on the **home node**. Expected: six `active (waiting)` lines and the next
 fire times.
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer deploy/commonwealth-warden.service deploy/commonwealth-warden.timer deploy/commonwealth-bench.service deploy/commonwealth-bench.timer deploy/commonwealth-reconcile.service deploy/commonwealth-reconcile.timer deploy/commonwealth-dsr-recheck.service deploy/commonwealth-dsr-recheck.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now commonwealth-qc.timer commonwealth-recorder-health.timer commonwealth-warden.timer commonwealth-bench.timer commonwealth-reconcile.timer commonwealth-dsr-recheck.timer; systemctl is-active commonwealth-qc.timer; systemctl is-active commonwealth-recorder-health.timer; systemctl is-active commonwealth-warden.timer; systemctl is-active commonwealth-bench.timer; systemctl is-active commonwealth-reconcile.timer; systemctl is-active commonwealth-dsr-recheck.timer; systemctl list-timers --no-pager | head -9'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && git pull --ff-only --quiet && cp deploy/commonwealth-qc.service deploy/commonwealth-qc.timer deploy/commonwealth-recorder-health.service deploy/commonwealth-recorder-health.timer deploy/commonwealth-warden.service deploy/commonwealth-warden.timer deploy/commonwealth-bench.service deploy/commonwealth-bench.timer deploy/commonwealth-reconcile.service deploy/commonwealth-reconcile.timer deploy/commonwealth-dsr-recheck.service deploy/commonwealth-dsr-recheck.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now commonwealth-qc.timer commonwealth-recorder-health.timer commonwealth-warden.timer commonwealth-bench.timer commonwealth-reconcile.timer commonwealth-dsr-recheck.timer; systemctl is-active commonwealth-qc.timer; systemctl is-active commonwealth-recorder-health.timer; systemctl is-active commonwealth-warden.timer; systemctl is-active commonwealth-bench.timer; systemctl is-active commonwealth-reconcile.timer; systemctl is-active commonwealth-dsr-recheck.timer; systemctl list-timers --no-pager | head -9'
 ```
 
 To see the first health pass without waiting 15 minutes:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl start commonwealth-recorder-health.service; sleep 5; tail -12 data/recorder_health.log'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth; systemctl start commonwealth-recorder-health.service; sleep 5; tail -12 data/recorder_health.log'
 ```
 
 To see a Warden sweep without waiting for 04:00 — safe to run at any time, and
 with the Cryochamber empty it reports `0 evaluated` and exits 0:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl start commonwealth-warden.service; sleep 5; tail -20 data/warden.log'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth; systemctl start commonwealth-warden.service; sleep 5; tail -20 data/warden.log'
 ```
 
 To see a Bench pass or a reconciliation sweep without waiting for their next
@@ -885,7 +897,7 @@ with a `NotImplementedError` naming the still-unbuilt lifecycle store, and that
 red `systemctl status` is the correct, honest answer until it is built:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth; systemctl start commonwealth-bench.service; systemctl start commonwealth-reconcile.service; sleep 5; systemctl is-active commonwealth-bench.service; systemctl is-active commonwealth-reconcile.service; tail -5 data/bench.log; tail -5 data/reconcile.log'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth; systemctl start commonwealth-bench.service; systemctl start commonwealth-reconcile.service; sleep 5; systemctl is-active commonwealth-bench.service; systemctl is-active commonwealth-reconcile.service; tail -5 data/bench.log; tail -5 data/reconcile.log'
 ```
 
 ## The pending Supabase migrations — the "§migrations" block (B1)
@@ -953,13 +965,13 @@ red past 72 h** on its own. The Health board lists what the snapshots can
 One line, from the home node. Expect `active`, `active`, and a proxy line:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'systemctl is-active commonwealth-capitol commonwealth-capitol-export.timer; tailscale serve status'
+ssh -i ~/.ssh/commonwealth root@droplet 'systemctl is-active commonwealth-capitol commonwealth-capitol-export.timer; tailscale serve status'
 ```
 
 To turn the proxy off entirely:
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'tailscale serve --http=80 off'
+ssh -i ~/.ssh/commonwealth root@droplet 'tailscale serve --http=80 off'
 ```
 
 ## WRDS / CRSP research access (D-142)
@@ -1234,7 +1246,7 @@ overwrite them (that refusal is what the 2026-09-12 run hit). They go to
 files.
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && mkdir -p /root/untracked && for f in tools/stream_window.py tools/qc_clock_audit.py; do if [ -f "$f" ] && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then mv "$f" /root/untracked/; fi; done; git pull --ff-only --quiet && systemctl enable --now commonwealth-recorder && systemctl restart commonwealth-recorder && sleep 15; systemctl is-active commonwealth-recorder; grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels; tail -6 data/recorder.log; free -m | head -2; df -h / | tail -1'
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && mkdir -p /root/untracked && for f in tools/stream_window.py tools/qc_clock_audit.py; do if [ -f "$f" ] && ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then mv "$f" /root/untracked/; fi; done; git pull --ff-only --quiet && systemctl enable --now commonwealth-recorder && systemctl restart commonwealth-recorder && sleep 15; systemctl is-active commonwealth-recorder; grep -A2 "^  kraken:" config/d1_universe.yaml | grep channels; tail -6 data/recorder.log; free -m | head -2; df -h / | tail -1'
 ```
 
 Note the shape (D-150): the **action** half is `&&`-joined so a failed step
@@ -1282,11 +1294,11 @@ only run `ops/actions-gate.sh`, prints the droplet's host key, and copies the pr
 your clipboard. Nothing secret is printed.
 
 ```
-ssh-keygen -q -t ed25519 -N "" -C commonwealth-actions -f ~/.ssh/commonwealth-actions && ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && chmod +x ops/actions-gate.sh && printf "command=\"/opt/commonwealth/ops/actions-gate.sh\",restrict %s\n" "'"$(cat ~/.ssh/commonwealth-actions.pub)"'" >> /root/.ssh/authorized_keys && tail -1 /root/.ssh/authorized_keys | cut -c1-70' && ssh-keyscan -t ed25519 64.225.31.215 2>/dev/null && pbcopy < ~/.ssh/commonwealth-actions && echo "PRIVATE KEY IS ON YOUR CLIPBOARD"
+ssh-keygen -q -t ed25519 -N "" -C commonwealth-actions -f ~/.ssh/commonwealth-actions && ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && git pull --ff-only --quiet && chmod +x ops/actions-gate.sh && printf "command=\"/opt/commonwealth/ops/actions-gate.sh\",restrict %s\n" "'"$(cat ~/.ssh/commonwealth-actions.pub)"'" >> /root/.ssh/authorized_keys && tail -1 /root/.ssh/authorized_keys | cut -c1-70' && ssh-keyscan -t ed25519 droplet 2>/dev/null && pbcopy < ~/.ssh/commonwealth-actions && echo "PRIVATE KEY IS ON YOUR CLIPBOARD"
 ```
 
 Expected: one `command="/opt/commonwealth/ops/actions-gate.sh",restrict ssh-ed25519 …` line
-(the installed entry, truncated), one `64.225.31.215 ssh-ed25519 AAAA…` line (the host key —
+(the installed entry, truncated), one `droplet ssh-ed25519 AAAA…` line (the host key —
 paste it back to the integrator, who commits it as `ops/droplet.known_hosts`), then the
 clipboard line. If `ssh-keygen` says the file exists, the key was already made: skip to the
 click-path.
@@ -1315,7 +1327,7 @@ node's own `data/arctic`.
 copy every recorded channel (Kalshi books and trades included) for a D3 study.
 
 ```
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'cd /opt/commonwealth && git pull --ff-only --quiet && .venv/bin/python tools/snapshot_store.py --channels trades > data/snapshot.log 2>&1; grep -E "^(trades|kalshi_|snapshot done)" data/snapshot.log' && rsync -az --delete -e "ssh -i ~/.ssh/commonwealth" root@64.225.31.215:/opt/commonwealth/data/arctic-snapshot/ ~/Commonwealth/data/arctic-droplet/ && du -sh ~/Commonwealth/data/arctic-droplet
+ssh -i ~/.ssh/commonwealth root@droplet 'cd /opt/commonwealth && git pull --ff-only --quiet && .venv/bin/python tools/snapshot_store.py --channels trades > data/snapshot.log 2>&1; grep -E "^(trades|kalshi_|snapshot done)" data/snapshot.log' && rsync -az --delete -e "ssh -i ~/.ssh/commonwealth" root@droplet:/opt/commonwealth/data/arctic-snapshot/ ~/Commonwealth/data/arctic-droplet/ && du -sh ~/Commonwealth/data/arctic-droplet
 ```
 
 Expect one line per feed — `trades kraken.BTC-USD: copied rows=… chunks=… <first> .. <last>` —

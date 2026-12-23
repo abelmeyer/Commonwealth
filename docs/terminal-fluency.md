@@ -60,8 +60,8 @@ Drill — prove you can tell which machine you're on at a glance:
 
 ```bash
 hostname
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'hostname'
-ssh -i ~/.ssh/commonwealth root@64.225.31.215 'uptime'
+ssh -i ~/.ssh/commonwealth root@droplet 'hostname'
+ssh -i ~/.ssh/commonwealth root@droplet 'uptime'
 ```
 
 The first line prints your Mac's name; the second prints
