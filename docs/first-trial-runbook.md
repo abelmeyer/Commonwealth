@@ -58,7 +58,7 @@ The QC report is the evidence instrument for acceptance: it is what proves the
 72 hours had no unexplained gaps. One line, run on the **VPS**:
 
 ```
-ssh root@64.225.31.215 'cd /opt/commonwealth && source .venv/bin/activate && python run_qc.py --once --window-hours 72 2>&1 | tail -30'
+ssh root@droplet 'cd /opt/commonwealth && source .venv/bin/activate && python run_qc.py --once --window-hours 72 2>&1 | tail -30'
 ```
 
 Expected: a report naming each feed, its expected coverage, and its gaps. What

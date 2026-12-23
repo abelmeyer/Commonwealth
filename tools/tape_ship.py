@@ -3,7 +3,7 @@
 
 Run by .github/workflows/tape-ship.yml on a GitHub-hosted runner:
 
-    python tools/tape_ship.py --host 64.225.31.215 --key ~/.ssh/droplet [--dry-run]
+    python tools/tape_ship.py --host droplet --key ~/.ssh/droplet [--dry-run]
 
 The droplet is reached only through its gate (``tape-compact``, ``tape-days``,
 ``tape-pull``, ``tape-prune``); R2 is reached only through ``tools/r2_budget.py``

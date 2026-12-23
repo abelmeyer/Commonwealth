@@ -51,7 +51,7 @@ jobs:
     timeout-minutes: 90
     env:
       MODE: ${{ inputs.mode || 'ship' }}
-      DROPLET: 64.225.31.215
+      DROPLET: droplet
     steps:
       - uses: actions/checkout@v4
 
@@ -87,8 +87,12 @@ jobs:
           fi
           echo "deploy key: parses ($(wc -l < ~/.ssh/droplet) lines)"
           cp ops/droplet.known_hosts ~/.ssh/known_hosts
+          [ -n "$DROPLET_HOST" ] || { echo "DROPLET_HOST is empty or unset (repository Settings -> Secrets and variables -> Actions)."; exit 65; }
+          printf 'Host droplet\n  HostName %s\n  HostKeyAlias droplet\n' "$DROPLET_HOST" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
         env:
           DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
 
       - name: Check the R2 secrets are present (lengths only, never values)
         run: |

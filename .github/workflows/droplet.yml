@@ -83,7 +83,7 @@ jobs:
       TAPE_CHANNEL: ${{ inputs.tape_channel }}
       TAPE_SYMBOL: ${{ inputs.tape_symbol }}
       TAPE_DATE: ${{ inputs.tape_date }}
-      DROPLET: 64.225.31.215
+      DROPLET: droplet
     steps:
       - uses: actions/checkout@v4
 
@@ -136,8 +136,12 @@ jobs:
           fi
           echo "deploy key: parses ($(wc -l < ~/.ssh/droplet) lines)"
           cp ops/droplet.known_hosts ~/.ssh/known_hosts
+          [ -n "$DROPLET_HOST" ] || { echo "DROPLET_HOST is empty or unset (repository Settings -> Secrets and variables -> Actions)."; exit 65; }
+          printf 'Host droplet\n  HostName %s\n  HostKeyAlias droplet\n' "$DROPLET_HOST" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
         env:
           DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
 
       - name: Run the action on the droplet
         # One remote command, built here from already-shape-checked env vars
