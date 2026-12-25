@@ -2,7 +2,6 @@
 import pathlib, re, subprocess
 
 GATE = pathlib.Path(__file__).resolve().parents[2] / "ops" / "home-gate.sh"
-WF = pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows" / "home.yml"
 
 
 def test_unknown_action_refused(tmp_path):
@@ -19,9 +18,3 @@ def test_no_irreversible_acts():
         if "intake.register" in line or "funnel.run" in line:
             assert "--dry-run" in line, line
     assert ".env" not in code and "eval" not in code and "rm -" not in code
-
-
-def test_workflow_options_match_gate():
-    opts = set(re.findall(r"^\s+- ([a-z0-9-]+)$", WF.read_text(), re.M))
-    cases = set(re.findall(r"^\s{2}([a-z0-9-]+)\)", GATE.read_text(), re.M))
-    assert opts == cases

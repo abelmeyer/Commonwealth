@@ -51,11 +51,6 @@ def test_allowlist_is_real_files_and_starts_only_allowlisted_timers():
             assert "run_recorder" not in ln and "kalshi" not in ln.lower(), ln
 
 
-def test_workflow_offers_the_action():
-    wf = (REPO / ".github" / "workflows" / "droplet.yml").read_text()
-    assert re.search(r"^\s+- install-units$", wf, re.M)
-
-
 # -- run the gate --------------------------------------------------------------
 
 def _staged(tmp_path: Path, *, units: str | None = None) -> tuple[Path, Path, Path]:

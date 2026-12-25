@@ -5305,4 +5305,5 @@ so it must be treated as known: the server is restricted or replaced, not hidden
 destroyed the droplet and removed the runner, so `droplet.yml`, `tape-ship.yml`,
 `tape-export.yml` and `home.yml` are deleted; the nightly ship had nothing to reach. The scripts
 behind them stay, unused. A public repo gets no self-hosted runner again. CI's `tests` job is
-pinned to ubuntu-24.04, because the newer image has no Python 3.9.
+pinned to ubuntu-24.04, because the newer image has no Python 3.9. Four tests that only compared
+the deleted workflows with their gates are removed.

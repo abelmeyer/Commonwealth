@@ -187,19 +187,6 @@ def test_the_existing_actions_still_refuse_arguments(shell_gate):
     assert proc.returncode == 64 and b"takes no argument" in proc.stdout
 
 
-def test_the_gate_workflow_and_ship_workflow_agree_on_the_actions():
-    gate = (REPO / "ops" / "actions-gate.sh").read_text()
-    for action in ("tape-compact", "tape-days", "tape-pull", "tape-prune"):
-        assert re.search(rf"^  {action}\)$", gate, re.M), action
-    wf = (REPO / ".github" / "workflows" / "tape-ship.yml").read_text()
-    assert 'cron: "15 1 * * *"' in wf and "workflow_dispatch" in wf
-    # secrets reach only env, never a command line or an echo
-    for line in wf.splitlines():
-        if "secrets." in line:
-            assert re.match(r"^\s+[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$", line), line
-    assert "restart" not in wf.replace("Nothing here restarts", "")
-
-
 # -- ship ----------------------------------------------------------------------------
 
 def _ship(root, store, now, **kw):
