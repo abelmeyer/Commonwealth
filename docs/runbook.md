@@ -11,6 +11,9 @@ Every command block here is **commands only** (macOS zsh parses `#` as
 arguments, not comments — CLAUDE.md operator rule). Long-running processes go
 to log files under `data/` so terminals stay clean.
 
+> **Retired 2026-12-25 (D-211).** The droplet, the home-node runner and their workflows are gone.
+> Blocks below that use them are history, not instructions.
+
 ## The `droplet` SSH alias
 
 Every block below says `root@droplet`. The address itself is kept out of the repo (D-210):
