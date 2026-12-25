@@ -5300,3 +5300,10 @@ workflows read the address from the `DROPLET_HOST` secret and the home node from
 (runbook § "The `droplet` SSH alias"). The host key stays pinned under that alias. This edits
 past lines in append-only logs, for the address only. Git history still holds the old address,
 so it must be treated as known: the server is restricted or replaced, not hidden.
+
+**D-211 · 2026-12-25 · The droplet and the home-node runner are retired.** The operator
+destroyed the droplet and removed the runner, so `droplet.yml`, `tape-ship.yml`,
+`tape-export.yml` and `home.yml` are deleted; the nightly ship had nothing to reach. The scripts
+behind them stay, unused. A public repo gets no self-hosted runner again. CI's `tests` job is
+pinned to ubuntu-24.04, because the newer image has no Python 3.9. Four tests that only compared
+the deleted workflows with their gates are removed.

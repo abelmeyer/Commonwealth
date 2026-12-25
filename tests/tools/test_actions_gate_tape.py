@@ -13,7 +13,6 @@ import subprocess
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 GATE = REPO_ROOT / "ops" / "actions-gate.sh"
-DROPLET_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "droplet.yml"
 
 
 def run_gate(command: str, *, repo=None, py=None, env_extra=None):
@@ -180,10 +179,3 @@ def test_no_shell_or_eval_added():
     assert "eval" not in code
     assert ".env" not in code
     assert "restart commonwealth-recorder" not in code
-
-
-def test_workflow_tape_options_present():
-    wf = DROPLET_WORKFLOW.read_text()
-    assert "tape-list" in wf
-    assert "tape-stream" in wf
-    assert "qc-log" in wf
